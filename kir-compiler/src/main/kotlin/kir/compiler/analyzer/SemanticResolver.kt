@@ -37,6 +37,10 @@ class SemanticResolver {
                 resolveAssignment(tree)
             }
 
+            is Tree.CompoundAssignment -> {
+                resolveCompoundAssignment(tree)
+            }
+
             is Tree.Identifier -> {
                 resolveIdentifier(tree)
             }
@@ -88,6 +92,18 @@ class SemanticResolver {
 
     private fun resolveAssignment(
         assignment: Tree.Assignment
+    ) {
+        if (!symbols.containsKey(assignment.name)) {
+            error(
+                "Variable '${assignment.name}' is not declared"
+            )
+        }
+
+        resolveTree(assignment.value)
+    }
+
+    private fun resolveCompoundAssignment(
+        assignment: Tree.CompoundAssignment
     ) {
         if (!symbols.containsKey(assignment.name)) {
             error(

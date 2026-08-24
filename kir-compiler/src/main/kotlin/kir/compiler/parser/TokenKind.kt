@@ -18,6 +18,15 @@ enum class TokenKind {
     SLASH, // /
     PERCENT, // %
 
+    PLUS_EQ, // +=
+    MINUS_EQ, // -=
+    STAR_EQ, // *=
+    SLASH_EQ, // /=
+    PERCENT_EQ, // %=
+
+    AND, // &&
+    OR, // ||
+
     EQ, // =
     EQEQ, // ==
     NEQ, // !=

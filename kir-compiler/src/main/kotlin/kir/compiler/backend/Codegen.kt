@@ -131,23 +131,45 @@ class Codegen(
             }
 
             is Tree.VariableDeclaration -> {
-                generateVariableDeclaration(method, tree)
+                generateVariableDeclaration(
+                    method,
+                    tree
+                )
             }
 
             is Tree.Assignment -> {
-                generateAssignment(method, tree)
+                generateAssignment(
+                    method,
+                    tree
+                )
+            }
+
+            is Tree.CompoundAssignment -> {
+                generateCompoundAssignment(
+                    method,
+                    tree
+                )
             }
 
             is Tree.Binary -> {
-                generateBinary(method, tree)
+                generateBinary(
+                    method,
+                    tree
+                )
             }
 
             is Tree.Unary -> {
-                generateUnary(method, tree)
+                generateUnary(
+                    method,
+                    tree
+                )
             }
 
             is Tree.Print -> {
-                generatePrint(method, tree.values)
+                generatePrint(
+                    method,
+                    tree.values
+                )
             }
 
             is Tree.Call -> {
@@ -206,7 +228,9 @@ class Codegen(
                 "Variable '${assignment.name}' is not declared"
             )
 
-        val valueType = getType(assignment.value)
+        val valueType = getType(
+            assignment.value
+        )
 
         if (variable.type != valueType) {
             error(
@@ -219,6 +243,112 @@ class Codegen(
             method,
             assignment.value
         )
+
+        storeVariable(
+            method,
+            variable.slot,
+            variable.type
+        )
+    }
+
+    private fun generateCompoundAssignment(
+        method: MethodVisitor,
+        assignment: Tree.CompoundAssignment
+    ) {
+        val variable = variables[assignment.name]
+            ?: error(
+                "Variable '${assignment.name}' is not declared"
+            )
+
+        val valueType = getType(
+            assignment.value
+        )
+
+        if (variable.type != valueType) {
+            error(
+                "Cannot apply ${assignment.operator} to " +
+                    "${variable.type} and $valueType"
+            )
+        }
+
+        if (
+            variable.type != Tree.Type.INT &&
+            variable.type != Tree.Type.FLOAT
+        ) {
+            error(
+                "Operator ${assignment.operator} requires " +
+                    "INT or FLOAT, got ${variable.type}"
+            )
+        }
+
+        loadVariable(
+            method,
+            variable.slot,
+            variable.type
+        )
+
+        generateTree(
+            method,
+            assignment.value
+        )
+
+        when (variable.type) {
+            Tree.Type.INT -> {
+                when (assignment.operator) {
+                    Tree.Operator.ADD_ASSIGN ->
+                        method.visitInsn(Opcodes.IADD)
+
+                    Tree.Operator.SUB_ASSIGN ->
+                        method.visitInsn(Opcodes.ISUB)
+
+                    Tree.Operator.MUL_ASSIGN ->
+                        method.visitInsn(Opcodes.IMUL)
+
+                    Tree.Operator.DIV_ASSIGN ->
+                        method.visitInsn(Opcodes.IDIV)
+
+                    Tree.Operator.MOD_ASSIGN ->
+                        method.visitInsn(Opcodes.IREM)
+
+                    else -> {
+                        error(
+                            "Invalid INT compound assignment operator"
+                        )
+                    }
+                }
+            }
+
+            Tree.Type.FLOAT -> {
+                when (assignment.operator) {
+                    Tree.Operator.ADD_ASSIGN ->
+                        method.visitInsn(Opcodes.FADD)
+
+                    Tree.Operator.SUB_ASSIGN ->
+                        method.visitInsn(Opcodes.FSUB)
+
+                    Tree.Operator.MUL_ASSIGN ->
+                        method.visitInsn(Opcodes.FMUL)
+
+                    Tree.Operator.DIV_ASSIGN ->
+                        method.visitInsn(Opcodes.FDIV)
+
+                    Tree.Operator.MOD_ASSIGN ->
+                        method.visitInsn(Opcodes.FREM)
+
+                    else -> {
+                        error(
+                            "Invalid FLOAT compound assignment operator"
+                        )
+                    }
+                }
+            }
+
+            Tree.Type.BOOLEAN -> {
+                error(
+                    "BOOLEAN cannot use compound assignment"
+                )
+            }
+        }
 
         storeVariable(
             method,
@@ -247,22 +377,36 @@ class Codegen(
         method: MethodVisitor,
         expression: Tree.Binary
     ) {
-        val leftType = getType(expression.left)
-        val rightType = getType(expression.right)
-
-        if (leftType != rightType) {
-            error(
-                "Cannot apply ${expression.operator} to " +
-                    "$leftType and $rightType"
-            )
-        }
-
         when (expression.operator) {
+            Tree.Operator.AND -> {
+                generateLogicalAnd(
+                    method,
+                    expression
+                )
+            }
+
+            Tree.Operator.OR -> {
+                generateLogicalOr(
+                    method,
+                    expression
+                )
+            }
+
             Tree.Operator.ADD,
             Tree.Operator.SUB,
             Tree.Operator.MUL,
             Tree.Operator.DIV,
             Tree.Operator.MOD -> {
+                val leftType = getType(expression.left)
+                val rightType = getType(expression.right)
+
+                if (leftType != rightType) {
+                    error(
+                        "Cannot apply ${expression.operator} to " +
+                            "$leftType and $rightType"
+                    )
+                }
+
                 generateArithmetic(
                     method,
                     expression,
@@ -276,6 +420,15 @@ class Codegen(
             Tree.Operator.GT,
             Tree.Operator.LTE,
             Tree.Operator.GTE -> {
+                val leftType = getType(expression.left)
+                val rightType = getType(expression.right)
+
+                if (leftType != rightType) {
+                    error(
+                        "Cannot compare $leftType and $rightType"
+                    )
+                }
+
                 generateComparison(
                     method,
                     expression,
@@ -283,6 +436,11 @@ class Codegen(
                 )
             }
 
+            Tree.Operator.ADD_ASSIGN,
+            Tree.Operator.SUB_ASSIGN,
+            Tree.Operator.MUL_ASSIGN,
+            Tree.Operator.DIV_ASSIGN,
+            Tree.Operator.MOD_ASSIGN,
             Tree.Operator.NEGATE,
             Tree.Operator.NOT -> {
                 error(
@@ -337,7 +495,9 @@ class Codegen(
                         method.visitInsn(Opcodes.IREM)
 
                     else -> {
-                        error("Invalid INT arithmetic operator")
+                        error(
+                            "Invalid INT arithmetic operator"
+                        )
                     }
                 }
             }
@@ -360,7 +520,9 @@ class Codegen(
                         method.visitInsn(Opcodes.FREM)
 
                     else -> {
-                        error("Invalid FLOAT arithmetic operator")
+                        error(
+                            "Invalid FLOAT arithmetic operator"
+                        )
                     }
                 }
             }
@@ -371,6 +533,118 @@ class Codegen(
                 )
             }
         }
+    }
+
+    private fun generateLogicalAnd(
+        method: MethodVisitor,
+        expression: Tree.Binary
+    ) {
+        if (
+            getType(expression.left) != Tree.Type.BOOLEAN ||
+            getType(expression.right) != Tree.Type.BOOLEAN
+        ) {
+            error("Operator && requires BOOLEAN operands")
+        }
+
+        val falseLabel = Label()
+        val endLabel = Label()
+
+        generateTree(
+            method,
+            expression.left
+        )
+
+        method.visitJumpInsn(
+            Opcodes.IFEQ,
+            falseLabel
+        )
+
+        generateTree(
+            method,
+            expression.right
+        )
+
+        method.visitJumpInsn(
+            Opcodes.IFEQ,
+            falseLabel
+        )
+
+        method.visitInsn(
+            Opcodes.ICONST_1
+        )
+
+        method.visitJumpInsn(
+            Opcodes.GOTO,
+            endLabel
+        )
+
+        method.visitLabel(
+            falseLabel
+        )
+
+        method.visitInsn(
+            Opcodes.ICONST_0
+        )
+
+        method.visitLabel(
+            endLabel
+        )
+    }
+
+    private fun generateLogicalOr(
+        method: MethodVisitor,
+        expression: Tree.Binary
+    ) {
+        if (
+            getType(expression.left) != Tree.Type.BOOLEAN ||
+            getType(expression.right) != Tree.Type.BOOLEAN
+        ) {
+            error("Operator || requires BOOLEAN operands")
+        }
+
+        val trueLabel = Label()
+        val endLabel = Label()
+
+        generateTree(
+            method,
+            expression.left
+        )
+
+        method.visitJumpInsn(
+            Opcodes.IFNE,
+            trueLabel
+        )
+
+        generateTree(
+            method,
+            expression.right
+        )
+
+        method.visitJumpInsn(
+            Opcodes.IFNE,
+            trueLabel
+        )
+
+        method.visitInsn(
+            Opcodes.ICONST_0
+        )
+
+        method.visitJumpInsn(
+            Opcodes.GOTO,
+            endLabel
+        )
+
+        method.visitLabel(
+            trueLabel
+        )
+
+        method.visitInsn(
+            Opcodes.ICONST_1
+        )
+
+        method.visitLabel(
+            endLabel
+        )
     }
 
     private fun generateComparison(
@@ -441,12 +715,22 @@ class Codegen(
                 when (expression.operator) {
                     Tree.Operator.EQ,
                     Tree.Operator.NEQ -> {
-                        method.visitInsn(Opcodes.FCMPL)
+                        method.visitInsn(
+                            Opcodes.FCMPL
+                        )
 
                         val opcode = when (expression.operator) {
-                            Tree.Operator.EQ -> Opcodes.IFEQ
-                            Tree.Operator.NEQ -> Opcodes.IFNE
-                            else -> error("Invalid FLOAT comparison")
+                            Tree.Operator.EQ ->
+                                Opcodes.IFEQ
+
+                            Tree.Operator.NEQ ->
+                                Opcodes.IFNE
+
+                            else -> {
+                                error(
+                                    "Invalid FLOAT comparison"
+                                )
+                            }
                         }
 
                         method.visitJumpInsn(
@@ -457,12 +741,22 @@ class Codegen(
 
                     Tree.Operator.LT,
                     Tree.Operator.LTE -> {
-                        method.visitInsn(Opcodes.FCMPG)
+                        method.visitInsn(
+                            Opcodes.FCMPG
+                        )
 
                         val opcode = when (expression.operator) {
-                            Tree.Operator.LT -> Opcodes.IFLT
-                            Tree.Operator.LTE -> Opcodes.IFLE
-                            else -> error("Invalid FLOAT comparison")
+                            Tree.Operator.LT ->
+                                Opcodes.IFLT
+
+                            Tree.Operator.LTE ->
+                                Opcodes.IFLE
+
+                            else -> {
+                                error(
+                                    "Invalid FLOAT comparison"
+                                )
+                            }
                         }
 
                         method.visitJumpInsn(
@@ -473,12 +767,22 @@ class Codegen(
 
                     Tree.Operator.GT,
                     Tree.Operator.GTE -> {
-                        method.visitInsn(Opcodes.FCMPL)
+                        method.visitInsn(
+                            Opcodes.FCMPL
+                        )
 
                         val opcode = when (expression.operator) {
-                            Tree.Operator.GT -> Opcodes.IFGT
-                            Tree.Operator.GTE -> Opcodes.IFGE
-                            else -> error("Invalid FLOAT comparison")
+                            Tree.Operator.GT ->
+                                Opcodes.IFGT
+
+                            Tree.Operator.GTE ->
+                                Opcodes.IFGE
+
+                            else -> {
+                                error(
+                                    "Invalid FLOAT comparison"
+                                )
+                            }
                         }
 
                         method.visitJumpInsn(
@@ -522,7 +826,9 @@ class Codegen(
         method: MethodVisitor,
         expression: Tree.Unary
     ) {
-        val type = getType(expression.value)
+        val type = getType(
+            expression.value
+        )
 
         generateTree(
             method,
@@ -559,7 +865,9 @@ class Codegen(
                     )
                 }
 
-                generateBooleanNot(method)
+                generateBooleanNot(
+                    method
+                )
             }
 
             else -> {
@@ -591,13 +899,17 @@ class Codegen(
             endLabel
         )
 
-        method.visitLabel(trueLabel)
+        method.visitLabel(
+            trueLabel
+        )
 
         method.visitInsn(
             Opcodes.ICONST_1
         )
 
-        method.visitLabel(endLabel)
+        method.visitLabel(
+            endLabel
+        )
     }
 
     private fun generatePrint(
@@ -653,7 +965,9 @@ class Codegen(
         }
     }
 
-    private fun getType(tree: Tree): Tree.Type {
+    private fun getType(
+        tree: Tree
+    ): Tree.Type {
         return when (tree) {
             is Tree.IntLiteral ->
                 Tree.Type.INT
@@ -672,9 +986,12 @@ class Codegen(
             }
 
             is Tree.VariableDeclaration -> {
-                val valueType = getType(tree.value)
+                val valueType = getType(
+                    tree.value
+                )
 
-                if (tree.type != null &&
+                if (
+                    tree.type != null &&
                     tree.type != valueType
                 ) {
                     error(
@@ -692,7 +1009,9 @@ class Codegen(
                         "Variable '${tree.name}' is not declared"
                     )
 
-                val valueType = getType(tree.value)
+                val valueType = getType(
+                    tree.value
+                )
 
                 if (variable.type != valueType) {
                     error(
@@ -704,57 +1023,129 @@ class Codegen(
                 variable.type
             }
 
-            is Tree.Binary -> {
-                val leftType = getType(tree.left)
-                val rightType = getType(tree.right)
+            is Tree.CompoundAssignment -> {
+                val variable = variables[tree.name]
+                    ?: error(
+                        "Variable '${tree.name}' is not declared"
+                    )
 
-                if (leftType != rightType) {
+                val valueType = getType(
+                    tree.value
+                )
+
+                if (variable.type != valueType) {
                     error(
                         "Cannot apply ${tree.operator} to " +
-                            "$leftType and $rightType"
+                            "${variable.type} and $valueType"
                     )
                 }
 
+                if (
+                    variable.type != Tree.Type.INT &&
+                    variable.type != Tree.Type.FLOAT
+                ) {
+                    error(
+                        "Operator ${tree.operator} requires " +
+                            "INT or FLOAT, got ${variable.type}"
+                    )
+                }
+
+                variable.type
+            }
+
+            is Tree.Binary -> {
                 when (tree.operator) {
+                    Tree.Operator.AND,
+                    Tree.Operator.OR -> {
+                        if (
+                            getType(tree.left) != Tree.Type.BOOLEAN ||
+                            getType(tree.right) != Tree.Type.BOOLEAN
+                        ) {
+                            error(
+                                "Operator ${tree.operator} " +
+                                    "requires BOOLEAN operands"
+                            )
+                        }
+
+                        Tree.Type.BOOLEAN
+                    }
+
+                    Tree.Operator.EQ,
+                    Tree.Operator.NEQ,
+                    Tree.Operator.LT,
+                    Tree.Operator.GT,
+                    Tree.Operator.LTE,
+                    Tree.Operator.GTE,
                     Tree.Operator.ADD,
                     Tree.Operator.SUB,
                     Tree.Operator.MUL,
                     Tree.Operator.DIV,
                     Tree.Operator.MOD -> {
-                        if (
-                            leftType != Tree.Type.INT &&
-                            leftType != Tree.Type.FLOAT
-                        ) {
+                        val leftType = getType(tree.left)
+                        val rightType = getType(tree.right)
+
+                        if (leftType != rightType) {
                             error(
-                                "Arithmetic expression cannot use $leftType"
+                                "Cannot apply ${tree.operator} to " +
+                                    "$leftType and $rightType"
                             )
                         }
 
-                        leftType
-                    }
+                        when (tree.operator) {
+                            Tree.Operator.ADD,
+                            Tree.Operator.SUB,
+                            Tree.Operator.MUL,
+                            Tree.Operator.DIV,
+                            Tree.Operator.MOD -> {
+                                if (
+                                    leftType != Tree.Type.INT &&
+                                    leftType != Tree.Type.FLOAT
+                                ) {
+                                    error(
+                                        "Arithmetic expression " +
+                                            "cannot use $leftType"
+                                    )
+                                }
 
-                    Tree.Operator.EQ,
-                    Tree.Operator.NEQ -> {
-                        Tree.Type.BOOLEAN
-                    }
+                                leftType
+                            }
 
-                    Tree.Operator.LT,
-                    Tree.Operator.GT,
-                    Tree.Operator.LTE,
-                    Tree.Operator.GTE -> {
-                        if (
-                            leftType != Tree.Type.INT &&
-                            leftType != Tree.Type.FLOAT
-                        ) {
-                            error(
-                                "Operator ${tree.operator} " +
-                                    "requires INT or FLOAT, got $leftType"
-                            )
+                            Tree.Operator.EQ,
+                            Tree.Operator.NEQ -> {
+                                Tree.Type.BOOLEAN
+                            }
+
+                            Tree.Operator.LT,
+                            Tree.Operator.GT,
+                            Tree.Operator.LTE,
+                            Tree.Operator.GTE -> {
+                                if (
+                                    leftType != Tree.Type.INT &&
+                                    leftType != Tree.Type.FLOAT
+                                ) {
+                                    error(
+                                        "Operator ${tree.operator} " +
+                                            "requires INT or FLOAT, " +
+                                            "got $leftType"
+                                    )
+                                }
+
+                                Tree.Type.BOOLEAN
+                            }
+
+                            else -> {
+                                error(
+                                    "Invalid binary operator"
+                                )
+                            }
                         }
-
-                        Tree.Type.BOOLEAN
                     }
 
+                    Tree.Operator.ADD_ASSIGN,
+                    Tree.Operator.SUB_ASSIGN,
+                    Tree.Operator.MUL_ASSIGN,
+                    Tree.Operator.DIV_ASSIGN,
+                    Tree.Operator.MOD_ASSIGN,
                     Tree.Operator.NEGATE,
                     Tree.Operator.NOT -> {
                         error(
@@ -766,7 +1157,9 @@ class Codegen(
             }
 
             is Tree.Unary -> {
-                val valueType = getType(tree.value)
+                val valueType = getType(
+                    tree.value
+                )
 
                 when (tree.operator) {
                     Tree.Operator.NEGATE -> {

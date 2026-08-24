@@ -52,6 +52,11 @@ class TypeChecker {
                 null
             }
 
+            is Tree.CompoundAssignment -> {
+                checkCompoundAssignment(tree)
+                null
+            }
+
             is Tree.Binary -> {
                 checkBinary(tree)
             }
@@ -91,7 +96,8 @@ class TypeChecker {
 
         val finalType = declaration.type ?: valueType
 
-        if (declaration.type != null &&
+        if (
+            declaration.type != null &&
             declaration.type != valueType
         ) {
             error(
@@ -121,6 +127,46 @@ class TypeChecker {
                 "Cannot assign $valueType to " +
                     "$variableType variable '${assignment.name}'"
             )
+        }
+    }
+
+    private fun checkCompoundAssignment(
+        assignment: Tree.CompoundAssignment
+    ) {
+        val variableType = variables[assignment.name]
+            ?: error(
+                "Variable '${assignment.name}' is not declared"
+            )
+
+        val valueType = checkTree(assignment.value)
+            ?: error(
+                "Cannot determine type of compound assignment"
+            )
+
+        if (variableType != valueType) {
+            error(
+                "Cannot apply ${assignment.operator} to " +
+                    "$variableType and $valueType"
+            )
+        }
+
+        when (assignment.operator) {
+            Tree.Operator.ADD_ASSIGN,
+            Tree.Operator.SUB_ASSIGN,
+            Tree.Operator.MUL_ASSIGN,
+            Tree.Operator.DIV_ASSIGN,
+            Tree.Operator.MOD_ASSIGN -> {
+                checkArithmetic(
+                    assignment.operator,
+                    variableType
+                )
+            }
+
+            else -> {
+                error(
+                    "${assignment.operator} is not a compound assignment operator"
+                )
+            }
         }
     }
 
@@ -174,6 +220,23 @@ class TypeChecker {
                 Tree.Type.BOOLEAN
             }
 
+            Tree.Operator.AND,
+            Tree.Operator.OR -> {
+                if (leftType != Tree.Type.BOOLEAN) {
+                    error(
+                        "Operator ${expression.operator} " +
+                            "requires BOOLEAN, got $leftType"
+                    )
+                }
+
+                Tree.Type.BOOLEAN
+            }
+
+            Tree.Operator.ADD_ASSIGN,
+            Tree.Operator.SUB_ASSIGN,
+            Tree.Operator.MUL_ASSIGN,
+            Tree.Operator.DIV_ASSIGN,
+            Tree.Operator.MOD_ASSIGN,
             Tree.Operator.NEGATE,
             Tree.Operator.NOT -> {
                 error(

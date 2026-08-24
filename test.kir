@@ -1,12 +1,28 @@
-let x: int = 10
-let y: int = 20
+let a: int = 10
+let b: int = 5
 
-let a = x + y
-let b = x < y
-let c = x == 10
-let d = !b
+a += 5
+b *= 2
 
 println(a)
 println(b)
-println(c)
-println(d)
+
+a -= 3
+b /= 5
+
+println(a)
+println(b)
+
+a %= 4
+
+println(a)
+
+let x: boolean = true
+let y: boolean = false
+
+println(x && y)
+println(x || y)
+println(x && true)
+println(y || true)
+println(x == true)
+println(y != true)

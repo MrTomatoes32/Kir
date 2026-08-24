@@ -22,10 +22,16 @@ class Parser(
             TokenKind.LET -> parseVariableDeclaration()
 
             TokenKind.IDENTIFIER -> {
-                if (peekNextKind() == TokenKind.EQ) {
-                    parseAssignment()
-                } else {
-                    parseExpression()
+                when (peekNextKind()) {
+                    TokenKind.EQ -> parseAssignment()
+
+                    TokenKind.PLUS_EQ,
+                    TokenKind.MINUS_EQ,
+                    TokenKind.STAR_EQ,
+                    TokenKind.SLASH_EQ,
+                    TokenKind.PERCENT_EQ -> parseCompoundAssignment()
+
+                    else -> parseExpression()
                 }
             }
 
@@ -81,8 +87,78 @@ class Parser(
         )
     }
 
+    private fun parseCompoundAssignment(): Tree {
+        val name = expect(TokenKind.IDENTIFIER).lexeme
+
+        val operator = when (peek().kind) {
+            TokenKind.PLUS_EQ -> Tree.Operator.ADD_ASSIGN
+            TokenKind.MINUS_EQ -> Tree.Operator.SUB_ASSIGN
+            TokenKind.STAR_EQ -> Tree.Operator.MUL_ASSIGN
+            TokenKind.SLASH_EQ -> Tree.Operator.DIV_ASSIGN
+            TokenKind.PERCENT_EQ -> Tree.Operator.MOD_ASSIGN
+
+            else -> error(
+                "Expected compound assignment operator"
+            )
+        }
+
+        advance()
+
+        val value = parseExpression()
+
+        return Tree.CompoundAssignment(
+            name = name,
+            operator = operator,
+            value = value
+        )
+    }
+
     private fun parseExpression(): Tree {
-        return parseComparison()
+        return parseLogicalOr()
+    }
+
+    private fun parseLogicalOr(): Tree {
+        var expression = parseLogicalAnd()
+
+        while (!isAtEnd()) {
+            if (peek().kind != TokenKind.OR) {
+                break
+            }
+
+            advance()
+
+            val right = parseLogicalAnd()
+
+            expression = Tree.Binary(
+                left = expression,
+                operator = Tree.Operator.OR,
+                right = right
+            )
+        }
+
+        return expression
+    }
+
+    private fun parseLogicalAnd(): Tree {
+        var expression = parseComparison()
+
+        while (!isAtEnd()) {
+            if (peek().kind != TokenKind.AND) {
+                break
+            }
+
+            advance()
+
+            val right = parseComparison()
+
+            expression = Tree.Binary(
+                left = expression,
+                operator = Tree.Operator.AND,
+                right = right
+            )
+        }
+
+        return expression
     }
 
     private fun parseComparison(): Tree {

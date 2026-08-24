@@ -17,28 +17,58 @@ class Lexer(
                 }
 
                 '+' -> {
-                    tokens += Token(TokenKind.PLUS, current.toString(), start)
                     position++
+
+                    if (position < source.length && source[position] == '=') {
+                        tokens += Token(TokenKind.PLUS_EQ, "+=", start)
+                        position++
+                    } else {
+                        tokens += Token(TokenKind.PLUS, "+", start)
+                    }
                 }
 
                 '-' -> {
-                    tokens += Token(TokenKind.MINUS, current.toString(), start)
                     position++
+
+                    if (position < source.length && source[position] == '=') {
+                        tokens += Token(TokenKind.MINUS_EQ, "-=", start)
+                        position++
+                    } else {
+                        tokens += Token(TokenKind.MINUS, "-", start)
+                    }
                 }
 
                 '*' -> {
-                    tokens += Token(TokenKind.STAR, current.toString(), start)
                     position++
+
+                    if (position < source.length && source[position] == '=') {
+                        tokens += Token(TokenKind.STAR_EQ, "*=", start)
+                        position++
+                    } else {
+                        tokens += Token(TokenKind.STAR, "*", start)
+                    }
                 }
 
                 '/' -> {
-                    tokens += Token(TokenKind.SLASH, current.toString(), start)
                     position++
+
+                    if (position < source.length && source[position] == '=') {
+                        tokens += Token(TokenKind.SLASH_EQ, "/=", start)
+                        position++
+                    } else {
+                        tokens += Token(TokenKind.SLASH, "/", start)
+                    }
                 }
 
                 '%' -> {
-                    tokens += Token(TokenKind.PERCENT, current.toString(), start)
                     position++
+
+                    if (position < source.length && source[position] == '=') {
+                        tokens += Token(TokenKind.PERCENT_EQ, "%=", start)
+                        position++
+                    } else {
+                        tokens += Token(TokenKind.PERCENT, "%", start)
+                    }
                 }
 
                 '!' -> {
@@ -60,6 +90,28 @@ class Lexer(
                         position++
                     } else {
                         tokens += Token(TokenKind.EQ, "=", start)
+                    }
+                }
+
+                '&' -> {
+                    position++
+
+                    if (position < source.length && source[position] == '&') {
+                        tokens += Token(TokenKind.AND, "&&", start)
+                        position++
+                    } else {
+                        error("Unexpected character '&' at position $start")
+                    }
+                }
+
+                '|' -> {
+                    position++
+
+                    if (position < source.length && source[position] == '|') {
+                        tokens += Token(TokenKind.OR, "||", start)
+                        position++
+                    } else {
+                        error("Unexpected character '|' at position $start")
                     }
                 }
 
@@ -86,47 +138,83 @@ class Lexer(
                 }
 
                 '.' -> {
-                    tokens += Token(TokenKind.DOT, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.DOT,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 ':' -> {
-                    tokens += Token(TokenKind.COLON, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.COLON,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 ',' -> {
-                    tokens += Token(TokenKind.COMMA, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.COMMA,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 '[' -> {
-                    tokens += Token(TokenKind.LBRACKET, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.LBRACKET,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 ']' -> {
-                    tokens += Token(TokenKind.RBRACKET, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.RBRACKET,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 '(' -> {
-                    tokens += Token(TokenKind.LPAREN, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.LPAREN,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 ')' -> {
-                    tokens += Token(TokenKind.RPAREN, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.RPAREN,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 '{' -> {
-                    tokens += Token(TokenKind.LBRACE, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.LBRACE,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
                 '}' -> {
-                    tokens += Token(TokenKind.RBRACE, current.toString(), start)
+                    tokens += Token(
+                        TokenKind.RBRACE,
+                        current.toString(),
+                        start
+                    )
                     position++
                 }
 
@@ -138,7 +226,10 @@ class Lexer(
                     if (current.isLetter() || current == '_') {
                         tokens += readIdentifier()
                     } else {
-                        error("Unexpected character '$current' at position $position")
+                        error(
+                            "Unexpected character '$current' " +
+                                "at position $position"
+                        )
                     }
                 }
             }
@@ -166,14 +257,22 @@ class Lexer(
             }
         }
 
-        if (hasDot && position < source.length && source[position] == 'f') {
+        if (
+            hasDot &&
+            position < source.length &&
+            source[position] == 'f'
+        ) {
             position++
         }
 
         val lexeme = source.substring(start, position)
 
         return Token(
-            kind = if (hasDot) TokenKind.FLOAT else TokenKind.INT,
+            kind = if (hasDot) {
+                TokenKind.FLOAT
+            } else {
+                TokenKind.INT
+            },
             lexeme = lexeme,
             position = start
         )

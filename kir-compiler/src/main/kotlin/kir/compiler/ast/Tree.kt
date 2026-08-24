@@ -33,6 +33,12 @@ sealed class Tree {
         val value: Tree
     ) : Tree()
 
+    data class CompoundAssignment(
+        val name: String,
+        val operator: Operator,
+        val value: Tree
+    ) : Tree()
+
     data class Binary(
         val left: Tree,
         val operator: Operator,
@@ -66,12 +72,21 @@ sealed class Tree {
         DIV,
         MOD,
 
+        ADD_ASSIGN,
+        SUB_ASSIGN,
+        MUL_ASSIGN,
+        DIV_ASSIGN,
+        MOD_ASSIGN,
+
         EQ,
         NEQ,
         LT,
         GT,
         LTE,
         GTE,
+
+        AND,
+        OR,
 
         NEGATE,
         NOT
