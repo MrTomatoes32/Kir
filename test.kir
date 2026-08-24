@@ -1,0 +1,12 @@
+let x: int = 10
+let y: int = 20
+
+let a = x + y
+let b = x < y
+let c = x == 10
+let d = !b
+
+println(a)
+println(b)
+println(c)
+println(d)
