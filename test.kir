@@ -1,28 +1,104 @@
-let a: int = 10
-let b: int = 5
-
-a += 5
-b *= 2
+let a: byte = 10
+let b: byte = 20
 
 println(a)
 println(b)
 
-a -= 3
-b /= 5
-
-println(a)
-println(b)
-
-a %= 4
-
+a += b
 println(a)
 
-let x: boolean = true
-let y: boolean = false
+a -= 5
+println(a)
 
-println(x && y)
-println(x || y)
-println(x && true)
-println(y || true)
-println(x == true)
-println(y != true)
+a *= 2
+println(a)
+
+a /= 4
+println(a)
+
+a %= 3
+println(a)
+
+println(a + b)
+println(a - b)
+println(a * b)
+println(a / b)
+println(a % b)
+
+println(a == b)
+println(a != b)
+println(a < b)
+println(a > b)
+println(a <= b)
+println(a >= b)
+
+let x: int = 10
+let y: int = 5
+
+println(x + y)
+println(x - y)
+println(x * y)
+println(x / y)
+println(x % y)
+
+if (x > y) {
+    println(true)
+} else {
+    println(false)
+}
+
+let i: int = 0
+
+while (i < 10) {
+    i += 1
+
+    if (i == 3) {
+        continue
+    }
+
+    if (i == 7) {
+        break
+    }
+
+    println(i)
+}
+
+for (let j: int = 0; j < 5; j += 1) {
+    println(j)
+}
+
+fun add(a: int, b: int): int {
+    return a + b
+}
+
+fun multiply(a: long, b: long): long {
+    return a * b
+}
+
+fun isPositive(value: int): boolean {
+    return value > 0
+}
+
+fun printNumber(value: int) {
+    println(value)
+}
+
+println(add(10, 20))
+println(multiply(6L, 7L))
+println(isPositive(42))
+
+printNumber(123)
+
+let floatValue: float = 3.14f
+let doubleValue: double = 6.28
+
+println(floatValue)
+println(doubleValue)
+
+println(floatValue + 1.0f)
+println(doubleValue * 2.0)
+
+println(-x)
+println(!false)
+println(true && false)
+println(true || false)

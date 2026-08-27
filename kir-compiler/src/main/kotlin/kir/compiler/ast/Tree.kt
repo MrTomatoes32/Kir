@@ -10,8 +10,20 @@ sealed class Tree {
         val value: Int
     ) : Tree()
 
+    data class ByteLiteral(
+        val value: Byte
+    ) : Tree()
+
     data class FloatLiteral(
         val value: Float
+    ) : Tree()
+
+    data class DoubleLiteral(
+        val value: Double
+    ) : Tree()
+
+    data class LongLiteral(
+        val value: Long
     ) : Tree()
 
     data class BooleanLiteral(
@@ -50,6 +62,44 @@ sealed class Tree {
         val value: Tree
     ) : Tree()
 
+    data class If(
+        val condition: Tree,
+        val thenBranch: List<Tree>,
+        val elseBranch: Tree?
+    ) : Tree()
+
+    data class While(
+        val condition: Tree,
+        val body: List<Tree>
+    ) : Tree()
+
+    data class For(
+        val initialization: Tree?,
+        val condition: Tree,
+        val update: Tree?,
+        val body: List<Tree>
+    ) : Tree()
+
+    data object Break : Tree()
+
+    data object Continue : Tree()
+
+    data class Function(
+        val name: String,
+        val parameters: List<Parameter>,
+        val returnType: Type?,
+        val body: List<Tree>
+    ) : Tree()
+
+    data class Parameter(
+        val name: String,
+        val type: Type
+    )
+
+    data class Return(
+        val value: Tree?
+    ) : Tree()
+
     data class Call(
         val name: String,
         val arguments: List<Tree>
@@ -60,8 +110,11 @@ sealed class Tree {
     ) : Tree()
 
     enum class Type {
+        BYTE,
         INT,
         FLOAT,
+        DOUBLE,
+        LONG,
         BOOLEAN
     }
 

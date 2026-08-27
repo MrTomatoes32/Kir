@@ -16,124 +16,284 @@ class Lexer(
                     position++
                 }
 
+                '#' -> {
+                    position++
+
+                    if (
+                        position < source.length &&
+                        source[position] == '*'
+                    ) {
+                        position++
+
+                        var closed = false
+
+                        while (position < source.length) {
+                            if (
+                                source[position] == '*' &&
+                                position + 1 < source.length &&
+                                source[position + 1] == '#'
+                            ) {
+                                position += 2
+                                closed = true
+                                break
+                            }
+
+                            position++
+                        }
+
+                        if (!closed) {
+                            error(
+                                "Unterminated multi-line comment " +
+                                    "at position $start"
+                            )
+                        }
+                    } else {
+                        while (
+                            position < source.length &&
+                            source[position] != '\n'
+                        ) {
+                            position++
+                        }
+                    }
+                }
+
                 '+' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.PLUS_EQ, "+=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.PLUS_EQ,
+                            "+=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.PLUS, "+", start)
+                        tokens += Token(
+                            TokenKind.PLUS,
+                            "+",
+                            start
+                        )
                     }
                 }
 
                 '-' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.MINUS_EQ, "-=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.MINUS_EQ,
+                            "-=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.MINUS, "-", start)
+                        tokens += Token(
+                            TokenKind.MINUS,
+                            "-",
+                            start
+                        )
                     }
                 }
 
                 '*' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.STAR_EQ, "*=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.STAR_EQ,
+                            "*=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.STAR, "*", start)
+                        tokens += Token(
+                            TokenKind.STAR,
+                            "*",
+                            start
+                        )
                     }
                 }
 
                 '/' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.SLASH_EQ, "/=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.SLASH_EQ,
+                            "/=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.SLASH, "/", start)
+                        tokens += Token(
+                            TokenKind.SLASH,
+                            "/",
+                            start
+                        )
                     }
                 }
 
                 '%' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.PERCENT_EQ, "%=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.PERCENT_EQ,
+                            "%=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.PERCENT, "%", start)
+                        tokens += Token(
+                            TokenKind.PERCENT,
+                            "%",
+                            start
+                        )
                     }
                 }
 
                 '!' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.NEQ, "!=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.NEQ,
+                            "!=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.NOT, "!", start)
+                        tokens += Token(
+                            TokenKind.NOT,
+                            "!",
+                            start
+                        )
                     }
                 }
 
                 '=' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.EQEQ, "==", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.EQEQ,
+                            "==",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.EQ, "=", start)
+                        tokens += Token(
+                            TokenKind.EQ,
+                            "=",
+                            start
+                        )
                     }
                 }
 
                 '&' -> {
                     position++
 
-                    if (position < source.length && source[position] == '&') {
-                        tokens += Token(TokenKind.AND, "&&", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '&'
+                    ) {
+                        tokens += Token(
+                            TokenKind.AND,
+                            "&&",
+                            start
+                        )
                         position++
                     } else {
-                        error("Unexpected character '&' at position $start")
+                        error(
+                            "Unexpected character '&' " +
+                                "at position $start"
+                        )
                     }
                 }
 
                 '|' -> {
                     position++
 
-                    if (position < source.length && source[position] == '|') {
-                        tokens += Token(TokenKind.OR, "||", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '|'
+                    ) {
+                        tokens += Token(
+                            TokenKind.OR,
+                            "||",
+                            start
+                        )
                         position++
                     } else {
-                        error("Unexpected character '|' at position $start")
+                        error(
+                            "Unexpected character '|' " +
+                                "at position $start"
+                        )
                     }
                 }
 
                 '<' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.LTE, "<=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.LTE,
+                            "<=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.LT, "<", start)
+                        tokens += Token(
+                            TokenKind.LT,
+                            "<",
+                            start
+                        )
                     }
                 }
 
                 '>' -> {
                     position++
 
-                    if (position < source.length && source[position] == '=') {
-                        tokens += Token(TokenKind.GTE, ">=", start)
+                    if (
+                        position < source.length &&
+                        source[position] == '='
+                    ) {
+                        tokens += Token(
+                            TokenKind.GTE,
+                            ">=",
+                            start
+                        )
                         position++
                     } else {
-                        tokens += Token(TokenKind.GT, ">", start)
+                        tokens += Token(
+                            TokenKind.GT,
+                            ">",
+                            start
+                        )
                     }
                 }
 
@@ -158,6 +318,15 @@ class Lexer(
                 ',' -> {
                     tokens += Token(
                         TokenKind.COMMA,
+                        current.toString(),
+                        start
+                    )
+                    position++
+                }
+
+                ';' -> {
+                    tokens += Token(
+                        TokenKind.SEMICOLON,
                         current.toString(),
                         start
                     )
@@ -223,7 +392,10 @@ class Lexer(
                 }
 
                 else -> {
-                    if (current.isLetter() || current == '_') {
+                    if (
+                        current.isLetter() ||
+                        current == '_'
+                    ) {
                         tokens += readIdentifier()
                     } else {
                         error(
@@ -257,22 +429,53 @@ class Lexer(
             }
         }
 
-        if (
-            hasDot &&
+        val lexeme: String
+        val kind: TokenKind
+
+        if (hasDot) {
+            if (
+                position < source.length &&
+                source[position] == 'f'
+            ) {
+                position++
+
+                lexeme = source.substring(
+                    start,
+                    position
+                )
+
+                kind = TokenKind.FLOAT
+            } else {
+                lexeme = source.substring(
+                    start,
+                    position
+                )
+
+                kind = TokenKind.DOUBLE
+            }
+        } else if (
             position < source.length &&
-            source[position] == 'f'
+            source[position] == 'L'
         ) {
             position++
+
+            lexeme = source.substring(
+                start,
+                position
+            )
+
+            kind = TokenKind.LONG
+        } else {
+            lexeme = source.substring(
+                start,
+                position
+            )
+
+            kind = TokenKind.INT
         }
 
-        val lexeme = source.substring(start, position)
-
         return Token(
-            kind = if (hasDot) {
-                TokenKind.FLOAT
-            } else {
-                TokenKind.INT
-            },
+            kind = kind,
             lexeme = lexeme,
             position = start
         )
@@ -284,20 +487,35 @@ class Lexer(
         while (position < source.length) {
             val current = source[position]
 
-            if (current.isLetterOrDigit() || current == '_') {
+            if (
+                current.isLetterOrDigit() ||
+                current == '_'
+            ) {
                 position++
             } else {
                 break
             }
         }
 
-        val lexeme = source.substring(start, position)
+        val lexeme = source.substring(
+            start,
+            position
+        )
 
         val kind = when (lexeme) {
             "let" -> TokenKind.LET
+            "fun" -> TokenKind.FUN
+            "return" -> TokenKind.RETURN
+            "byte" -> TokenKind.BYTE
             "true" -> TokenKind.TRUE
             "false" -> TokenKind.FALSE
             "println" -> TokenKind.PRINTLN
+            "if" -> TokenKind.IF
+            "else" -> TokenKind.ELSE
+            "while" -> TokenKind.WHILE
+            "for" -> TokenKind.FOR
+            "break" -> TokenKind.BREAK
+            "continue" -> TokenKind.CONTINUE
             else -> TokenKind.IDENTIFIER
         }
 
