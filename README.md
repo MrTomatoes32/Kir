@@ -1,2 +1,0 @@
-# Kir
-Kir Programming Language

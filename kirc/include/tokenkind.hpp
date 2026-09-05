@@ -1,0 +1,76 @@
+#pragma once
+
+enum class TokenKind {
+    Let,              // let
+
+    Fun,              // fun
+    Return,           // return
+
+    Int,              // int
+    Float,            // float
+    Byte,             // byte
+    String,            // string
+    Bool,              // bool
+    Char,             // char
+
+    Null,             // null
+
+    True,             // true
+    False,            // false
+
+    If,                // if
+    Else,              // else
+    While,             // while
+    For,               // for
+    Is,                // is
+    In,                // in
+    Break,             // break
+    Continue,          // continue
+
+    Identifier,        // variable, function, or other name
+
+    LParen,            // (
+    RParen,            // )
+    LBracket,          // [
+    RBracket,          // ]
+    LBrace,            // {
+    RBrace,            // }
+
+    Comma,             // ,
+    Dot,               // .
+    Colon,             // :
+    Question,          // ?
+    Range,             // ..
+    Eq,                // =
+
+    EqEq,              // ==
+    Not,               // !
+    NotEq,             // !=
+
+    Less,               // <
+    Greater,            // >
+    LessEq,             // <=
+    GreaterEq,          // >=
+
+    Plus,               // +
+    Minus,              // -
+    Star,               // *
+    Slash,              // /
+    Percent,            // %
+
+    PlusEq,             // +=
+    MinusEq,            // -=
+    StarEq,             // *=
+    SlashEq,            // /=
+    PercentEq,          // %=
+
+    AndAnd,             // &&
+    OrOr,               // ||
+
+    Println,            // println
+
+    IntegerLiteral,     // integer value: 123
+    FloatLiteral,       // float value: 5.0f
+    StringLiteral,      // string value: "Hello"
+    CharLiteral         // char value: 'A'
+};

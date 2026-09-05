@@ -1,0 +1,39 @@
+#pragma once
+
+#include <cstdint>
+
+enum class OpCode : std::uint8_t {
+    NOP        = 0x00,
+
+    LOAD_CONST = 0x01,
+    MOVE       = 0x02,
+
+    ADD        = 0x10,
+    SUB        = 0x11,
+    MUL        = 0x12,
+    DIV        = 0x13,
+    MOD        = 0x14,
+
+    EQ         = 0x15,
+    NE         = 0x16,
+    LT         = 0x17,
+    GT         = 0x18,
+    LE         = 0x19,
+    GE         = 0x1A,
+    NOT        = 0x1B,
+
+    AND        = 0x1C,
+    OR         = 0x1D,
+    IS         = 0x1E,
+
+    PRINTLN    = 0x20,
+
+    JUMP       = 0x21,
+    JUMP_IF_FALSE = 0x22,
+
+    CALL       = 0x23,
+
+    HALT       = 0x24,
+
+    RETURN     = 0x30
+};

@@ -1,0 +1,1721 @@
+#include "vm.hpp"
+
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+
+namespace {
+
+void writeUtf8(
+    std::ostream& output,
+    char32_t value
+) {
+    const std::uint32_t codePoint =
+        static_cast<std::uint32_t>(value);
+
+    if (codePoint <= 0x7F) {
+        output.put(
+            static_cast<char>(codePoint)
+        );
+    }
+    else if (codePoint <= 0x7FF) {
+        output.put(
+            static_cast<char>(
+                0xC0 | (codePoint >> 6)
+            )
+        );
+
+        output.put(
+            static_cast<char>(
+                0x80 | (codePoint & 0x3F)
+            )
+        );
+    }
+    else if (codePoint <= 0xFFFF) {
+        if (
+            codePoint >= 0xD800 &&
+            codePoint <= 0xDFFF
+        ) {
+            throw std::runtime_error(
+                "Invalid Unicode code point"
+            );
+        }
+
+        output.put(
+            static_cast<char>(
+                0xE0 | (codePoint >> 12)
+            )
+        );
+
+        output.put(
+            static_cast<char>(
+                0x80 | ((codePoint >> 6) & 0x3F)
+            )
+        );
+
+        output.put(
+            static_cast<char>(
+                0x80 | (codePoint & 0x3F)
+            )
+        );
+    }
+    else if (codePoint <= 0x10FFFF) {
+        output.put(
+            static_cast<char>(
+                0xF0 | (codePoint >> 18)
+            )
+        );
+
+        output.put(
+            static_cast<char>(
+                0x80 | ((codePoint >> 12) & 0x3F)
+            )
+        );
+
+        output.put(
+            static_cast<char>(
+                0x80 | ((codePoint >> 6) & 0x3F)
+            )
+        );
+
+        output.put(
+            static_cast<char>(
+                0x80 | (codePoint & 0x3F)
+            )
+        );
+    }
+    else {
+        throw std::runtime_error(
+            "Invalid Unicode code point"
+        );
+    }
+}
+
+std::uint8_t checkedByteResult(
+    std::int64_t value,
+    const char* operation
+) {
+    if (
+        value < 0 ||
+        value > 255
+    ) {
+        throw std::runtime_error(
+            std::string(operation) +
+            " byte overflow"
+        );
+    }
+
+    return static_cast<std::uint8_t>(value);
+}
+
+}
+
+void VM::checkRegister(
+    const Frame& frame,
+    std::uint8_t index,
+    const char* operation
+) const {
+    if (index >= frame.registers.size()) {
+        throw std::runtime_error(
+            std::string(operation) +
+            " register out of range"
+        );
+    }
+}
+
+void VM::run(
+    const Bytecode& bytecode
+) {
+    constantPool = bytecode.constantPool;
+    callStack.clear();
+
+    Frame mainFrame;
+
+    mainFrame.registers.resize(256);
+    mainFrame.instructionPointer = 0;
+    mainFrame.returnInstructionPointer = 0;
+    mainFrame.returnRegister = 0;
+    mainFrame.hasCaller = false;
+
+    callStack.push_back(
+        std::move(mainFrame)
+    );
+
+    while (!callStack.empty()) {
+        Frame& frame = callStack.back();
+
+        if (
+            frame.instructionPointer >=
+            bytecode.instructions.size()
+        ) {
+            if (!frame.hasCaller) {
+                break;
+            }
+
+            throw std::runtime_error(
+                "Function reached invalid instruction address"
+            );
+        }
+
+        const Instruction& instruction =
+            bytecode.instructions[
+                frame.instructionPointer
+            ];
+
+        if (instruction.opcode == OpCode::JUMP) {
+            if (
+                instruction.operand >=
+                bytecode.instructions.size()
+            ) {
+                throw std::runtime_error(
+                    "JUMP target out of range"
+                );
+            }
+
+            frame.instructionPointer =
+                instruction.operand;
+
+            continue;
+        }
+
+        if (
+            instruction.opcode ==
+            OpCode::JUMP_IF_FALSE
+        ) {
+            checkRegister(
+                frame,
+                instruction.src1,
+                "JUMP_IF_FALSE"
+            );
+
+            const RegisterValue& value =
+                frame.registers[instruction.src1];
+
+            const bool* condition =
+                std::get_if<bool>(&value);
+
+            if (!condition) {
+                throw std::runtime_error(
+                    "JUMP_IF_FALSE requires a boolean register"
+                );
+            }
+
+            if (*condition) {
+                ++frame.instructionPointer;
+                continue;
+            }
+
+            if (
+                instruction.operand >=
+                bytecode.instructions.size()
+            ) {
+                throw std::runtime_error(
+                    "JUMP_IF_FALSE target out of range"
+                );
+            }
+
+            frame.instructionPointer =
+                instruction.operand;
+
+            continue;
+        }
+
+        if (instruction.opcode == OpCode::CALL) {
+            if (
+                instruction.operand >=
+                bytecode.functions.size()
+            ) {
+                throw std::runtime_error(
+                    "Function index out of range"
+                );
+            }
+
+            const FunctionInfo& function =
+                bytecode.functions[
+                    instruction.operand
+                ];
+
+            if (
+                instruction.src2 !=
+                function.parameterCount
+            ) {
+                throw std::runtime_error(
+                    "Function argument count mismatch"
+                );
+            }
+
+            if (
+                function.address >=
+                bytecode.instructions.size()
+            ) {
+                throw std::runtime_error(
+                    "Function address out of range"
+                );
+            }
+
+            if (
+                instruction.src2 > 0 &&
+                static_cast<std::size_t>(
+                    instruction.src1
+                ) + instruction.src2 >
+                frame.registers.size()
+            ) {
+                throw std::runtime_error(
+                    "Function argument register out of range"
+                );
+            }
+
+            if (
+                function.registerCount <
+                function.parameterCount
+            ) {
+                throw std::runtime_error(
+                    "Function register count is smaller than parameter count"
+                );
+            }
+
+            if (
+                instruction.dst >=
+                frame.registers.size()
+            ) {
+                throw std::runtime_error(
+                    "CALL destination register out of range"
+                );
+            }
+
+            Frame newFrame;
+
+            newFrame.registers.resize(
+                function.registerCount
+            );
+
+            newFrame.instructionPointer =
+                function.address;
+
+            newFrame.returnInstructionPointer =
+                frame.instructionPointer + 1;
+
+            newFrame.returnRegister =
+                instruction.dst;
+
+            newFrame.hasCaller = true;
+
+            for (
+                std::size_t i = 0;
+                i < function.parameterCount;
+                ++i
+            ) {
+                newFrame.registers[i] =
+                    frame.registers[
+                        instruction.src1 + i
+                    ];
+            }
+
+            callStack.push_back(
+                std::move(newFrame)
+            );
+
+            continue;
+        }
+
+        if (instruction.opcode == OpCode::RETURN) {
+            checkRegister(
+                frame,
+                instruction.src1,
+                "RETURN"
+            );
+
+            const RegisterValue returnValue =
+                frame.registers[instruction.src1];
+
+            if (!frame.hasCaller) {
+                callStack.pop_back();
+                break;
+            }
+
+            const std::uint8_t returnRegister =
+                frame.returnRegister;
+
+            const std::size_t returnInstructionPointer =
+                frame.returnInstructionPointer;
+
+            callStack.pop_back();
+
+            if (callStack.empty()) {
+                throw std::runtime_error(
+                    "Invalid call stack state"
+                );
+            }
+
+            Frame& caller =
+                callStack.back();
+
+            checkRegister(
+                caller,
+                returnRegister,
+                "RETURN destination"
+            );
+
+            caller.registers[returnRegister] =
+                returnValue;
+
+            caller.instructionPointer =
+                returnInstructionPointer;
+
+            continue;
+        }
+
+        execute(
+            frame,
+            instruction
+        );
+
+        ++frame.instructionPointer;
+    }
+}
+
+void VM::execute(
+    Frame& frame,
+    const Instruction& instruction
+) {
+    switch (instruction.opcode) {
+        case OpCode::NOP:
+            break;
+
+        case OpCode::LOAD_CONST: {
+            if (
+                instruction.operand >=
+                constantPool.constants.size()
+            ) {
+                throw std::runtime_error(
+                    "Constant pool index out of range"
+                );
+            }
+
+            checkRegister(
+                frame,
+                instruction.dst,
+                "LOAD_CONST destination"
+            );
+
+            const Constant& constant =
+                constantPool.constants[
+                    instruction.operand
+                ];
+
+            if (
+                std::holds_alternative<std::int64_t>(
+                    constant
+                )
+            ) {
+                frame.registers[instruction.dst] =
+                    std::get<std::int64_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<double>(
+                    constant
+                )
+            ) {
+                frame.registers[instruction.dst] =
+                    std::get<double>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<std::string>(
+                    constant
+                )
+            ) {
+                frame.registers[instruction.dst] =
+                    std::get<std::string>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<bool>(
+                    constant
+                )
+            ) {
+                frame.registers[instruction.dst] =
+                    std::get<bool>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<char32_t>(
+                    constant
+                )
+            ) {
+                frame.registers[instruction.dst] =
+                    std::get<char32_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<NullValue>(
+                    constant
+                )
+            ) {
+                frame.registers[instruction.dst] =
+                    NullValue{};
+            }
+            else if (
+                std::holds_alternative<std::uint8_t>(
+                    constant
+                )
+            ) {
+                frame.registers[instruction.dst] =
+                    std::get<std::uint8_t>(
+                        constant
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "Unknown constant type"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::MOVE:
+            checkRegister(
+                frame,
+                instruction.dst,
+                "MOVE destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "MOVE source"
+            );
+
+            frame.registers[instruction.dst] =
+                frame.registers[instruction.src1];
+
+            break;
+
+        case OpCode::ADD: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "ADD destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "ADD left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "ADD right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "ADD requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    static_cast<std::int64_t>(
+                        static_cast<std::uint64_t>(*left) +
+                        static_cast<std::uint64_t>(*right)
+                    );
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "ADD requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left + *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "ADD requires matching numeric types"
+                    );
+                }
+
+                const std::int64_t result =
+                    static_cast<std::int64_t>(*left) +
+                    static_cast<std::int64_t>(*right);
+
+                frame.registers[instruction.dst] =
+                    checkedByteResult(
+                        result,
+                        "ADD"
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "ADD requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::SUB: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "SUB destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "SUB left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "SUB right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "SUB requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    static_cast<std::int64_t>(
+                        static_cast<std::uint64_t>(*left) -
+                        static_cast<std::uint64_t>(*right)
+                    );
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "SUB requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left - *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "SUB requires matching numeric types"
+                    );
+                }
+
+                const std::int64_t result =
+                    static_cast<std::int64_t>(*left) -
+                    static_cast<std::int64_t>(*right);
+
+                frame.registers[instruction.dst] =
+                    checkedByteResult(
+                        result,
+                        "SUB"
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "SUB requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::MUL: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "MUL destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "MUL left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "MUL right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "MUL requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    static_cast<std::int64_t>(
+                        static_cast<std::uint64_t>(*left) *
+                        static_cast<std::uint64_t>(*right)
+                    );
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "MUL requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left * *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "MUL requires matching numeric types"
+                    );
+                }
+
+                const std::int64_t result =
+                    static_cast<std::int64_t>(*left) *
+                    static_cast<std::int64_t>(*right);
+
+                frame.registers[instruction.dst] =
+                    checkedByteResult(
+                        result,
+                        "MUL"
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "MUL requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::DIV: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "DIV destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "DIV left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "DIV right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "DIV requires matching numeric types"
+                    );
+                }
+
+                if (*right == 0) {
+                    throw std::runtime_error(
+                        "Division by zero"
+                    );
+                }
+
+                if (
+                    *left ==
+                        std::numeric_limits<std::int64_t>::min() &&
+                    *right == -1
+                ) {
+                    frame.registers[instruction.dst] =
+                        std::numeric_limits<std::int64_t>::min();
+                }
+                else {
+                    frame.registers[instruction.dst] =
+                        *left / *right;
+                }
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "DIV requires matching numeric types"
+                    );
+                }
+
+                if (*right == 0.0) {
+                    throw std::runtime_error(
+                        "Division by zero"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left / *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "DIV requires matching numeric types"
+                    );
+                }
+
+                if (*right == 0) {
+                    throw std::runtime_error(
+                        "Division by zero"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    static_cast<std::uint8_t>(
+                        *left / *right
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "DIV requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::MOD: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "MOD destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "MOD left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "MOD right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "MOD requires matching integer types"
+                    );
+                }
+
+                if (*right == 0) {
+                    throw std::runtime_error(
+                        "Modulo by zero"
+                    );
+                }
+
+                if (
+                    *left ==
+                        std::numeric_limits<std::int64_t>::min() &&
+                    *right == -1
+                ) {
+                    frame.registers[instruction.dst] =
+                        static_cast<std::int64_t>(0);
+                }
+                else {
+                    frame.registers[instruction.dst] =
+                        *left % *right;
+                }
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "MOD requires matching integer types"
+                    );
+                }
+
+                if (*right == 0) {
+                    throw std::runtime_error(
+                        "Modulo by zero"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    static_cast<std::uint8_t>(
+                        *left % *right
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "MOD requires integer registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::EQ: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "EQ destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "EQ left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "EQ right operand"
+            );
+
+            const RegisterValue& left =
+                frame.registers[instruction.src1];
+
+            const RegisterValue& right =
+                frame.registers[instruction.src2];
+
+            bool result = false;
+
+            if (left.index() == right.index()) {
+                result = std::visit(
+                    [](const auto& a, const auto& b) {
+                        using A =
+                            std::decay_t<decltype(a)>;
+
+                        using B =
+                            std::decay_t<decltype(b)>;
+
+                        if constexpr (
+                            std::is_same_v<A, B>
+                        ) {
+                            return a == b;
+                        }
+                        else {
+                            return false;
+                        }
+                    },
+                    left,
+                    right
+                );
+            }
+
+            frame.registers[instruction.dst] =
+                result;
+
+            break;
+        }
+
+        case OpCode::NE: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "NE destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "NE left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "NE right operand"
+            );
+
+            const RegisterValue& left =
+                frame.registers[instruction.src1];
+
+            const RegisterValue& right =
+                frame.registers[instruction.src2];
+
+            bool result = true;
+
+            if (left.index() == right.index()) {
+                result = std::visit(
+                    [](const auto& a, const auto& b) {
+                        using A =
+                            std::decay_t<decltype(a)>;
+
+                        using B =
+                            std::decay_t<decltype(b)>;
+
+                        if constexpr (
+                            std::is_same_v<A, B>
+                        ) {
+                            return a != b;
+                        }
+                        else {
+                            return true;
+                        }
+                    },
+                    left,
+                    right
+                );
+            }
+
+            frame.registers[instruction.dst] =
+                result;
+
+            break;
+        }
+
+        case OpCode::LT: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "LT destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "LT left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "LT right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "LT requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left < *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "LT requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left < *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "LT requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left < *right;
+            }
+            else {
+                throw std::runtime_error(
+                    "LT requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::GT: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "GT destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "GT left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "GT right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "GT requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left > *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "GT requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left > *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "GT requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left > *right;
+            }
+            else {
+                throw std::runtime_error(
+                    "GT requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::LE: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "LE destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "LE left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "LE right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "LE requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left <= *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "LE requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left <= *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "LE requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left <= *right;
+            }
+            else {
+                throw std::runtime_error(
+                    "LE requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::GE: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "GE destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "GE left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "GE right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "GE requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left >= *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<double>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "GE requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left >= *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src1]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[instruction.src2]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "GE requires matching numeric types"
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    *left >= *right;
+            }
+            else {
+                throw std::runtime_error(
+                    "GE requires numeric registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::NOT: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "NOT destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "NOT operand"
+            );
+
+            auto* value =
+                std::get_if<bool>(
+                    &frame.registers[instruction.src1]
+                );
+
+            if (!value) {
+                throw std::runtime_error(
+                    "NOT requires a boolean register"
+                );
+            }
+
+            frame.registers[instruction.dst] =
+                !*value;
+
+            break;
+        }
+
+        case OpCode::AND: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "AND destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "AND left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "AND right operand"
+            );
+
+            auto* left =
+                std::get_if<bool>(
+                    &frame.registers[instruction.src1]
+                );
+
+            auto* right =
+                std::get_if<bool>(
+                    &frame.registers[instruction.src2]
+                );
+
+            if (!left || !right) {
+                throw std::runtime_error(
+                    "AND requires boolean registers"
+                );
+            }
+
+            frame.registers[instruction.dst] =
+                *left && *right;
+
+            break;
+        }
+
+        case OpCode::OR: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "OR destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "OR left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "OR right operand"
+            );
+
+            auto* left =
+                std::get_if<bool>(
+                    &frame.registers[instruction.src1]
+                );
+
+            auto* right =
+                std::get_if<bool>(
+                    &frame.registers[instruction.src2]
+                );
+
+            if (!left || !right) {
+                throw std::runtime_error(
+                    "OR requires boolean registers"
+                );
+            }
+
+            frame.registers[instruction.dst] =
+                *left || *right;
+
+            break;
+        }
+
+        case OpCode::IS: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "IS destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "IS operand"
+            );
+
+            bool result = false;
+
+            switch (instruction.operand) {
+                case 0:
+                    result =
+                        std::holds_alternative<std::int64_t>(
+                            frame.registers[instruction.src1]
+                        );
+                    break;
+
+                case 1:
+                    result =
+                        std::holds_alternative<double>(
+                            frame.registers[instruction.src1]
+                        );
+                    break;
+
+                case 2:
+                    result =
+                        std::holds_alternative<std::string>(
+                            frame.registers[instruction.src1]
+                        );
+                    break;
+
+                case 3:
+                    result =
+                        std::holds_alternative<bool>(
+                            frame.registers[instruction.src1]
+                        );
+                    break;
+
+                case 4:
+                    result =
+                        std::holds_alternative<char32_t>(
+                            frame.registers[instruction.src1]
+                        );
+                    break;
+
+                case 5:
+                    result =
+                        std::holds_alternative<std::uint8_t>(
+                            frame.registers[instruction.src1]
+                        );
+                    break;
+
+                default:
+                    throw std::runtime_error(
+                        "Invalid type code in IS"
+                    );
+            }
+
+            frame.registers[instruction.dst] =
+                result;
+
+            break;
+        }
+
+        case OpCode::PRINTLN: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "PRINTLN"
+            );
+
+            std::visit(
+                [](const auto& value) {
+                    using T =
+                        std::decay_t<decltype(value)>;
+
+                    if constexpr (
+                        std::is_same_v<T, bool>
+                    ) {
+                        std::cout
+                            << (value ? "true" : "false")
+                            << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<T, char32_t>
+                    ) {
+                        writeUtf8(
+                            std::cout,
+                            value
+                        );
+
+                        std::cout << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<T, NullValue>
+                    ) {
+                        std::cout
+                            << "null"
+                            << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<T, std::uint8_t>
+                    ) {
+                        std::cout
+                            << static_cast<unsigned int>(
+                                value
+                            )
+                            << '\n';
+                    }
+                    else {
+                        std::cout
+                            << value
+                            << '\n';
+                    }
+                },
+                frame.registers[instruction.dst]
+            );
+
+            break;
+        }
+
+        case OpCode::RETURN:
+        case OpCode::JUMP:
+        case OpCode::JUMP_IF_FALSE:
+        case OpCode::CALL:
+            break;
+
+        default:
+            throw std::runtime_error(
+                "Unknown opcode"
+            );
+    }
+}

@@ -1,0 +1,364 @@
+#include "encoder.hpp"
+
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <variant>
+
+void Encoder::writeString(
+    std::ofstream& output,
+    const std::string& value
+) {
+    if (
+        value.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "String is too long"
+        );
+    }
+
+    const std::uint32_t size =
+        static_cast<std::uint32_t>(
+            value.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&size),
+        sizeof(size)
+    );
+
+    output.write(
+        value.data(),
+        static_cast<std::streamsize>(
+            value.size()
+        )
+    );
+}
+
+void Encoder::write(
+    const Bytecode& bytecode,
+    const std::string& outputPath
+) {
+    std::ofstream output(
+        outputPath,
+        std::ios::binary
+    );
+
+    if (!output) {
+        throw std::runtime_error(
+            "cannot create output file: " +
+            outputPath
+        );
+    }
+
+    const char magic[4] = {
+        'B',
+        'K',
+        'I',
+        'R'
+    };
+
+    output.write(
+        magic,
+        sizeof(magic)
+    );
+
+    const std::uint16_t version = 2;
+
+    output.write(
+        reinterpret_cast<const char*>(&version),
+        sizeof(version)
+    );
+
+    if (
+        bytecode.constantPool.constants.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many constants"
+        );
+    }
+
+    const std::uint32_t constantCount =
+        static_cast<std::uint32_t>(
+            bytecode.constantPool.constants.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&constantCount),
+        sizeof(constantCount)
+    );
+
+    for (
+        const auto& constant :
+        bytecode.constantPool.constants
+    ) {
+        if (
+            std::holds_alternative<std::int64_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 0;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::int64_t value =
+                std::get<std::int64_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<double>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 1;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const double value =
+                std::get<double>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::string>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 2;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            writeString(
+                output,
+                std::get<std::string>(
+                    constant
+                )
+            );
+        }
+
+        else if (
+            std::holds_alternative<bool>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 3;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uint8_t value =
+                std::get<bool>(
+                    constant
+                )
+                    ? 1
+                    : 0;
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<char32_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 4;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const char32_t value =
+                std::get<char32_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<NullValue>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 5;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::uint8_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 6;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uint8_t value =
+                std::get<std::uint8_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else {
+            throw std::runtime_error(
+                "Unknown constant type"
+            );
+        }
+    }
+
+    if (
+        bytecode.functions.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many functions"
+        );
+    }
+
+    const std::uint32_t functionCount =
+        static_cast<std::uint32_t>(
+            bytecode.functions.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&functionCount),
+        sizeof(functionCount)
+    );
+
+    for (
+        const auto& function :
+        bytecode.functions
+    ) {
+        writeString(
+            output,
+            function.name
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &function.address
+            ),
+            sizeof(function.address)
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &function.parameterCount
+            ),
+            sizeof(function.parameterCount)
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &function.registerCount
+            ),
+            sizeof(function.registerCount)
+        );
+    }
+
+    if (
+        bytecode.instructions.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many instructions"
+        );
+    }
+
+    const std::uint32_t instructionCount =
+        static_cast<std::uint32_t>(
+            bytecode.instructions.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&instructionCount),
+        sizeof(instructionCount)
+    );
+
+    for (
+        const auto& instruction :
+        bytecode.instructions
+    ) {
+        const std::uint8_t opcode =
+            static_cast<std::uint8_t>(
+                instruction.opcode
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(&opcode),
+            sizeof(opcode)
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(&instruction.dst),
+            sizeof(instruction.dst)
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(&instruction.src1),
+            sizeof(instruction.src1)
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(&instruction.src2),
+            sizeof(instruction.src2)
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(&instruction.operand),
+            sizeof(instruction.operand)
+        );
+    }
+
+    if (!output) {
+        throw std::runtime_error(
+            "failed while writing bytecode"
+        );
+    }
+}

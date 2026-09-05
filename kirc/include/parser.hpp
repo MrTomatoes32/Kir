@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+#include "token.hpp"
+#include "tree.hpp"
+
+class Parser {
+public:
+    explicit Parser(const std::vector<Token>& tokens);
+
+    std::unique_ptr<Program> parse();
+
+private:
+    const std::vector<Token>& tokens;
+    std::size_t position = 0;
+
+    const Token& current() const;
+    bool isAtEnd() const;
+    bool check(TokenKind kind) const;
+    const Token& advance();
+    const Token& expect(TokenKind kind);
+
+    std::unique_ptr<Statement> parseStatement();
+
+    std::unique_ptr<Expression> parseExpression();
+    std::unique_ptr<Expression> parseLogicalOr();
+    std::unique_ptr<Expression> parseLogicalAnd();
+    std::unique_ptr<Expression> parseComparison();
+    std::unique_ptr<Expression> parseAddition();
+    std::unique_ptr<Expression> parseMultiplication();
+    std::unique_ptr<Expression> parseUnary();
+    std::unique_ptr<Expression> parsePrimary();
+    std::unique_ptr<Expression> parsePostfix(
+        std::unique_ptr<Expression> expression
+    );
+
+    std::unique_ptr<Expression> parseRange();
+
+    std::unique_ptr<Statement> parsePrintln();
+    std::unique_ptr<Statement> parseVariableDeclaration();
+    std::unique_ptr<Statement> parseAssignment();
+    std::unique_ptr<Statement> parseIf();
+    std::unique_ptr<Statement> parseWhile();
+    std::unique_ptr<Statement> parseFor();
+    std::unique_ptr<Statement> parseBreak();
+    std::unique_ptr<Statement> parseContinue();
+    std::unique_ptr<Statement> parseReturn();
+    std::unique_ptr<Statement> parseFunction();
+
+    std::vector<std::unique_ptr<Statement>> parseBlock();
+
+    Type parseType();
+    Type parseReturnType();
+};
