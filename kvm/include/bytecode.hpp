@@ -10,11 +10,17 @@
 #include <vector>
 
 struct NullValue {
-    friend bool operator==(const NullValue&, const NullValue&) {
+    friend bool operator==(
+        const NullValue&,
+        const NullValue&
+    ) {
         return true;
     }
 
-    friend bool operator!=(const NullValue&, const NullValue&) {
+    friend bool operator!=(
+        const NullValue&,
+        const NullValue&
+    ) {
         return false;
     }
 };
@@ -32,14 +38,24 @@ using Constant = std::variant<
 struct ConstantPool {
     std::vector<Constant> constants;
 
-    std::uint16_t add(Constant constant) {
-        if (constants.size() >= 65535) {
-            throw std::runtime_error("Constant pool limit exceeded");
+    std::uint16_t add(
+        Constant constant
+    ) {
+        if (
+            constants.size() >= 65535
+        ) {
+            throw std::runtime_error(
+                "Constant pool limit exceeded"
+            );
         }
 
-        constants.push_back(std::move(constant));
+        constants.push_back(
+            std::move(constant)
+        );
 
-        return static_cast<std::uint16_t>(constants.size() - 1);
+        return static_cast<std::uint16_t>(
+            constants.size() - 1
+        );
     }
 };
 
@@ -62,10 +78,43 @@ struct FunctionInfo {
     std::uint8_t registerCount = 0;
 };
 
+enum class ValueType : std::uint8_t {
+    Int,
+    Float,
+    Byte,
+    String,
+    Bool,
+    Char,
+    Object
+};
+
+struct FieldInfo {
+    std::string name;
+
+    std::uint16_t index = 0;
+
+    ValueType type =
+        ValueType::Int;
+
+    bool nullable = false;
+
+    std::string className;
+};
+
+struct ClassInfo {
+    std::string name;
+
+    std::uint16_t id = 0;
+
+    std::vector<FieldInfo> fields;
+};
+
 struct Bytecode {
     ConstantPool constantPool;
 
-    std::vector<Instruction> instructions;
-
     std::vector<FunctionInfo> functions;
+
+    std::vector<ClassInfo> classes;
+
+    std::vector<Instruction> instructions;
 };

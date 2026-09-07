@@ -37,6 +37,38 @@ void Encoder::writeString(
     );
 }
 
+void Encoder::writeType(
+    std::ofstream& output,
+    const Type& type
+) {
+    const std::uint8_t valueType =
+        static_cast<std::uint8_t>(
+            type.valueType
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&valueType),
+        sizeof(valueType)
+    );
+
+    const std::uint8_t nullable =
+        type.nullable
+            ? 1
+            : 0;
+
+    output.write(
+        reinterpret_cast<const char*>(&nullable),
+        sizeof(nullable)
+    );
+
+    if (type.valueType == ValueType::Object) {
+        writeString(
+            output,
+            type.className
+        );
+    }
+}
+
 void Encoder::write(
     const Bytecode& bytecode,
     const std::string& outputPath
@@ -65,7 +97,7 @@ void Encoder::write(
         sizeof(magic)
     );
 
-    const std::uint16_t version = 2;
+    const std::uint16_t version = 1;
 
     output.write(
         reinterpret_cast<const char*>(&version),
@@ -300,6 +332,81 @@ void Encoder::write(
             ),
             sizeof(function.registerCount)
         );
+    }
+
+    if (
+        bytecode.classes.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many classes"
+        );
+    }
+
+    const std::uint32_t classCount =
+        static_cast<std::uint32_t>(
+            bytecode.classes.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&classCount),
+        sizeof(classCount)
+    );
+
+    for (
+        const auto& classInfo :
+        bytecode.classes
+    ) {
+        writeString(
+            output,
+            classInfo.name
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(&classInfo.id),
+            sizeof(classInfo.id)
+        );
+
+        if (
+            classInfo.fields.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                "Too many fields in class '" +
+                classInfo.name +
+                "'"
+            );
+        }
+
+        const std::uint32_t fieldCount =
+            static_cast<std::uint32_t>(
+                classInfo.fields.size()
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(&fieldCount),
+            sizeof(fieldCount)
+        );
+
+        for (
+            const auto& field :
+            classInfo.fields
+        ) {
+            writeString(
+                output,
+                field.name
+            );
+
+            output.write(
+                reinterpret_cast<const char*>(&field.index),
+                sizeof(field.index)
+            );
+
+            writeType(
+                output,
+                field.type
+            );
+        }
     }
 
     if (

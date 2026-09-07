@@ -117,7 +117,9 @@ void VM::checkRegister(
     std::uint8_t index,
     const char* operation
 ) const {
-    if (index >= frame.registers.size()) {
+    if (
+        index >= frame.registers.size()
+    ) {
         throw std::runtime_error(
             std::string(operation) +
             " register out of range"
@@ -125,16 +127,165 @@ void VM::checkRegister(
     }
 }
 
+const FunctionInfo& VM::getFunction(
+    std::uint16_t functionIndex
+) const {
+    if (
+        functionIndex >= functions.size()
+    ) {
+        throw std::runtime_error(
+            "Function index out of range"
+        );
+    }
+
+    const FunctionInfo& function =
+        functions[functionIndex];
+
+    if (
+        function.registerCount <
+        function.parameterCount
+    ) {
+        throw std::runtime_error(
+            "Function register count is smaller than parameter count"
+        );
+    }
+
+    return function;
+}
+
+const ClassInfo& VM::getClass(
+    std::uint16_t classId
+) const {
+    if (
+        classId >= classes.size()
+    ) {
+        throw std::runtime_error(
+            "Class index out of range"
+        );
+    }
+
+    const ClassInfo& classInfo =
+        classes[classId];
+
+    if (
+        classInfo.id != classId
+    ) {
+        throw std::runtime_error(
+            "Invalid class id"
+        );
+    }
+
+    return classInfo;
+}
+
+ObjectInstance& VM::getObject(
+    const ObjectReference& reference
+) {
+    if (
+        reference.index >= objects.size()
+    ) {
+        throw std::runtime_error(
+            "Object reference out of range"
+        );
+    }
+
+    return objects[
+        reference.index
+    ];
+}
+
+const ObjectInstance& VM::getObject(
+    const ObjectReference& reference
+) const {
+    if (
+        reference.index >= objects.size()
+    ) {
+        throw std::runtime_error(
+            "Object reference out of range"
+        );
+    }
+
+    return objects[
+        reference.index
+    ];
+}
+
 void VM::run(
     const Bytecode& bytecode
 ) {
-    constantPool = bytecode.constantPool;
+    constantPool =
+        bytecode.constantPool;
+
+    functions =
+        bytecode.functions;
+
+    classes =
+        bytecode.classes;
+
+    objects.clear();
     callStack.clear();
+
+    const FunctionInfo* mainFunction =
+        nullptr;
+
+    for (
+        const FunctionInfo& function :
+        functions
+    ) {
+        if (
+            function.name == "main"
+        ) {
+            if (mainFunction != nullptr) {
+                throw std::runtime_error(
+                    "Multiple entry points named 'main'"
+                );
+            }
+
+            mainFunction =
+                &function;
+        }
+    }
+
+    if (mainFunction == nullptr) {
+        throw std::runtime_error(
+            "RuntimeError: entry point 'main' not found"
+        );
+    }
+
+    if (
+        mainFunction->parameterCount != 0
+    ) {
+        throw std::runtime_error(
+            "RuntimeError: entry point 'main' must not have parameters"
+        );
+    }
+
+    if (
+        mainFunction->registerCount == 0
+    ) {
+        throw std::runtime_error(
+            "RuntimeError: entry point 'main' has zero registers"
+        );
+    }
+
+    if (
+        mainFunction->address >=
+        bytecode.instructions.size()
+    ) {
+        throw std::runtime_error(
+            "RuntimeError: entry point 'main' address out of range"
+        );
+    }
 
     Frame mainFrame;
 
-    mainFrame.registers.resize(256);
-    mainFrame.instructionPointer = 0;
+    mainFrame.registers.resize(
+        mainFunction->registerCount
+    );
+
+    mainFrame.instructionPointer =
+        mainFunction->address;
+
     mainFrame.returnInstructionPointer = 0;
     mainFrame.returnRegister = 0;
     mainFrame.hasCaller = false;
@@ -144,7 +295,8 @@ void VM::run(
     );
 
     while (!callStack.empty()) {
-        Frame& frame = callStack.back();
+        Frame& frame =
+            callStack.back();
 
         if (
             frame.instructionPointer >=
@@ -164,7 +316,10 @@ void VM::run(
                 frame.instructionPointer
             ];
 
-        if (instruction.opcode == OpCode::JUMP) {
+        if (
+            instruction.opcode ==
+            OpCode::JUMP
+        ) {
             if (
                 instruction.operand >=
                 bytecode.instructions.size()
@@ -191,7 +346,9 @@ void VM::run(
             );
 
             const RegisterValue& value =
-                frame.registers[instruction.src1];
+                frame.registers[
+                    instruction.src1
+                ];
 
             const bool* condition =
                 std::get_if<bool>(&value);
@@ -222,20 +379,14 @@ void VM::run(
             continue;
         }
 
-        if (instruction.opcode == OpCode::CALL) {
-            if (
-                instruction.operand >=
-                bytecode.functions.size()
-            ) {
-                throw std::runtime_error(
-                    "Function index out of range"
-                );
-            }
-
+        if (
+            instruction.opcode ==
+            OpCode::CALL
+        ) {
             const FunctionInfo& function =
-                bytecode.functions[
+                getFunction(
                     instruction.operand
-                ];
+                );
 
             if (
                 instruction.src2 !=
@@ -259,7 +410,8 @@ void VM::run(
                 instruction.src2 > 0 &&
                 static_cast<std::size_t>(
                     instruction.src1
-                ) + instruction.src2 >
+                ) +
+                instruction.src2 >
                 frame.registers.size()
             ) {
                 throw std::runtime_error(
@@ -267,23 +419,11 @@ void VM::run(
                 );
             }
 
-            if (
-                function.registerCount <
-                function.parameterCount
-            ) {
-                throw std::runtime_error(
-                    "Function register count is smaller than parameter count"
-                );
-            }
-
-            if (
-                instruction.dst >=
-                frame.registers.size()
-            ) {
-                throw std::runtime_error(
-                    "CALL destination register out of range"
-                );
-            }
+            checkRegister(
+                frame,
+                instruction.dst,
+                "CALL destination"
+            );
 
             Frame newFrame;
 
@@ -320,7 +460,10 @@ void VM::run(
             continue;
         }
 
-        if (instruction.opcode == OpCode::RETURN) {
+        if (
+            instruction.opcode ==
+            OpCode::RETURN
+        ) {
             checkRegister(
                 frame,
                 instruction.src1,
@@ -328,7 +471,9 @@ void VM::run(
             );
 
             const RegisterValue returnValue =
-                frame.registers[instruction.src1];
+                frame.registers[
+                    instruction.src1
+                ];
 
             if (!frame.hasCaller) {
                 callStack.pop_back();
@@ -358,13 +503,22 @@ void VM::run(
                 "RETURN destination"
             );
 
-            caller.registers[returnRegister] =
+            caller.registers[
+                returnRegister
+            ] =
                 returnValue;
 
             caller.instructionPointer =
                 returnInstructionPointer;
 
             continue;
+        }
+
+        if (
+            instruction.opcode ==
+            OpCode::HALT
+        ) {
+            break;
         }
 
         execute(
@@ -406,11 +560,13 @@ void VM::execute(
                 ];
 
             if (
-                std::holds_alternative<std::int64_t>(
-                    constant
-                )
+                std::holds_alternative<
+                    std::int64_t
+                >(constant)
             ) {
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     std::get<std::int64_t>(
                         constant
                     );
@@ -420,17 +576,21 @@ void VM::execute(
                     constant
                 )
             ) {
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     std::get<double>(
                         constant
                     );
             }
             else if (
-                std::holds_alternative<std::string>(
-                    constant
-                )
+                std::holds_alternative<
+                    std::string
+                >(constant)
             ) {
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     std::get<std::string>(
                         constant
                     );
@@ -440,7 +600,9 @@ void VM::execute(
                     constant
                 )
             ) {
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     std::get<bool>(
                         constant
                     );
@@ -450,7 +612,9 @@ void VM::execute(
                     constant
                 )
             ) {
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     std::get<char32_t>(
                         constant
                     );
@@ -460,15 +624,19 @@ void VM::execute(
                     constant
                 )
             ) {
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     NullValue{};
             }
             else if (
-                std::holds_alternative<std::uint8_t>(
-                    constant
-                )
+                std::holds_alternative<
+                    std::uint8_t
+                >(constant)
             ) {
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     std::get<std::uint8_t>(
                         constant
                     );
@@ -495,8 +663,12 @@ void VM::execute(
                 "MOVE source"
             );
 
-            frame.registers[instruction.dst] =
-                frame.registers[instruction.src1];
+            frame.registers[
+                instruction.dst
+            ] =
+                frame.registers[
+                    instruction.src1
+                ];
 
             break;
 
@@ -522,12 +694,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -536,21 +712,31 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(*left) +
-                        static_cast<std::uint64_t>(*right)
+                        static_cast<std::uint64_t>(
+                            *left
+                        ) +
+                        static_cast<std::uint64_t>(
+                            *right
+                        )
                     );
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -559,18 +745,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left + *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -583,7 +775,9 @@ void VM::execute(
                     static_cast<std::int64_t>(*left) +
                     static_cast<std::int64_t>(*right);
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     checkedByteResult(
                         result,
                         "ADD"
@@ -620,12 +814,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -634,21 +832,31 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(*left) -
-                        static_cast<std::uint64_t>(*right)
+                        static_cast<std::uint64_t>(
+                            *left
+                        ) -
+                        static_cast<std::uint64_t>(
+                            *right
+                        )
                     );
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -657,18 +865,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left - *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -681,7 +895,9 @@ void VM::execute(
                     static_cast<std::int64_t>(*left) -
                     static_cast<std::int64_t>(*right);
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     checkedByteResult(
                         result,
                         "SUB"
@@ -718,12 +934,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -732,21 +952,31 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(*left) *
-                        static_cast<std::uint64_t>(*right)
+                        static_cast<std::uint64_t>(
+                            *left
+                        ) *
+                        static_cast<std::uint64_t>(
+                            *right
+                        )
                     );
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -755,18 +985,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left * *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -779,7 +1015,9 @@ void VM::execute(
                     static_cast<std::int64_t>(*left) *
                     static_cast<std::int64_t>(*right);
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     checkedByteResult(
                         result,
                         "MUL"
@@ -816,12 +1054,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -838,26 +1080,38 @@ void VM::execute(
 
                 if (
                     *left ==
-                        std::numeric_limits<std::int64_t>::min() &&
+                        std::numeric_limits<
+                            std::int64_t
+                        >::min() &&
                     *right == -1
                 ) {
-                    frame.registers[instruction.dst] =
-                        std::numeric_limits<std::int64_t>::min();
+                    frame.registers[
+                        instruction.dst
+                    ] =
+                        std::numeric_limits<
+                            std::int64_t
+                        >::min();
                 }
                 else {
-                    frame.registers[instruction.dst] =
+                    frame.registers[
+                        instruction.dst
+                    ] =
                         *left / *right;
                 }
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -872,18 +1126,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left / *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -898,7 +1158,9 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     static_cast<std::uint8_t>(
                         *left / *right
                     );
@@ -934,12 +1196,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -956,26 +1222,36 @@ void VM::execute(
 
                 if (
                     *left ==
-                        std::numeric_limits<std::int64_t>::min() &&
+                        std::numeric_limits<
+                            std::int64_t
+                        >::min() &&
                     *right == -1
                 ) {
-                    frame.registers[instruction.dst] =
+                    frame.registers[
+                        instruction.dst
+                    ] =
                         static_cast<std::int64_t>(0);
                 }
                 else {
-                    frame.registers[instruction.dst] =
+                    frame.registers[
+                        instruction.dst
+                    ] =
                         *left % *right;
                 }
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -990,7 +1266,9 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     static_cast<std::uint8_t>(
                         *left % *right
                     );
@@ -1024,37 +1302,52 @@ void VM::execute(
             );
 
             const RegisterValue& left =
-                frame.registers[instruction.src1];
+                frame.registers[
+                    instruction.src1
+                ];
 
             const RegisterValue& right =
-                frame.registers[instruction.src2];
+                frame.registers[
+                    instruction.src2
+                ];
 
             bool result = false;
 
-            if (left.index() == right.index()) {
-                result = std::visit(
-                    [](const auto& a, const auto& b) {
-                        using A =
-                            std::decay_t<decltype(a)>;
+            if (
+                left.index() ==
+                right.index()
+            ) {
+                result =
+                    std::visit(
+                        [](const auto& a,
+                           const auto& b) {
+                            using A =
+                                std::decay_t<
+                                    decltype(a)
+                                >;
 
-                        using B =
-                            std::decay_t<decltype(b)>;
+                            using B =
+                                std::decay_t<
+                                    decltype(b)
+                                >;
 
-                        if constexpr (
-                            std::is_same_v<A, B>
-                        ) {
-                            return a == b;
-                        }
-                        else {
-                            return false;
-                        }
-                    },
-                    left,
-                    right
-                );
+                            if constexpr (
+                                std::is_same_v<A, B>
+                            ) {
+                                return a == b;
+                            }
+                            else {
+                                return false;
+                            }
+                        },
+                        left,
+                        right
+                    );
             }
 
-            frame.registers[instruction.dst] =
+            frame.registers[
+                instruction.dst
+            ] =
                 result;
 
             break;
@@ -1080,37 +1373,52 @@ void VM::execute(
             );
 
             const RegisterValue& left =
-                frame.registers[instruction.src1];
+                frame.registers[
+                    instruction.src1
+                ];
 
             const RegisterValue& right =
-                frame.registers[instruction.src2];
+                frame.registers[
+                    instruction.src2
+                ];
 
             bool result = true;
 
-            if (left.index() == right.index()) {
-                result = std::visit(
-                    [](const auto& a, const auto& b) {
-                        using A =
-                            std::decay_t<decltype(a)>;
+            if (
+                left.index() ==
+                right.index()
+            ) {
+                result =
+                    std::visit(
+                        [](const auto& a,
+                           const auto& b) {
+                            using A =
+                                std::decay_t<
+                                    decltype(a)
+                                >;
 
-                        using B =
-                            std::decay_t<decltype(b)>;
+                            using B =
+                                std::decay_t<
+                                    decltype(b)
+                                >;
 
-                        if constexpr (
-                            std::is_same_v<A, B>
-                        ) {
-                            return a != b;
-                        }
-                        else {
-                            return true;
-                        }
-                    },
-                    left,
-                    right
-                );
+                            if constexpr (
+                                std::is_same_v<A, B>
+                            ) {
+                                return a != b;
+                            }
+                            else {
+                                return true;
+                            }
+                        },
+                        left,
+                        right
+                    );
             }
 
-            frame.registers[instruction.dst] =
+            frame.registers[
+                instruction.dst
+            ] =
                 result;
 
             break;
@@ -1138,12 +1446,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1152,18 +1464,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left < *right;
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1172,18 +1490,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left < *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1192,7 +1516,9 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left < *right;
             }
             else {
@@ -1226,12 +1552,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1240,18 +1570,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left > *right;
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1260,18 +1596,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left > *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1280,7 +1622,9 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left > *right;
             }
             else {
@@ -1314,12 +1658,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1328,18 +1676,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left <= *right;
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1348,18 +1702,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left <= *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1368,7 +1728,9 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left <= *right;
             }
             else {
@@ -1402,12 +1764,16 @@ void VM::execute(
             if (
                 auto* left =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::int64_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1416,18 +1782,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left >= *right;
             }
             else if (
                 auto* left =
                     std::get_if<double>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<double>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1436,18 +1808,24 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left >= *right;
             }
             else if (
                 auto* left =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src1]
+                        &frame.registers[
+                            instruction.src1
+                        ]
                     )
             ) {
                 auto* right =
                     std::get_if<std::uint8_t>(
-                        &frame.registers[instruction.src2]
+                        &frame.registers[
+                            instruction.src2
+                        ]
                     );
 
                 if (!right) {
@@ -1456,7 +1834,9 @@ void VM::execute(
                     );
                 }
 
-                frame.registers[instruction.dst] =
+                frame.registers[
+                    instruction.dst
+                ] =
                     *left >= *right;
             }
             else {
@@ -1483,7 +1863,9 @@ void VM::execute(
 
             auto* value =
                 std::get_if<bool>(
-                    &frame.registers[instruction.src1]
+                    &frame.registers[
+                        instruction.src1
+                    ]
                 );
 
             if (!value) {
@@ -1492,7 +1874,9 @@ void VM::execute(
                 );
             }
 
-            frame.registers[instruction.dst] =
+            frame.registers[
+                instruction.dst
+            ] =
                 !*value;
 
             break;
@@ -1519,12 +1903,16 @@ void VM::execute(
 
             auto* left =
                 std::get_if<bool>(
-                    &frame.registers[instruction.src1]
+                    &frame.registers[
+                        instruction.src1
+                    ]
                 );
 
             auto* right =
                 std::get_if<bool>(
-                    &frame.registers[instruction.src2]
+                    &frame.registers[
+                        instruction.src2
+                    ]
                 );
 
             if (!left || !right) {
@@ -1533,7 +1921,9 @@ void VM::execute(
                 );
             }
 
-            frame.registers[instruction.dst] =
+            frame.registers[
+                instruction.dst
+            ] =
                 *left && *right;
 
             break;
@@ -1560,12 +1950,16 @@ void VM::execute(
 
             auto* left =
                 std::get_if<bool>(
-                    &frame.registers[instruction.src1]
+                    &frame.registers[
+                        instruction.src1
+                    ]
                 );
 
             auto* right =
                 std::get_if<bool>(
-                    &frame.registers[instruction.src2]
+                    &frame.registers[
+                        instruction.src2
+                    ]
                 );
 
             if (!left || !right) {
@@ -1574,7 +1968,9 @@ void VM::execute(
                 );
             }
 
-            frame.registers[instruction.dst] =
+            frame.registers[
+                instruction.dst
+            ] =
                 *left || *right;
 
             break;
@@ -1596,45 +1992,81 @@ void VM::execute(
             bool result = false;
 
             switch (instruction.operand) {
+                // ValueType::Int
                 case 0:
                     result =
-                        std::holds_alternative<std::int64_t>(
-                            frame.registers[instruction.src1]
+                        std::holds_alternative<
+                            std::int64_t
+                        >(
+                            frame.registers[
+                                instruction.src1
+                            ]
                         );
                     break;
 
+                // ValueType::Float
                 case 1:
                     result =
                         std::holds_alternative<double>(
-                            frame.registers[instruction.src1]
+                            frame.registers[
+                                instruction.src1
+                            ]
                         );
                     break;
 
+                // ValueType::Byte
                 case 2:
                     result =
-                        std::holds_alternative<std::string>(
-                            frame.registers[instruction.src1]
+                        std::holds_alternative<
+                            std::uint8_t
+                        >(
+                            frame.registers[
+                                instruction.src1
+                            ]
                         );
                     break;
 
+                // ValueType::String
                 case 3:
                     result =
-                        std::holds_alternative<bool>(
-                            frame.registers[instruction.src1]
+                        std::holds_alternative<
+                            std::string
+                        >(
+                            frame.registers[
+                                instruction.src1
+                            ]
                         );
                     break;
 
+                // ValueType::Bool
                 case 4:
                     result =
-                        std::holds_alternative<char32_t>(
-                            frame.registers[instruction.src1]
+                        std::holds_alternative<bool>(
+                            frame.registers[
+                                instruction.src1
+                            ]
                         );
                     break;
 
+                // ValueType::Char
                 case 5:
                     result =
-                        std::holds_alternative<std::uint8_t>(
-                            frame.registers[instruction.src1]
+                        std::holds_alternative<char32_t>(
+                            frame.registers[
+                                instruction.src1
+                            ]
+                        );
+                    break;
+
+                // ValueType::Object
+                case 6:
+                    result =
+                        std::holds_alternative<
+                            ObjectReference
+                        >(
+                            frame.registers[
+                                instruction.src1
+                            ]
                         );
                     break;
 
@@ -1644,7 +2076,9 @@ void VM::execute(
                     );
             }
 
-            frame.registers[instruction.dst] =
+            frame.registers[
+                instruction.dst
+            ] =
                 result;
 
             break;
@@ -1658,15 +2092,21 @@ void VM::execute(
             );
 
             std::visit(
-                [](const auto& value) {
+                [this](const auto& value) {
                     using T =
-                        std::decay_t<decltype(value)>;
+                        std::decay_t<
+                            decltype(value)
+                        >;
 
                     if constexpr (
                         std::is_same_v<T, bool>
                     ) {
                         std::cout
-                            << (value ? "true" : "false")
+                            << (
+                                value
+                                    ? "true"
+                                    : "false"
+                            )
                             << '\n';
                     }
                     else if constexpr (
@@ -1677,7 +2117,8 @@ void VM::execute(
                             value
                         );
 
-                        std::cout << '\n';
+                        std::cout
+                            << '\n';
                     }
                     else if constexpr (
                         std::is_same_v<T, NullValue>
@@ -1687,12 +2128,48 @@ void VM::execute(
                             << '\n';
                     }
                     else if constexpr (
-                        std::is_same_v<T, std::uint8_t>
+                        std::is_same_v<
+                            T,
+                            std::uint8_t
+                        >
                     ) {
                         std::cout
-                            << static_cast<unsigned int>(
-                                value
-                            )
+                            << static_cast<
+                                unsigned int
+                            >(value)
+                            << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<
+                            T,
+                            ObjectReference
+                        >
+                    ) {
+                        if (
+                            value.index >=
+                            objects.size()
+                        ) {
+                            throw std::runtime_error(
+                                "Object reference out of range"
+                            );
+                        }
+
+                        const ObjectInstance& object =
+                            objects[
+                                value.index
+                            ];
+
+                        const ClassInfo& classInfo =
+                            getClass(
+                                object.classId
+                            );
+
+                        std::cout
+                            << "<"
+                            << classInfo.name
+                            << "#"
+                            << value.index
+                            << ">"
                             << '\n';
                     }
                     else {
@@ -1701,8 +2178,190 @@ void VM::execute(
                             << '\n';
                     }
                 },
-                frame.registers[instruction.dst]
+                frame.registers[
+                    instruction.dst
+                ]
             );
+
+            break;
+        }
+
+        case OpCode::NEW_OBJECT: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "NEW_OBJECT destination"
+            );
+
+            const ClassInfo& classInfo =
+                getClass(
+                    instruction.operand
+                );
+
+            ObjectInstance object;
+
+            object.classId =
+                classInfo.id;
+
+            object.fields.resize(
+                classInfo.fields.size(),
+                NullValue{}
+            );
+
+            if (
+                objects.size() >
+                std::numeric_limits<
+                    std::uint32_t
+                >::max()
+            ) {
+                throw std::runtime_error(
+                    "Object heap limit exceeded"
+                );
+            }
+
+            const std::uint32_t objectIndex =
+                static_cast<std::uint32_t>(
+                    objects.size()
+                );
+
+            objects.push_back(
+                std::move(object)
+            );
+
+            frame.registers[
+                instruction.dst
+            ] =
+                ObjectReference{
+                    objectIndex
+                };
+
+            break;
+        }
+
+        case OpCode::GET_FIELD: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "GET_FIELD destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "GET_FIELD object"
+            );
+
+            const RegisterValue& value =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            const ObjectReference* reference =
+                std::get_if<ObjectReference>(
+                    &value
+                );
+
+            if (!reference) {
+                throw std::runtime_error(
+                    "GET_FIELD requires an object reference"
+                );
+            }
+
+            const ObjectInstance& object =
+                getObject(*reference);
+
+            const ClassInfo& classInfo =
+                getClass(object.classId);
+
+            if (
+                instruction.operand >=
+                classInfo.fields.size()
+            ) {
+                throw std::runtime_error(
+                    "GET_FIELD field index out of range"
+                );
+            }
+
+            if (
+                instruction.operand >=
+                object.fields.size()
+            ) {
+                throw std::runtime_error(
+                    "GET_FIELD object field index out of range"
+                );
+            }
+
+            frame.registers[
+                instruction.dst
+            ] =
+                object.fields[
+                    instruction.operand
+                ];
+
+            break;
+        }
+
+        case OpCode::SET_FIELD: {
+            checkRegister(
+                frame,
+                instruction.src1,
+                "SET_FIELD object"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "SET_FIELD value"
+            );
+
+            const RegisterValue& value =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            const ObjectReference* reference =
+                std::get_if<ObjectReference>(
+                    &value
+                );
+
+            if (!reference) {
+                throw std::runtime_error(
+                    "SET_FIELD requires an object reference"
+                );
+            }
+
+            ObjectInstance& object =
+                getObject(*reference);
+
+            const ClassInfo& classInfo =
+                getClass(
+                    object.classId
+                );
+
+            if (
+                instruction.operand >=
+                classInfo.fields.size()
+            ) {
+                throw std::runtime_error(
+                    "SET_FIELD field index out of range"
+                );
+            }
+
+            if (
+                instruction.operand >=
+                object.fields.size()
+            ) {
+                throw std::runtime_error(
+                    "SET_FIELD object field index out of range"
+                );
+            }
+
+            object.fields[
+                instruction.operand
+            ] =
+                frame.registers[
+                    instruction.src2
+                ];
 
             break;
         }
@@ -1711,6 +2370,7 @@ void VM::execute(
         case OpCode::JUMP:
         case OpCode::JUMP_IF_FALSE:
         case OpCode::CALL:
+        case OpCode::HALT:
             break;
 
         default:

@@ -11,12 +11,19 @@ enum class ValueType {
     Byte,
     String,
     Bool,
-    Char
+    Char,
+    Object
 };
 
 struct Type {
     ValueType valueType = ValueType::Int;
     bool nullable = false;
+    std::string className;
+};
+
+enum class Visibility {
+    Private,
+    Public
 };
 
 enum class BinaryOperator {
@@ -55,6 +62,14 @@ struct Expression : TreeNode {
 struct Statement : TreeNode {
 };
 
+struct ImportDeclaration : Statement {
+    std::string path;
+};
+
+struct ExpressionStatement : Statement {
+    std::unique_ptr<Expression> expression;
+};
+
 struct IntegerLiteral : Expression {
     long long value;
 };
@@ -80,6 +95,20 @@ struct NullLiteral : Expression {
 
 struct Identifier : Expression {
     std::string name;
+};
+
+struct MemberAccessExpression : Expression {
+    std::unique_ptr<Expression> object;
+    std::string member;
+};
+
+struct ThisExpression : Expression {
+};
+
+struct NewExpression : Expression {
+    std::string className;
+
+    std::vector<std::unique_ptr<Expression>> arguments;
 };
 
 struct BinaryExpression : Expression {
@@ -131,6 +160,8 @@ struct Println : Statement {
 };
 
 struct VariableDeclaration : Statement {
+    Visibility visibility = Visibility::Private;
+
     std::string name;
 
     bool hasExplicitType = false;
@@ -140,9 +171,11 @@ struct VariableDeclaration : Statement {
 };
 
 struct Assignment : Statement {
-    std::string name;
-
+    std::unique_ptr<Expression> target;
     std::unique_ptr<Expression> value;
+
+    bool compound = false;
+    BinaryOperator operatorType = BinaryOperator::Add;
 };
 
 struct IfStatement : Statement {
@@ -185,6 +218,8 @@ struct FunctionParameter {
 };
 
 struct FunctionDeclaration : Statement {
+    Visibility visibility = Visibility::Private;
+
     std::string name;
 
     std::vector<FunctionParameter> parameters;
@@ -195,6 +230,20 @@ struct FunctionDeclaration : Statement {
     std::vector<std::unique_ptr<Statement>> body;
 };
 
+struct ClassDeclaration : Statement {
+    Visibility visibility = Visibility::Private;
+
+    std::string name;
+
+    std::vector<std::unique_ptr<VariableDeclaration>> fields;
+
+    std::vector<std::unique_ptr<FunctionDeclaration>> methods;
+};
+
 struct Program : TreeNode {
+    std::string packageName;
+
+    std::vector<std::unique_ptr<ImportDeclaration>> imports;
+
     std::vector<std::unique_ptr<Statement>> statements;
 };

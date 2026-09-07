@@ -8,78 +8,394 @@
 
 namespace {
 
-std::uint16_t instructionAddress(std::size_t value) {
-    if (value > std::numeric_limits<std::uint16_t>::max()) {
+std::uint16_t instructionAddress(
+    std::size_t value
+) {
+    if (
+        value >
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
         throw std::runtime_error(
             "Instruction address limit exceeded"
         );
     }
 
-    return static_cast<std::uint16_t>(value);
+    return static_cast<std::uint16_t>(
+        value
+    );
+}
+
+OpCode compoundOpcode(
+    BinaryOperator operatorType
+) {
+    switch (operatorType) {
+        case BinaryOperator::Add:
+            return OpCode::ADD;
+
+        case BinaryOperator::Subtract:
+            return OpCode::SUB;
+
+        case BinaryOperator::Multiply:
+            return OpCode::MUL;
+
+        case BinaryOperator::Divide:
+            return OpCode::DIV;
+
+        case BinaryOperator::Modulo:
+            return OpCode::MOD;
+    }
+
+    throw std::runtime_error(
+        "Unsupported compound assignment operator"
+    );
 }
 
 }
 
-Bytecode BytecodeGenerator::generate(const Program& program) {
+Bytecode BytecodeGenerator::generate(
+    const Program& program,
+    const std::unordered_map<
+        std::string,
+        std::unique_ptr<Program>
+    >& modules
+) {
     bytecode = {};
+
     nextRegister = 0;
+
     variables.clear();
-    variableTypes.clear();
+
     functions.clear();
     functionDeclarations.clear();
+    functionIndices.clear();
+
+    methods.clear();
+    methodDeclarations.clear();
+    methodIndices.clear();
+
+    classes.clear();
+    classDeclarations.clear();
+    classIndices.clear();
+
     loopStack.clear();
 
     insideFunction = false;
     currentFunctionIndex = 0;
+
     currentFunction = nullptr;
+    currentClass = nullptr;
 
-    for (const auto& statement : program.statements) {
-        const auto* function =
-            dynamic_cast<const FunctionDeclaration*>(statement.get());
+    thisRegister = 0;
 
-        if (function == nullptr) {
+    /*
+     * The entry program is always generated.
+     *
+     * At the moment the bytecode generator still keeps
+     * the execution model where top-level executable
+     * statements of the entry module form the entry body.
+     *
+     * Imported modules are registered below so their
+     * declarations can participate in code generation.
+     */
+
+    // ---------------------------------------------------------
+    // Register classes from all loaded modules.
+    // ---------------------------------------------------------
+
+    auto registerClassesFromProgram =
+        [this](const Program& module) {
+            for (
+                const auto& statement :
+                module.statements
+            ) {
+                const auto* classDeclaration =
+                    dynamic_cast<
+                        const ClassDeclaration*
+                    >(statement.get());
+
+                if (classDeclaration == nullptr) {
+                    continue;
+                }
+
+                if (
+                    classIndices.contains(
+                        classDeclaration
+                    )
+                ) {
+                    continue;
+                }
+
+                /*
+                 * registerClass() currently uses class name
+                 * as its lookup key, so duplicate class names
+                 * across modules are not representable here yet.
+                 *
+                 * The checker is responsible for rejecting
+                 * ambiguous references before code generation.
+                 */
+                registerClass(
+                    *classDeclaration
+                );
+
+                classIndices.emplace(
+                    classDeclaration,
+                    classes.at(
+                        classDeclaration->name
+                    )
+                );
+            }
+        };
+
+    /*
+     * Register imported modules first.
+     */
+    for (
+        const auto& [moduleName, module] :
+        modules
+    ) {
+        if (module == nullptr) {
             continue;
         }
 
-        if (
-            bytecode.functions.size() >=
-            std::numeric_limits<std::uint16_t>::max()
-        ) {
-            throw std::runtime_error(
-                "Function count limit exceeded"
-            );
+        if (module.get() == &program) {
+            continue;
         }
 
-        const std::uint16_t index =
-            static_cast<std::uint16_t>(
-                bytecode.functions.size()
-            );
-
-        registerFunction(*function, index);
-
-        FunctionInfo info;
-
-        info.name = function->name;
-        info.address = 0;
-
-        if (
-            function->parameters.size() >
-            std::numeric_limits<std::uint8_t>::max()
-        ) {
-            throw std::runtime_error(
-                "Too many function parameters"
-            );
-        }
-
-        info.parameterCount =
-            static_cast<std::uint8_t>(
-                function->parameters.size()
-            );
-
-        info.registerCount = 0;
-
-        bytecode.functions.push_back(std::move(info));
+        registerClassesFromProgram(
+            *module
+        );
     }
+
+    /*
+     * Register the entry module last.
+     */
+    registerClassesFromProgram(
+        program
+    );
+
+    // ---------------------------------------------------------
+    // Register top-level functions from all loaded modules.
+    // ---------------------------------------------------------
+
+    auto registerFunctionsFromProgram =
+        [this](const Program& module) {
+            for (
+                const auto& statement :
+                module.statements
+            ) {
+                const auto* function =
+                    dynamic_cast<
+                        const FunctionDeclaration*
+                    >(statement.get());
+
+                if (function == nullptr) {
+                    continue;
+                }
+
+                if (
+                    functionIndices.contains(
+                        function
+                    )
+                ) {
+                    continue;
+                }
+
+                if (
+                    bytecode.functions.size() >=
+                    std::numeric_limits<std::uint16_t>::max()
+                ) {
+                    throw std::runtime_error(
+                        "Function count limit exceeded"
+                    );
+                }
+
+                const std::uint16_t index =
+                    static_cast<std::uint16_t>(
+                        bytecode.functions.size()
+                    );
+
+                registerFunction(
+                    *function,
+                    index
+                );
+
+                FunctionInfo info;
+
+                info.name =
+                    function->name;
+
+                info.address = 0;
+
+                if (
+                    function->parameters.size() >
+                    std::numeric_limits<std::uint8_t>::max()
+                ) {
+                    throw std::runtime_error(
+                        "Too many function parameters"
+                    );
+                }
+
+                info.parameterCount =
+                    static_cast<std::uint8_t>(
+                        function->parameters.size()
+                    );
+
+                info.registerCount = 0;
+
+                bytecode.functions.push_back(
+                    std::move(info)
+                );
+
+                functionIndices.emplace(
+                    function,
+                    index
+                );
+            }
+        };
+
+    /*
+     * Imported modules.
+     */
+    for (
+        const auto& [moduleName, module] :
+        modules
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        if (module.get() == &program) {
+            continue;
+        }
+
+        registerFunctionsFromProgram(
+            *module
+        );
+    }
+
+    /*
+     * Entry module.
+     */
+    registerFunctionsFromProgram(
+        program
+    );
+
+    // ---------------------------------------------------------
+    // Register methods from all loaded modules.
+    // ---------------------------------------------------------
+
+    auto registerMethodsFromProgram =
+        [this](const Program& module) {
+            for (
+                const auto& statement :
+                module.statements
+            ) {
+                const auto* classDeclaration =
+                    dynamic_cast<
+                        const ClassDeclaration*
+                    >(statement.get());
+
+                if (classDeclaration == nullptr) {
+                    continue;
+                }
+
+                for (
+                    const auto& method :
+                    classDeclaration->methods
+                ) {
+                    if (
+                        methodIndices.contains(
+                            method.get()
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        bytecode.functions.size() >=
+                        std::numeric_limits<std::uint16_t>::max()
+                    ) {
+                        throw std::runtime_error(
+                            "Function count limit exceeded"
+                        );
+                    }
+
+                    if (
+                        method->parameters.size() >=
+                        std::numeric_limits<std::uint8_t>::max()
+                    ) {
+                        throw std::runtime_error(
+                            "Too many method parameters"
+                        );
+                    }
+
+                    const std::uint16_t index =
+                        static_cast<std::uint16_t>(
+                            bytecode.functions.size()
+                        );
+
+                    registerMethod(
+                        *classDeclaration,
+                        *method,
+                        index
+                    );
+
+                    FunctionInfo info;
+
+                    info.name =
+                        method->name;
+
+                    info.address = 0;
+
+                    info.parameterCount =
+                        static_cast<std::uint8_t>(
+                            method->parameters.size() + 1
+                        );
+
+                    info.registerCount = 0;
+
+                    bytecode.functions.push_back(
+                        std::move(info)
+                    );
+
+                    methodIndices.emplace(
+                        method.get(),
+                        index
+                    );
+                }
+            }
+        };
+
+    /*
+     * Imported modules.
+     */
+    for (
+        const auto& [moduleName, module] :
+        modules
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        if (module.get() == &program) {
+            continue;
+        }
+
+        registerMethodsFromProgram(
+            *module
+        );
+    }
+
+    /*
+     * Entry module.
+     */
+    registerMethodsFromProgram(
+        program
+    );
+
+    // ---------------------------------------------------------
+    // Jump over function and method bodies.
+    // ---------------------------------------------------------
 
     const std::size_t jumpToMain =
         bytecode.instructions.size();
@@ -92,53 +408,184 @@ Bytecode BytecodeGenerator::generate(const Program& program) {
         0
     });
 
-    for (std::size_t i = 0; i < program.statements.size(); ++i) {
-        const auto* function =
-            dynamic_cast<const FunctionDeclaration*>(
-                program.statements[i].get()
-            );
+    // ---------------------------------------------------------
+    // Generate functions from imported modules.
+    // ---------------------------------------------------------
 
-        if (function == nullptr) {
+    auto generateFunctionsFromProgram =
+        [this](const Program& module) {
+            for (
+                const auto& statement :
+                module.statements
+            ) {
+                const auto* function =
+                    dynamic_cast<
+                        const FunctionDeclaration*
+                    >(statement.get());
+
+                if (function == nullptr) {
+                    continue;
+                }
+
+                const auto functionIt =
+                    functionIndices.find(
+                        function
+                    );
+
+                if (
+                    functionIt ==
+                    functionIndices.end()
+                ) {
+                    throw std::runtime_error(
+                        "Internal error: function not registered"
+                    );
+                }
+
+                generateFunction(
+                    *function,
+                    functionIt->second,
+                    nullptr
+                );
+            }
+        };
+
+    for (
+        const auto& [moduleName, module] :
+        modules
+    ) {
+        if (module == nullptr) {
             continue;
         }
 
-        std::vector<Type> parameterTypes;
-        parameterTypes.reserve(function->parameters.size());
-
-        for (const FunctionParameter& parameter : function->parameters) {
-            parameterTypes.push_back(parameter.type);
+        if (module.get() == &program) {
+            continue;
         }
 
-        const auto functionIt =
-            functions.find(
-                signatureName(function->name, parameterTypes)
-            );
-
-        if (functionIt == functions.end()) {
-            throw std::runtime_error(
-                "Internal error: function not registered"
-            );
-        }
-
-        generateFunction(*function, functionIt->second);
+        generateFunctionsFromProgram(
+            *module
+        );
     }
+
+    /*
+     * Generate functions from entry module.
+     */
+    generateFunctionsFromProgram(
+        program
+    );
+
+    // ---------------------------------------------------------
+    // Generate methods from imported modules.
+    // ---------------------------------------------------------
+
+    auto generateMethodsFromProgram =
+        [this](const Program& module) {
+            for (
+                const auto& statement :
+                module.statements
+            ) {
+                const auto* classDeclaration =
+                    dynamic_cast<
+                        const ClassDeclaration*
+                    >(statement.get());
+
+                if (classDeclaration == nullptr) {
+                    continue;
+                }
+
+                for (
+                    const auto& method :
+                    classDeclaration->methods
+                ) {
+                    const auto methodIt =
+                        methodIndices.find(
+                            method.get()
+                        );
+
+                    if (
+                        methodIt ==
+                        methodIndices.end()
+                    ) {
+                        throw std::runtime_error(
+                            "Internal error: method not registered"
+                        );
+                    }
+
+                    generateFunction(
+                        *method,
+                        methodIt->second,
+                        classDeclaration
+                    );
+                }
+            }
+        };
+
+    for (
+        const auto& [moduleName, module] :
+        modules
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        if (module.get() == &program) {
+            continue;
+        }
+
+        generateMethodsFromProgram(
+            *module
+        );
+    }
+
+    /*
+     * Generate methods from entry module.
+     */
+    generateMethodsFromProgram(
+        program
+    );
+
+    // ---------------------------------------------------------
+    // Entry body.
+    // ---------------------------------------------------------
 
     const std::size_t mainAddress =
         bytecode.instructions.size();
 
     bytecode.instructions[jumpToMain].operand =
-        instructionAddress(mainAddress);
+        instructionAddress(
+            mainAddress
+        );
 
-    for (const auto& statement : program.statements) {
+    /*
+     * At this stage the compiler still treats
+     * top-level executable statements in the entry
+     * module as the entry body.
+     *
+     * Function and class declarations themselves
+     * are skipped.
+     */
+    for (
+        const auto& statement :
+        program.statements
+    ) {
         if (
-            dynamic_cast<const FunctionDeclaration*>(
-                statement.get()
-            ) != nullptr
+            dynamic_cast<
+                const FunctionDeclaration*
+            >(statement.get()) != nullptr
         ) {
             continue;
         }
 
-        generateStatement(*statement);
+        if (
+            dynamic_cast<
+                const ClassDeclaration*
+            >(statement.get()) != nullptr
+        ) {
+            continue;
+        }
+
+        generateStatement(
+            *statement
+        );
     }
 
     bytecode.instructions.push_back({
@@ -148,32 +595,232 @@ Bytecode BytecodeGenerator::generate(const Program& program) {
     return std::move(bytecode);
 }
 
+std::uint16_t BytecodeGenerator::registerClass(
+    const ClassDeclaration& classDeclaration
+) {
+    if (classes.contains(classDeclaration.name)) {
+        throw std::runtime_error(
+            "Class '" +
+            classDeclaration.name +
+            "' already declared"
+        );
+    }
+
+    if (
+        bytecode.classes.size() >=
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Class count limit exceeded"
+        );
+    }
+
+    const std::uint16_t classId =
+        static_cast<std::uint16_t>(
+            bytecode.classes.size()
+        );
+
+    ClassInfo info;
+
+    info.name =
+        classDeclaration.name;
+
+    info.id =
+        classId;
+
+    if (
+        classDeclaration.fields.size() >
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many fields in class '" +
+            classDeclaration.name +
+            "'"
+        );
+    }
+
+    for (
+        std::size_t i = 0;
+        i < classDeclaration.fields.size();
+        ++i
+    ) {
+        const VariableDeclaration& field =
+            *classDeclaration.fields[i];
+
+        const std::uint16_t fieldIndex =
+            static_cast<std::uint16_t>(i);
+
+        if (
+            info.fieldIndices.contains(
+                field.name
+            )
+        ) {
+            throw std::runtime_error(
+                "Field '" +
+                classDeclaration.name +
+                "." +
+                field.name +
+                "' already declared"
+            );
+        }
+
+        info.fields.push_back({
+            field.name,
+            fieldIndex,
+            field.type
+        });
+
+        info.fieldIndices.emplace(
+            field.name,
+            fieldIndex
+        );
+    }
+
+    classes.emplace(
+        classDeclaration.name,
+        classId
+    );
+
+    classDeclarations.emplace(
+        classDeclaration.name,
+        &classDeclaration
+    );
+
+    bytecode.classes.push_back(
+        std::move(info)
+    );
+
+    return classId;
+}
+
 void BytecodeGenerator::registerFunction(
     const FunctionDeclaration& function,
     std::uint16_t index
 ) {
     std::vector<Type> parameterTypes;
-    parameterTypes.reserve(function.parameters.size());
 
-    for (const FunctionParameter& parameter : function.parameters) {
-        parameterTypes.push_back(parameter.type);
-    }
+    parameterTypes.reserve(
+        function.parameters.size()
+    );
 
-    const std::string signature =
-        signatureName(function.name, parameterTypes);
-
-    if (functions.contains(signature)) {
-        throw std::runtime_error(
-            "Function '" + signature + "' already declared"
+    for (
+        const auto& parameter :
+        function.parameters
+    ) {
+        parameterTypes.push_back(
+            parameter.type
         );
     }
 
-    functions.emplace(signature, index);
-    functionDeclarations.emplace(signature, &function);
+    const std::string key =
+        functionKey(
+            function.name,
+            parameterTypes
+        );
+
+    if (functions.contains(key)) {
+        throw std::runtime_error(
+            "Function '" +
+            signatureName(
+                function.name,
+                parameterTypes
+            ) +
+            "' already declared"
+        );
+    }
+
+    functions.emplace(
+        key,
+        index
+    );
+
+    functionDeclarations.emplace(
+        key,
+        &function
+    );
+}
+
+void BytecodeGenerator::registerMethod(
+    const ClassDeclaration& classDeclaration,
+    const FunctionDeclaration& function,
+    std::uint16_t index
+) {
+    std::vector<Type> parameterTypes;
+
+    parameterTypes.reserve(
+        function.parameters.size()
+    );
+
+    for (
+        const auto& parameter :
+        function.parameters
+    ) {
+        parameterTypes.push_back(
+            parameter.type
+        );
+    }
+
+    const std::string key =
+        methodKey(
+            classDeclaration.name,
+            function.name,
+            parameterTypes
+        );
+
+    if (methods.contains(key)) {
+        throw std::runtime_error(
+            "Method '" +
+            classDeclaration.name +
+            "." +
+            signatureName(
+                function.name,
+                parameterTypes
+            ) +
+            "' already declared"
+        );
+    }
+
+    methods.emplace(
+        key,
+        index
+    );
+
+    methodDeclarations.emplace(
+        key,
+        &function
+    );
+}
+
+std::string BytecodeGenerator::functionKey(
+    const std::string& name,
+    const std::vector<Type>& parameters
+) {
+    return signatureName(
+        name,
+        parameters
+    );
+}
+
+std::string BytecodeGenerator::methodKey(
+    const std::string& className,
+    const std::string& name,
+    const std::vector<Type>& parameters
+) {
+    return (
+        className +
+        "::" +
+        signatureName(
+            name,
+            parameters
+        )
+    );
 }
 
 std::uint8_t BytecodeGenerator::allocateRegister() {
-    if (nextRegister >= 255) {
+    if (
+        nextRegister >=
+        std::numeric_limits<std::uint8_t>::max()
+    ) {
         throw std::runtime_error(
             "Register limit exceeded"
         );
@@ -182,36 +829,81 @@ std::uint8_t BytecodeGenerator::allocateRegister() {
     return nextRegister++;
 }
 
+void BytecodeGenerator::generateExpressionStatement(
+    const ExpressionStatement& statement
+) {
+    if (statement.expression == nullptr) {
+        throw std::runtime_error(
+            "Expression statement requires an expression"
+        );
+    }
+
+    if (
+        const auto* call =
+            dynamic_cast<const CallExpression*>(
+                statement.expression.get()
+            )
+    ) {
+        generateCallExpression(
+            *call,
+            true
+        );
+
+        return;
+    }
+
+    generateExpression(
+        *statement.expression
+    );
+}
+
 void BytecodeGenerator::generateStatement(
     const Statement& statement
 ) {
     if (
         const auto* variable =
-            dynamic_cast<const VariableDeclaration*>(&statement)
+            dynamic_cast<const VariableDeclaration*>(
+                &statement
+            )
     ) {
-        generateVariableDeclaration(*variable);
+        generateVariableDeclaration(
+            *variable
+        );
+
         return;
     }
 
     if (
         const auto* assignment =
-            dynamic_cast<const Assignment*>(&statement)
+            dynamic_cast<const Assignment*>(
+                &statement
+            )
     ) {
-        generateAssignment(*assignment);
+        generateAssignment(
+            *assignment
+        );
+
         return;
     }
 
     if (
         const auto* println =
-            dynamic_cast<const Println*>(&statement)
+            dynamic_cast<const Println*>(
+                &statement
+            )
     ) {
-        for (const auto& argument : println->arguments) {
-            const std::uint8_t argumentRegister =
-                generateExpression(*argument);
+        for (
+            const auto& argument :
+            println->arguments
+        ) {
+            const std::uint8_t registerValue =
+                generateExpression(
+                    *argument
+                );
 
             bytecode.instructions.push_back({
                 OpCode::PRINTLN,
-                argumentRegister
+                registerValue
             });
         }
 
@@ -219,8 +911,23 @@ void BytecodeGenerator::generateStatement(
     }
 
     if (
+        const auto* expression =
+            dynamic_cast<const ExpressionStatement*>(
+                &statement
+            )
+    ) {
+        generateExpressionStatement(
+            *expression
+        );
+
+        return;
+    }
+
+    if (
         const auto* ifStatement =
-            dynamic_cast<const IfStatement*>(&statement)
+            dynamic_cast<const IfStatement*>(
+                &statement
+            )
     ) {
         generateIf(*ifStatement);
         return;
@@ -228,7 +935,9 @@ void BytecodeGenerator::generateStatement(
 
     if (
         const auto* whileStatement =
-            dynamic_cast<const WhileStatement*>(&statement)
+            dynamic_cast<const WhileStatement*>(
+                &statement
+            )
     ) {
         generateWhile(*whileStatement);
         return;
@@ -236,7 +945,9 @@ void BytecodeGenerator::generateStatement(
 
     if (
         const auto* forStatement =
-            dynamic_cast<const ForStatement*>(&statement)
+            dynamic_cast<const ForStatement*>(
+                &statement
+            )
     ) {
         generateFor(*forStatement);
         return;
@@ -244,32 +955,48 @@ void BytecodeGenerator::generateStatement(
 
     if (
         const auto* returnStatement =
-            dynamic_cast<const ReturnStatement*>(&statement)
+            dynamic_cast<const ReturnStatement*>(
+                &statement
+            )
     ) {
         generateReturn(*returnStatement);
         return;
     }
 
     if (
-        dynamic_cast<const BreakStatement*>(&statement) != nullptr
+        dynamic_cast<const BreakStatement*>(
+            &statement
+        ) != nullptr
     ) {
         generateBreak();
         return;
     }
 
     if (
-        dynamic_cast<const ContinueStatement*>(&statement) != nullptr
+        dynamic_cast<const ContinueStatement*>(
+            &statement
+        ) != nullptr
     ) {
         generateContinue();
         return;
     }
 
     if (
-        dynamic_cast<const FunctionDeclaration*>(&statement) != nullptr
+        dynamic_cast<const FunctionDeclaration*>(
+            &statement
+        ) != nullptr
     ) {
         throw std::runtime_error(
             "Nested functions are not supported"
         );
+    }
+
+    if (
+        dynamic_cast<const ClassDeclaration*>(
+            &statement
+        ) != nullptr
+    ) {
+        return;
     }
 
     throw std::runtime_error(
@@ -282,101 +1009,161 @@ std::uint8_t BytecodeGenerator::generateExpression(
     const Type* expectedType
 ) {
     if (
-        const auto* integer =
-            dynamic_cast<const IntegerLiteral*>(&expression)
+        const auto* value =
+            dynamic_cast<const IntegerLiteral*>(
+                &expression
+            )
     ) {
-        return generateIntegerLiteral(*integer, expectedType);
+        return generateIntegerLiteral(
+            *value,
+            expectedType
+        );
     }
 
     if (
-        const auto* floating =
-            dynamic_cast<const FloatLiteral*>(&expression)
+        const auto* value =
+            dynamic_cast<const FloatLiteral*>(
+                &expression
+            )
     ) {
-        return generateFloatLiteral(*floating);
+        return generateFloatLiteral(*value);
     }
 
     if (
-        const auto* string =
-            dynamic_cast<const StringLiteral*>(&expression)
+        const auto* value =
+            dynamic_cast<const StringLiteral*>(
+                &expression
+            )
     ) {
-        return generateStringLiteral(*string);
+        return generateStringLiteral(*value);
     }
 
     if (
-        const auto* character =
-            dynamic_cast<const CharLiteral*>(&expression)
+        const auto* value =
+            dynamic_cast<const CharLiteral*>(
+                &expression
+            )
     ) {
-        return generateCharLiteral(*character);
+        return generateCharLiteral(*value);
     }
 
     if (
-        const auto* boolean =
-            dynamic_cast<const BoolLiteral*>(&expression)
+        const auto* value =
+            dynamic_cast<const BoolLiteral*>(
+                &expression
+            )
     ) {
-        return generateBoolLiteral(*boolean);
+        return generateBoolLiteral(*value);
     }
 
     if (
-        const auto* nullLiteral =
-            dynamic_cast<const NullLiteral*>(&expression)
+        const auto* value =
+            dynamic_cast<const NullLiteral*>(
+                &expression
+            )
     ) {
-        return generateNullLiteral(*nullLiteral);
+        return generateNullLiteral(*value);
     }
 
     if (
-        const auto* identifier =
-            dynamic_cast<const Identifier*>(&expression)
+        const auto* value =
+            dynamic_cast<const Identifier*>(
+                &expression
+            )
     ) {
-        return generateIdentifier(*identifier);
+        return generateIdentifier(*value);
     }
 
     if (
-        const auto* binary =
-            dynamic_cast<const BinaryExpression*>(&expression)
+        const auto* value =
+            dynamic_cast<
+                const MemberAccessExpression*
+            >(&expression)
     ) {
-        return generateBinaryExpression(*binary);
+        return generateMemberAccessExpression(
+            *value
+        );
     }
 
     if (
-        const auto* comparison =
-            dynamic_cast<const ComparisonExpression*>(&expression)
+        const auto* value =
+            dynamic_cast<const ThisExpression*>(
+                &expression
+            )
     ) {
-        return generateComparisonExpression(*comparison);
+        return generateThisExpression(*value);
     }
 
     if (
-        const auto* logical =
-            dynamic_cast<const LogicalExpression*>(&expression)
+        const auto* value =
+            dynamic_cast<const NewExpression*>(
+                &expression
+            )
     ) {
-        return generateLogicalExpression(*logical);
+        return generateNewExpression(*value);
     }
 
     if (
-        const auto* unary =
-            dynamic_cast<const UnaryExpression*>(&expression)
+        const auto* value =
+            dynamic_cast<const BinaryExpression*>(
+                &expression
+            )
     ) {
-        return generateUnaryExpression(*unary);
+        return generateBinaryExpression(*value);
     }
 
     if (
-        const auto* isExpression =
-            dynamic_cast<const IsExpression*>(&expression)
+        const auto* value =
+            dynamic_cast<const ComparisonExpression*>(
+                &expression
+            )
     ) {
-        return generateIsExpression(*isExpression);
+        return generateComparisonExpression(*value);
     }
 
     if (
-        const auto* range =
-            dynamic_cast<const RangeExpression*>(&expression)
+        const auto* value =
+            dynamic_cast<const LogicalExpression*>(
+                &expression
+            )
     ) {
-        return generateRangeExpression(*range);
+        return generateLogicalExpression(*value);
     }
 
     if (
-        const auto* call =
-            dynamic_cast<const CallExpression*>(&expression)
+        const auto* value =
+            dynamic_cast<const UnaryExpression*>(
+                &expression
+            )
     ) {
-        return generateCallExpression(*call);
+        return generateUnaryExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const IsExpression*>(
+                &expression
+            )
+    ) {
+        return generateIsExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const RangeExpression*>(
+                &expression
+            )
+    ) {
+        return generateRangeExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const CallExpression*>(
+                &expression
+            )
+    ) {
+        return generateCallExpression(*value);
     }
 
     throw std::runtime_error(
@@ -388,21 +1175,29 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
     const IntegerLiteral& expression,
     const Type* expectedType
 ) {
-    if (expectedType != nullptr &&
-        expectedType->valueType == ValueType::Byte &&
-        expectedType->nullable == false) {
-        if (expression.value < 0 || expression.value > 255) {
+    const std::uint8_t destination =
+        allocateRegister();
+
+    if (
+        expectedType != nullptr &&
+        expectedType->valueType ==
+            ValueType::Byte &&
+        !expectedType->nullable
+    ) {
+        if (
+            expression.value < 0 ||
+            expression.value > 255
+        ) {
             throw std::runtime_error(
                 "Integer literal is out of byte range"
             );
         }
 
-        const std::uint8_t destination =
-            allocateRegister();
-
         const std::uint16_t constantIndex =
             bytecode.constantPool.add(
-                static_cast<std::uint8_t>(expression.value)
+                static_cast<std::uint8_t>(
+                    expression.value
+                )
             );
 
         bytecode.instructions.push_back({
@@ -416,12 +1211,11 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
         return destination;
     }
 
-    const std::uint8_t destination =
-        allocateRegister();
-
     const std::uint16_t constantIndex =
         bytecode.constantPool.add(
-            static_cast<std::int64_t>(expression.value)
+            static_cast<std::int64_t>(
+                expression.value
+            )
         );
 
     bytecode.instructions.push_back({
@@ -442,7 +1236,9 @@ std::uint8_t BytecodeGenerator::generateFloatLiteral(
         allocateRegister();
 
     const std::uint16_t constantIndex =
-        bytecode.constantPool.add(expression.value);
+        bytecode.constantPool.add(
+            expression.value
+        );
 
     bytecode.instructions.push_back({
         OpCode::LOAD_CONST,
@@ -462,7 +1258,9 @@ std::uint8_t BytecodeGenerator::generateStringLiteral(
         allocateRegister();
 
     const std::uint16_t constantIndex =
-        bytecode.constantPool.add(expression.value);
+        bytecode.constantPool.add(
+            expression.value
+        );
 
     bytecode.instructions.push_back({
         OpCode::LOAD_CONST,
@@ -482,7 +1280,9 @@ std::uint8_t BytecodeGenerator::generateCharLiteral(
         allocateRegister();
 
     const std::uint16_t constantIndex =
-        bytecode.constantPool.add(expression.value);
+        bytecode.constantPool.add(
+            expression.value
+        );
 
     bytecode.instructions.push_back({
         OpCode::LOAD_CONST,
@@ -502,7 +1302,9 @@ std::uint8_t BytecodeGenerator::generateBoolLiteral(
         allocateRegister();
 
     const std::uint16_t constantIndex =
-        bytecode.constantPool.add(expression.value);
+        bytecode.constantPool.add(
+            expression.value
+        );
 
     bytecode.instructions.push_back({
         OpCode::LOAD_CONST,
@@ -516,15 +1318,15 @@ std::uint8_t BytecodeGenerator::generateBoolLiteral(
 }
 
 std::uint8_t BytecodeGenerator::generateNullLiteral(
-    const NullLiteral& expression
+    const NullLiteral&
 ) {
-    (void)expression;
-
     const std::uint8_t destination =
         allocateRegister();
 
     const std::uint16_t constantIndex =
-        bytecode.constantPool.add(NullValue{});
+        bytecode.constantPool.add(
+            NullValue{}
+        );
 
     bytecode.instructions.push_back({
         OpCode::LOAD_CONST,
@@ -541,7 +1343,9 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
     const Identifier& expression
 ) {
     const auto it =
-        variables.find(expression.name);
+        variables.find(
+            expression.name
+        );
 
     if (it == variables.end()) {
         throw std::runtime_error(
@@ -551,17 +1355,145 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
         );
     }
 
-    return it->second;
+    return it->second.reg;
+}
+
+std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
+    const MemberAccessExpression& expression
+) {
+    const ExpressionInfo objectInfo =
+        expressionInfo(
+            *expression.object
+        );
+
+    if (
+        objectInfo.type.valueType !=
+        ValueType::Object
+    ) {
+        throw std::runtime_error(
+            "Member access requires an object"
+        );
+    }
+
+    if (objectInfo.type.nullable) {
+        throw std::runtime_error(
+            "Cannot access member on nullable object"
+        );
+    }
+
+    const ClassInfo& classInfo =
+        getClassInfo(
+            objectInfo.type.className
+        );
+
+    const FieldInfo& field =
+        getFieldInfo(
+            classInfo,
+            expression.member
+        );
+
+    const std::uint8_t objectRegister =
+        generateExpression(
+            *expression.object
+        );
+
+    const std::uint8_t destination =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::GET_FIELD,
+        destination,
+        objectRegister,
+        0,
+        field.index
+    });
+
+    return destination;
+}
+
+std::uint8_t BytecodeGenerator::generateThisExpression(
+    const ThisExpression&
+) {
+    if (!insideFunction || currentClass == nullptr) {
+        throw std::runtime_error(
+            "'this' is only available inside a method"
+        );
+    }
+
+    return thisRegister;
+}
+
+std::uint8_t BytecodeGenerator::generateNewExpression(
+    const NewExpression& expression
+) {
+    if (!expression.arguments.empty()) {
+        throw std::runtime_error(
+            "Constructors are not implemented"
+        );
+    }
+
+    const ClassInfo& classInfo =
+        getClassInfo(
+            expression.className
+        );
+
+    const std::uint8_t objectRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::NEW_OBJECT,
+        objectRegister,
+        0,
+        0,
+        classInfo.id
+    });
+
+    for (
+        const auto& field :
+        classInfo.fields
+    ) {
+        const ClassDeclaration& classDeclaration =
+            lookupClass(
+                classInfo.name
+            );
+
+        const VariableDeclaration& declaration =
+            *classDeclaration.fields[field.index];
+
+        if (declaration.initializer == nullptr) {
+            continue;
+        }
+
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *declaration.initializer,
+                &field.type
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::SET_FIELD,
+            0,
+            objectRegister,
+            valueRegister,
+            field.index
+        });
+    }
+
+    return objectRegister;
 }
 
 std::uint8_t BytecodeGenerator::generateBinaryExpression(
     const BinaryExpression& expression
 ) {
     const std::uint8_t leftRegister =
-        generateExpression(*expression.left);
+        generateExpression(
+            *expression.left
+        );
 
     const std::uint8_t rightRegister =
-        generateExpression(*expression.right);
+        generateExpression(
+            *expression.right
+        );
 
     const std::uint8_t destination =
         allocateRegister();
@@ -588,11 +1520,6 @@ std::uint8_t BytecodeGenerator::generateBinaryExpression(
         case BinaryOperator::Modulo:
             opcode = OpCode::MOD;
             break;
-
-        default:
-            throw std::runtime_error(
-                "Unsupported binary operator"
-            );
     }
 
     bytecode.instructions.push_back({
@@ -609,10 +1536,14 @@ std::uint8_t BytecodeGenerator::generateComparisonExpression(
     const ComparisonExpression& expression
 ) {
     const std::uint8_t leftRegister =
-        generateExpression(*expression.left);
+        generateExpression(
+            *expression.left
+        );
 
     const std::uint8_t rightRegister =
-        generateExpression(*expression.right);
+        generateExpression(
+            *expression.right
+        );
 
     const std::uint8_t destination =
         allocateRegister();
@@ -643,11 +1574,6 @@ std::uint8_t BytecodeGenerator::generateComparisonExpression(
         case ComparisonOperator::GreaterEqual:
             opcode = OpCode::GE;
             break;
-
-        default:
-            throw std::runtime_error(
-                "Unsupported comparison operator"
-            );
     }
 
     bytecode.instructions.push_back({
@@ -664,10 +1590,14 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
     const LogicalExpression& expression
 ) {
     const std::uint8_t leftRegister =
-        generateExpression(*expression.left);
+        generateExpression(
+            *expression.left
+        );
 
     const std::uint8_t rightRegister =
-        generateExpression(*expression.right);
+        generateExpression(
+            *expression.right
+        );
 
     const std::uint8_t destination =
         allocateRegister();
@@ -682,11 +1612,6 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
         case LogicalOperator::Or:
             opcode = OpCode::OR;
             break;
-
-        default:
-            throw std::runtime_error(
-                "Unsupported logical operator"
-            );
     }
 
     bytecode.instructions.push_back({
@@ -703,29 +1628,22 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
     const UnaryExpression& expression
 ) {
     const std::uint8_t operandRegister =
-        generateExpression(*expression.operand);
+        generateExpression(
+            *expression.operand
+        );
 
     const std::uint8_t destination =
         allocateRegister();
 
-    OpCode opcode;
-
     switch (expression.operatorType) {
         case UnaryOperator::Not:
-            opcode = OpCode::NOT;
+            bytecode.instructions.push_back({
+                OpCode::NOT,
+                destination,
+                operandRegister
+            });
             break;
-
-        default:
-            throw std::runtime_error(
-                "Unsupported unary operator"
-            );
     }
-
-    bytecode.instructions.push_back({
-        opcode,
-        destination,
-        operandRegister
-    });
 
     return destination;
 }
@@ -734,7 +1652,9 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
     const IsExpression& expression
 ) {
     const std::uint8_t valueRegister =
-        generateExpression(*expression.value);
+        generateExpression(
+            *expression.value
+        );
 
     const std::uint8_t destination =
         allocateRegister();
@@ -795,100 +1715,215 @@ std::uint8_t BytecodeGenerator::generateRangeExpression(
         );
     }
 
-    // Range expressions are represented by their start and end values.
-    // The for-loop generator consumes the RangeExpression directly.
     const std::uint8_t startRegister =
-        generateExpression(*expression.start);
+        generateExpression(
+            *expression.start
+        );
 
-    (void)generateExpression(*expression.end);
+    generateExpression(
+        *expression.end
+    );
 
     return startRegister;
 }
 
 std::uint8_t BytecodeGenerator::generateCallExpression(
-    const CallExpression& expression
+    const CallExpression& expression,
+    bool allowNoReturn
 ) {
     const auto* identifier =
         dynamic_cast<const Identifier*>(
             expression.callee.get()
         );
 
-    if (identifier == nullptr) {
+    const auto* memberAccess =
+        dynamic_cast<const MemberAccessExpression*>(
+            expression.callee.get()
+        );
+
+    if (
+        identifier == nullptr &&
+        memberAccess == nullptr
+    ) {
         throw std::runtime_error(
-            "Only function identifiers can be called"
+            "Only named functions and methods can be called"
         );
     }
 
     std::vector<ExpressionInfo> argumentInfo;
-    argumentInfo.reserve(expression.arguments.size());
 
-    for (const auto& argument : expression.arguments) {
+    argumentInfo.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        const auto& argument :
+        expression.arguments
+    ) {
         argumentInfo.push_back(
             expressionInfo(*argument)
         );
     }
 
-    const FunctionDeclaration& function =
-        resolveFunction(
-            identifier->name,
-            argumentInfo
-        );
+    std::vector<std::uint8_t> argumentRegisters;
 
-    if (!function.hasReturnType) {
-        throw std::runtime_error(
-            "Function '" +
-            function.name +
-            "' has no return type and cannot be used as an expression"
-        );
+    std::uint16_t functionIndex = 0;
+
+    const FunctionDeclaration* function =
+        nullptr;
+
+    if (identifier != nullptr) {
+        const FunctionDeclaration& resolved =
+            resolveFunction(
+                identifier->name,
+                argumentInfo
+            );
+
+        function = &resolved;
+
+        std::vector<Type> parameterTypes;
+
+        for (
+            const auto& parameter :
+            function->parameters
+        ) {
+            parameterTypes.push_back(
+                parameter.type
+            );
+        }
+
+        const auto functionIndexIt =
+            functionIndices.find(
+                function
+            );
+
+        if (
+            functionIndexIt ==
+            functionIndices.end()
+        ) {
+            throw std::runtime_error(
+                "Internal error: function is not registered"
+            );
+        }
+
+        functionIndex =
+            functionIndexIt->second;
+
+        if (
+            !function->hasReturnType &&
+            !allowNoReturn
+        ) {
+            throw std::runtime_error(
+                "Function '" +
+                function->name +
+                "' has no return type and cannot be used as an expression"
+            );
+        }
+
+        for (
+            std::size_t i = 0;
+            i < expression.arguments.size();
+            ++i
+        ) {
+            argumentRegisters.push_back(
+                generateExpression(
+                    *expression.arguments[i],
+                    &function->parameters[i].type
+                )
+            );
+        }
     }
+    else {
+        const ExpressionInfo objectInfo =
+            expressionInfo(
+                *memberAccess->object
+            );
 
-    std::vector<Type> parameterTypes;
-    parameterTypes.reserve(function.parameters.size());
+        if (
+            objectInfo.type.valueType !=
+            ValueType::Object
+        ) {
+            throw std::runtime_error(
+                "Method call requires an object"
+            );
+        }
 
-    for (const FunctionParameter& parameter : function.parameters) {
-        parameterTypes.push_back(parameter.type);
-    }
+        if (objectInfo.type.nullable) {
+            throw std::runtime_error(
+                "Cannot call a method on nullable object"
+            );
+        }
 
-    const auto functionIt =
-        functions.find(
-            signatureName(
-                function.name,
-                parameterTypes
+        const ClassDeclaration& classDeclaration =
+            lookupClass(
+                objectInfo.type.className
+            );
+
+        const FunctionDeclaration& resolved =
+            resolveMethod(
+                classDeclaration,
+                memberAccess->member,
+                argumentInfo
+            );
+
+        function = &resolved;
+
+        const auto methodIndexIt =
+            methodIndices.find(
+                function
+            );
+
+        if (
+            methodIndexIt ==
+            methodIndices.end()
+        ) {
+            throw std::runtime_error(
+                "Internal error: method is not registered"
+            );
+        }
+
+        functionIndex =
+            methodIndexIt->second;
+
+        argumentRegisters.push_back(
+            generateExpression(
+                *memberAccess->object
             )
         );
 
-    if (functionIt == functions.end()) {
-        throw std::runtime_error(
-            "Internal error: resolved function is not registered"
-        );
+        for (
+            std::size_t i = 0;
+            i < expression.arguments.size();
+            ++i
+        ) {
+            argumentRegisters.push_back(
+                generateExpression(
+                    *expression.arguments[i],
+                    &function->parameters[i].type
+                )
+            );
+        }
+
+        if (
+            !function->hasReturnType &&
+            !allowNoReturn
+        ) {
+            throw std::runtime_error(
+                "Method '" +
+                classDeclaration.name +
+                "." +
+                function->name +
+                "' has no return type and cannot be used as an expression"
+            );
+        }
     }
 
     if (
-        expression.arguments.size() !=
-        function.parameters.size()
+        argumentRegisters.size() >
+        std::numeric_limits<std::uint8_t>::max()
     ) {
         throw std::runtime_error(
-            "Function '" +
-            identifier->name +
-            "' expects " +
-            std::to_string(function.parameters.size()) +
-            " arguments, but got " +
-            std::to_string(expression.arguments.size())
-        );
-    }
-
-    std::vector<std::uint8_t> argumentRegisters;
-
-    argumentRegisters.reserve(
-        expression.arguments.size()
-    );
-
-    for (std::size_t i = 0; i < expression.arguments.size(); ++i) {
-        argumentRegisters.push_back(
-            generateExpression(
-                *expression.arguments[i],
-                &function.parameters[i].type
-            )
+            "Too many function arguments"
         );
     }
 
@@ -903,12 +1938,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             i < argumentRegisters.size();
             ++i
         ) {
-            if (
-                i >
+            const std::size_t destinationIndex =
                 static_cast<std::size_t>(
-                    std::numeric_limits<std::uint8_t>::max() -
                     firstArgumentRegister
-                )
+                ) + i;
+
+            if (
+                destinationIndex >
+                std::numeric_limits<std::uint8_t>::max()
             ) {
                 throw std::runtime_error(
                     "Register limit exceeded"
@@ -917,7 +1954,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             const std::uint8_t destination =
                 static_cast<std::uint8_t>(
-                    firstArgumentRegister + i
+                    destinationIndex
                 );
 
             if (
@@ -940,15 +1977,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
-    if (
-        argumentRegisters.size() >
-        std::numeric_limits<std::uint8_t>::max()
-    ) {
-        throw std::runtime_error(
-            "Too many function arguments"
-        );
-    }
-
     const std::uint8_t destination =
         allocateRegister();
 
@@ -959,7 +1987,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         static_cast<std::uint8_t>(
             argumentRegisters.size()
         ),
-        functionIt->second
+        functionIndex
     });
 
     return destination;
@@ -984,13 +2012,15 @@ void BytecodeGenerator::generateVariableDeclaration(
         );
     }
 
-    const Type inferredType =
-        expressionInfo(*statement.initializer).type;
+    const ExpressionInfo info =
+        expressionInfo(
+            *statement.initializer
+        );
 
     const Type variableType =
         statement.hasExplicitType
             ? statement.type
-            : inferredType;
+            : info.type;
 
     const std::uint8_t valueRegister =
         generateExpression(
@@ -1000,49 +2030,203 @@ void BytecodeGenerator::generateVariableDeclaration(
                 : nullptr
         );
 
-    variables[statement.name] =
-        valueRegister;
-
-    variableTypes[statement.name] =
-        variableType;
+    variables.emplace(
+        statement.name,
+        VariableInfo{
+            valueRegister,
+            variableType
+        }
+    );
 }
 
 void BytecodeGenerator::generateAssignment(
     const Assignment& statement
 ) {
-    const auto it =
-        variables.find(statement.name);
-
-    if (it == variables.end()) {
+    if (statement.target == nullptr) {
         throw std::runtime_error(
-            "Undefined variable '" +
-            statement.name +
-            "'"
+            "Assignment requires a target"
         );
     }
 
-    const auto typeIt =
-        variableTypes.find(statement.name);
-
-    if (typeIt == variableTypes.end()) {
+    if (statement.value == nullptr) {
         throw std::runtime_error(
-            "Internal error: variable type is not registered"
+            "Assignment requires a value"
         );
     }
 
-    const std::uint8_t valueRegister =
-        generateExpression(
-            *statement.value,
-            &typeIt->second
-        );
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                statement.target.get()
+            )
+    ) {
+        const auto it =
+            variables.find(
+                identifier->name
+            );
 
-    if (valueRegister != it->second) {
+        if (it == variables.end()) {
+            throw std::runtime_error(
+                "Undefined variable '" +
+                identifier->name +
+                "'"
+            );
+        }
+
+        const VariableInfo& variable =
+            it->second;
+
+        if (!statement.compound) {
+            const std::uint8_t valueRegister =
+                generateExpression(
+                    *statement.value,
+                    &variable.type
+                );
+
+            if (
+                valueRegister !=
+                variable.reg
+            ) {
+                bytecode.instructions.push_back({
+                    OpCode::MOVE,
+                    variable.reg,
+                    valueRegister
+                });
+            }
+
+            return;
+        }
+
+        const std::uint8_t rightRegister =
+            generateExpression(
+                *statement.value,
+                &variable.type
+            );
+
+        const std::uint8_t destination =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            compoundOpcode(
+                statement.operatorType
+            ),
+            destination,
+            variable.reg,
+            rightRegister
+        });
+
         bytecode.instructions.push_back({
             OpCode::MOVE,
-            it->second,
-            valueRegister
+            variable.reg,
+            destination
         });
+
+        return;
     }
+
+    const auto* memberAccess =
+        dynamic_cast<
+            const MemberAccessExpression*
+        >(
+            statement.target.get()
+        );
+
+    if (memberAccess == nullptr) {
+        throw std::runtime_error(
+            "Assignment target must be a variable or object field"
+        );
+    }
+
+    const ExpressionInfo objectInfo =
+        expressionInfo(
+            *memberAccess->object
+        );
+
+    if (
+        objectInfo.type.valueType !=
+        ValueType::Object
+    ) {
+        throw std::runtime_error(
+            "Member assignment requires an object"
+        );
+    }
+
+    if (objectInfo.type.nullable) {
+        throw std::runtime_error(
+            "Cannot assign a member on nullable object"
+        );
+    }
+
+    const ClassInfo& classInfo =
+        getClassInfo(
+            objectInfo.type.className
+        );
+
+    const FieldInfo& field =
+        getFieldInfo(
+            classInfo,
+            memberAccess->member
+        );
+
+    const std::uint8_t objectRegister =
+        generateExpression(
+            *memberAccess->object
+        );
+
+    if (!statement.compound) {
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *statement.value,
+                &field.type
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::SET_FIELD,
+            0,
+            objectRegister,
+            valueRegister,
+            field.index
+        });
+
+        return;
+    }
+
+    const std::uint8_t currentValueRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::GET_FIELD,
+        currentValueRegister,
+        objectRegister,
+        0,
+        field.index
+    });
+
+    const std::uint8_t rightRegister =
+        generateExpression(
+            *statement.value,
+            &field.type
+        );
+
+    const std::uint8_t destination =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        compoundOpcode(
+            statement.operatorType
+        ),
+        destination,
+        currentValueRegister,
+        rightRegister
+    });
+
+    bytecode.instructions.push_back({
+        OpCode::SET_FIELD,
+        0,
+        objectRegister,
+        destination,
+        field.index
+    });
 }
 
 void BytecodeGenerator::generateIf(
@@ -1051,7 +2235,9 @@ void BytecodeGenerator::generateIf(
     std::vector<std::size_t> endJumps;
 
     const std::uint8_t conditionRegister =
-        generateExpression(*statement.condition);
+        generateExpression(
+            *statement.condition
+        );
 
     const std::size_t jumpIfFalse =
         bytecode.instructions.size();
@@ -1064,9 +2250,11 @@ void BytecodeGenerator::generateIf(
         0
     });
 
-    for (const auto& branchStatement :
-         statement.thenBranch) {
-        generateStatement(*branchStatement);
+    for (
+        const auto& branch :
+        statement.thenBranch
+    ) {
+        generateStatement(*branch);
     }
 
     const std::size_t jumpToEnd =
@@ -1080,35 +2268,43 @@ void BytecodeGenerator::generateIf(
         0
     });
 
-    endJumps.push_back(jumpToEnd);
+    endJumps.push_back(
+        jumpToEnd
+    );
 
     bytecode.instructions[jumpIfFalse].operand =
         instructionAddress(
             bytecode.instructions.size()
         );
 
-    for (const auto& elseIf :
-         statement.elseIfBranches) {
-        const std::uint8_t elseIfCondition =
-            generateExpression(*elseIf->condition);
+    for (
+        const auto& elseIf :
+        statement.elseIfBranches
+    ) {
+        const std::uint8_t condition =
+            generateExpression(
+                *elseIf->condition
+            );
 
-        const std::size_t elseIfJumpIfFalse =
+        const std::size_t branchJump =
             bytecode.instructions.size();
 
         bytecode.instructions.push_back({
             OpCode::JUMP_IF_FALSE,
             0,
-            elseIfCondition,
+            condition,
             0,
             0
         });
 
-        for (const auto& branchStatement :
-             elseIf->thenBranch) {
-            generateStatement(*branchStatement);
+        for (
+            const auto& branch :
+            elseIf->thenBranch
+        ) {
+            generateStatement(*branch);
         }
 
-        const std::size_t elseIfJumpToEnd =
+        const std::size_t branchEnd =
             bytecode.instructions.size();
 
         bytecode.instructions.push_back({
@@ -1120,24 +2316,29 @@ void BytecodeGenerator::generateIf(
         });
 
         endJumps.push_back(
-            elseIfJumpToEnd
+            branchEnd
         );
 
-        bytecode.instructions[elseIfJumpIfFalse].operand =
+        bytecode.instructions[branchJump].operand =
             instructionAddress(
                 bytecode.instructions.size()
             );
     }
 
-    for (const auto& branchStatement :
-         statement.elseBranch) {
-        generateStatement(*branchStatement);
+    for (
+        const auto& branch :
+        statement.elseBranch
+    ) {
+        generateStatement(*branch);
     }
 
     const std::size_t end =
         bytecode.instructions.size();
 
-    for (const std::size_t jump : endJumps) {
+    for (
+        const std::size_t jump :
+        endJumps
+    ) {
         bytecode.instructions[jump].operand =
             instructionAddress(end);
     }
@@ -1150,7 +2351,9 @@ void BytecodeGenerator::generateWhile(
         bytecode.instructions.size();
 
     const std::uint8_t conditionRegister =
-        generateExpression(*statement.condition);
+        generateExpression(
+            *statement.condition
+        );
 
     const std::size_t jumpIfFalse =
         bytecode.instructions.size();
@@ -1165,9 +2368,11 @@ void BytecodeGenerator::generateWhile(
 
     loopStack.push_back({});
 
-    for (const auto& bodyStatement :
-         statement.body) {
-        generateStatement(*bodyStatement);
+    for (
+        const auto& body :
+        statement.body
+    ) {
+        generateStatement(*body);
     }
 
     const std::size_t continueTarget =
@@ -1178,7 +2383,9 @@ void BytecodeGenerator::generateWhile(
         loopStack.back().continueJumps
     ) {
         bytecode.instructions[jump].operand =
-            instructionAddress(continueTarget);
+            instructionAddress(
+                continueTarget
+            );
     }
 
     bytecode.instructions.push_back({
@@ -1209,7 +2416,11 @@ void BytecodeGenerator::generateWhile(
 void BytecodeGenerator::generateFor(
     const ForStatement& statement
 ) {
-    if (variables.contains(statement.variable)) {
+    if (
+        variables.contains(
+            statement.variable
+        )
+    ) {
         throw std::runtime_error(
             "Variable '" +
             statement.variable +
@@ -1229,41 +2440,61 @@ void BytecodeGenerator::generateFor(
     }
 
     const Type startType =
-        expressionInfo(*range->start).type;
+        expressionInfo(
+            *range->start
+        ).type;
 
     const Type endType =
-        expressionInfo(*range->end).type;
+        expressionInfo(
+            *range->end
+        ).type;
 
-    if (!sameType(startType, endType) || startType.nullable) {
+    if (
+        !sameType(startType, endType) ||
+        startType.nullable
+    ) {
         throw std::runtime_error(
             "For range endpoints must have the same non-nullable type"
         );
     }
 
-    if (startType.valueType != ValueType::Int &&
-        startType.valueType != ValueType::Byte) {
+    if (
+        startType.valueType != ValueType::Int &&
+        startType.valueType != ValueType::Byte
+    ) {
         throw std::runtime_error(
             "For range endpoints must have type int or byte"
         );
     }
 
     const std::uint8_t startRegister =
-        generateExpression(*range->start, &startType);
+        generateExpression(
+            *range->start,
+            &startType
+        );
 
     const std::uint8_t endRegister =
-        generateExpression(*range->end, &endType);
+        generateExpression(
+            *range->end,
+            &endType
+        );
 
-    variables[statement.variable] =
-        startRegister;
-
-    variableTypes[statement.variable] =
-        startType;
+    variables.emplace(
+        statement.variable,
+        VariableInfo{
+            startRegister,
+            startType
+        }
+    );
 
     const std::uint8_t oneRegister =
         allocateRegister();
 
-    if (startType.valueType == ValueType::Byte) {
-        const std::uint16_t oneConstant =
+    if (
+        startType.valueType ==
+        ValueType::Byte
+    ) {
+        const auto constant =
             bytecode.constantPool.add(
                 static_cast<std::uint8_t>(1)
             );
@@ -1273,11 +2504,11 @@ void BytecodeGenerator::generateFor(
             oneRegister,
             0,
             0,
-            oneConstant
+            constant
         });
     }
     else {
-        const std::uint16_t oneConstant =
+        const auto constant =
             bytecode.constantPool.add(
                 static_cast<std::int64_t>(1)
             );
@@ -1287,7 +2518,7 @@ void BytecodeGenerator::generateFor(
             oneRegister,
             0,
             0,
-            oneConstant
+            constant
         });
     }
 
@@ -1317,9 +2548,11 @@ void BytecodeGenerator::generateFor(
 
     loopStack.push_back({});
 
-    for (const auto& bodyStatement :
-         statement.body) {
-        generateStatement(*bodyStatement);
+    for (
+        const auto& body :
+        statement.body
+    ) {
+        generateStatement(*body);
     }
 
     const std::size_t continueTarget =
@@ -1330,7 +2563,9 @@ void BytecodeGenerator::generateFor(
         loopStack.back().continueJumps
     ) {
         bytecode.instructions[jump].operand =
-            instructionAddress(continueTarget);
+            instructionAddress(
+                continueTarget
+            );
     }
 
     bytecode.instructions.push_back({
@@ -1364,8 +2599,9 @@ void BytecodeGenerator::generateFor(
 
     loopStack.pop_back();
 
-    variables.erase(statement.variable);
-    variableTypes.erase(statement.variable);
+    variables.erase(
+        statement.variable
+    );
 }
 
 void BytecodeGenerator::generateReturn(
@@ -1377,17 +2613,15 @@ void BytecodeGenerator::generateReturn(
         );
     }
 
-    if (currentFunction == nullptr) {
-        throw std::runtime_error(
-            "Internal error: current function is not set"
-        );
-    }
-
     if (statement.value != nullptr) {
         const Type* expectedType = nullptr;
 
-        if (currentFunction->hasReturnType) {
-            expectedType = &currentFunction->returnType;
+        if (
+            currentFunction != nullptr &&
+            currentFunction->hasReturnType
+        ) {
+            expectedType =
+                &currentFunction->returnType;
         }
 
         const std::uint8_t valueRegister =
@@ -1406,7 +2640,9 @@ void BytecodeGenerator::generateReturn(
     }
 
     const std::uint8_t nullRegister =
-        generateNullLiteral(NullLiteral{});
+        generateNullLiteral(
+            NullLiteral{}
+        );
 
     bytecode.instructions.push_back({
         OpCode::RETURN,
@@ -1417,19 +2653,16 @@ void BytecodeGenerator::generateReturn(
 
 void BytecodeGenerator::generateFunction(
     const FunctionDeclaration& statement,
-    std::uint16_t functionIndex
+    std::uint16_t functionIndex,
+    const ClassDeclaration* classDeclaration
 ) {
-    const std::size_t address =
-        bytecode.instructions.size();
-
     bytecode.functions[functionIndex].address =
-        instructionAddress(address);
+        instructionAddress(
+            bytecode.instructions.size()
+        );
 
     auto previousVariables =
         std::move(variables);
-
-    auto previousVariableTypes =
-        std::move(variableTypes);
 
     auto previousLoopStack =
         std::move(loopStack);
@@ -1446,18 +2679,54 @@ void BytecodeGenerator::generateFunction(
     const FunctionDeclaration* previousFunction =
         currentFunction;
 
+    const ClassDeclaration* previousClass =
+        currentClass;
+
+    const std::uint8_t previousThisRegister =
+        thisRegister;
+
     variables.clear();
-    variableTypes.clear();
     loopStack.clear();
 
     nextRegister = 0;
-    insideFunction = true;
-    currentFunctionIndex = functionIndex;
-    currentFunction = &statement;
 
-    for (const auto& parameter :
-         statement.parameters) {
-        if (variables.contains(parameter.name)) {
+    insideFunction = true;
+
+    currentFunctionIndex =
+        functionIndex;
+
+    currentFunction =
+        &statement;
+
+    currentClass =
+        classDeclaration;
+
+    if (classDeclaration != nullptr) {
+        thisRegister =
+            allocateRegister();
+
+        variables.emplace(
+            "this",
+            VariableInfo{
+                thisRegister,
+                Type{
+                    ValueType::Object,
+                    false,
+                    classDeclaration->name
+                }
+            }
+        );
+    }
+
+    for (
+        const auto& parameter :
+        statement.parameters
+    ) {
+        if (
+            variables.contains(
+                parameter.name
+            )
+        ) {
             throw std::runtime_error(
                 "Duplicate parameter '" +
                 parameter.name +
@@ -1470,27 +2739,35 @@ void BytecodeGenerator::generateFunction(
         const std::uint8_t parameterRegister =
             allocateRegister();
 
-        variables[parameter.name] =
-            parameterRegister;
-
-        variableTypes[parameter.name] =
-            parameter.type;
+        variables.emplace(
+            parameter.name,
+            VariableInfo{
+                parameterRegister,
+                parameter.type
+            }
+        );
     }
 
-    for (const auto& bodyStatement :
-         statement.body) {
-        generateStatement(*bodyStatement);
+    for (
+        const auto& body :
+        statement.body
+    ) {
+        generateStatement(*body);
     }
 
     const bool endsWithReturn =
         !statement.body.empty() &&
-        dynamic_cast<const ReturnStatement*>(
+        dynamic_cast<
+            const ReturnStatement*
+        >(
             statement.body.back().get()
         ) != nullptr;
 
     if (!endsWithReturn) {
         const std::uint8_t nullRegister =
-            generateNullLiteral(NullLiteral{});
+            generateNullLiteral(
+                NullLiteral{}
+            );
 
         bytecode.instructions.push_back({
             OpCode::RETURN,
@@ -1504,9 +2781,6 @@ void BytecodeGenerator::generateFunction(
 
     variables =
         std::move(previousVariables);
-
-    variableTypes =
-        std::move(previousVariableTypes);
 
     loopStack =
         std::move(previousLoopStack);
@@ -1522,6 +2796,12 @@ void BytecodeGenerator::generateFunction(
 
     currentFunction =
         previousFunction;
+
+    currentClass =
+        previousClass;
+
+    thisRegister =
+        previousThisRegister;
 }
 
 void BytecodeGenerator::generateBreak() {
@@ -1542,7 +2822,9 @@ void BytecodeGenerator::generateBreak() {
         0
     });
 
-    loopStack.back().breakJumps.push_back(jump);
+    loopStack.back().breakJumps.push_back(
+        jump
+    );
 }
 
 void BytecodeGenerator::generateContinue() {
@@ -1563,157 +2845,363 @@ void BytecodeGenerator::generateContinue() {
         0
     });
 
-    loopStack.back().continueJumps.push_back(jump);
+    loopStack.back().continueJumps.push_back(
+        jump
+    );
 }
 
-BytecodeGenerator::ExpressionInfo BytecodeGenerator::expressionInfo(
+BytecodeGenerator::ExpressionInfo
+BytecodeGenerator::expressionInfo(
     const Expression& expression
 ) const {
-    if (const auto* value =
-            dynamic_cast<const IntegerLiteral*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const IntegerLiteral*>(
+                &expression
+            )
+    ) {
         return {
-            Type{ValueType::Int, false},
+            Type{
+                ValueType::Int,
+                false
+            },
             false,
-            static_cast<std::int64_t>(value->value)
+            static_cast<std::int64_t>(
+                value->value
+            )
         };
     }
 
-    if (dynamic_cast<const FloatLiteral*>(&expression) != nullptr) {
+    if (
+        dynamic_cast<const FloatLiteral*>(
+            &expression
+        ) != nullptr
+    ) {
         return {
-            Type{ValueType::Float, false},
-            false,
-            std::nullopt
-        };
-    }
-
-    if (dynamic_cast<const StringLiteral*>(&expression) != nullptr) {
-        return {
-            Type{ValueType::String, false},
-            false,
-            std::nullopt
-        };
-    }
-
-    if (dynamic_cast<const CharLiteral*>(&expression) != nullptr) {
-        return {
-            Type{ValueType::Char, false},
-            false,
-            std::nullopt
-        };
-    }
-
-    if (dynamic_cast<const BoolLiteral*>(&expression) != nullptr) {
-        return {
-            Type{ValueType::Bool, false},
-            false,
-            std::nullopt
-        };
-    }
-
-    if (dynamic_cast<const NullLiteral*>(&expression) != nullptr) {
-        return {
-            Type{ValueType::Int, true},
-            true,
-            std::nullopt
-        };
-    }
-
-    if (const auto* value =
-            dynamic_cast<const Identifier*>(&expression)) {
-        const auto it =
-            variableTypes.find(value->name);
-
-        if (it == variableTypes.end()) {
-            throw std::runtime_error(
-                "Undefined variable '" + value->name + "'"
-            );
-        }
-
-        return {
-            it->second,
-            false,
-            std::nullopt
-        };
-    }
-
-    if (const auto* value =
-            dynamic_cast<const BinaryExpression*>(&expression)) {
-        const ExpressionInfo left =
-            expressionInfo(*value->left);
-
-        return {
-            left.type,
+            Type{
+                ValueType::Float,
+                false
+            },
             false,
             std::nullopt
         };
     }
 
     if (
-        dynamic_cast<const ComparisonExpression*>(&expression) != nullptr ||
-        dynamic_cast<const LogicalExpression*>(&expression) != nullptr ||
-        dynamic_cast<const UnaryExpression*>(&expression) != nullptr ||
-        dynamic_cast<const IsExpression*>(&expression) != nullptr
+        dynamic_cast<const StringLiteral*>(
+            &expression
+        ) != nullptr
     ) {
         return {
-            Type{ValueType::Bool, false},
+            Type{
+                ValueType::String,
+                false
+            },
             false,
             std::nullopt
         };
     }
 
-    if (const auto* value =
-            dynamic_cast<const RangeExpression*>(&expression)) {
-        const ExpressionInfo start =
-            expressionInfo(*value->start);
-
+    if (
+        dynamic_cast<const CharLiteral*>(
+            &expression
+        ) != nullptr
+    ) {
         return {
-            start.type,
+            Type{
+                ValueType::Char,
+                false
+            },
             false,
             std::nullopt
         };
     }
 
-    if (const auto* value =
-            dynamic_cast<const CallExpression*>(&expression)) {
-        const auto* identifier =
+    if (
+        dynamic_cast<const BoolLiteral*>(
+            &expression
+        ) != nullptr
+    ) {
+        return {
+            Type{
+                ValueType::Bool,
+                false
+            },
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        dynamic_cast<const NullLiteral*>(
+            &expression
+        ) != nullptr
+    ) {
+        return {
+            Type{
+                ValueType::Int,
+                true
+            },
+            true,
+            std::nullopt
+        };
+    }
+
+    if (
+        const auto* value =
             dynamic_cast<const Identifier*>(
-                value->callee.get()
+                &expression
+            )
+    ) {
+        const auto it =
+            variables.find(
+                value->name
             );
 
-        if (identifier == nullptr) {
+        if (it == variables.end()) {
             throw std::runtime_error(
-                "Only function identifiers can be called"
+                "Undefined variable '" +
+                value->name +
+                "'"
             );
         }
 
-        std::vector<ExpressionInfo> arguments;
-        arguments.reserve(value->arguments.size());
+        return {
+            it->second.type,
+            false,
+            std::nullopt
+        };
+    }
 
-        for (const auto& argument : value->arguments) {
+    if (
+        const auto* value =
+            dynamic_cast<
+                const MemberAccessExpression*
+            >(&expression)
+    ) {
+        const ExpressionInfo object =
+            expressionInfo(
+                *value->object
+            );
+
+        if (
+            object.type.valueType !=
+            ValueType::Object
+        ) {
+            throw std::runtime_error(
+                "Member access requires an object"
+            );
+        }
+
+        if (object.type.nullable) {
+            throw std::runtime_error(
+                "Cannot access member on nullable object"
+            );
+        }
+
+        const ClassInfo& classInfo =
+            getClassInfo(
+                object.type.className
+            );
+
+        const FieldInfo& field =
+            getFieldInfo(
+                classInfo,
+                value->member
+            );
+
+        return {
+            field.type,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        dynamic_cast<const ThisExpression*>(
+            &expression
+        ) != nullptr
+    ) {
+        if (!insideFunction || currentClass == nullptr) {
+            throw std::runtime_error(
+                "'this' is only available inside a method"
+            );
+        }
+
+        return {
+            Type{
+                ValueType::Object,
+                false,
+                currentClass->name
+            },
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const NewExpression*>(
+                &expression
+            )
+    ) {
+        return {
+            Type{
+                ValueType::Object,
+                false,
+                value->className
+            },
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const BinaryExpression*>(
+                &expression
+            )
+    ) {
+        return expressionInfo(
+            *value->left
+        );
+    }
+
+    if (
+        dynamic_cast<const ComparisonExpression*>(
+            &expression
+        ) != nullptr ||
+        dynamic_cast<const LogicalExpression*>(
+            &expression
+        ) != nullptr ||
+        dynamic_cast<const UnaryExpression*>(
+            &expression
+        ) != nullptr ||
+        dynamic_cast<const IsExpression*>(
+            &expression
+        ) != nullptr
+    ) {
+        return {
+            Type{
+                ValueType::Bool,
+                false
+            },
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const RangeExpression*>(
+                &expression
+            )
+    ) {
+        return expressionInfo(
+            *value->start
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const CallExpression*>(
+                &expression
+            )
+    ) {
+        std::vector<ExpressionInfo> arguments;
+
+        for (
+            const auto& argument :
+            value->arguments
+        ) {
             arguments.push_back(
                 expressionInfo(*argument)
             );
         }
 
-        const FunctionDeclaration& function =
-            resolveFunction(
-                identifier->name,
-                arguments
-            );
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    value->callee.get()
+                )
+        ) {
+            const FunctionDeclaration& function =
+                resolveFunction(
+                    identifier->name,
+                    arguments
+                );
 
-        if (!function.hasReturnType) {
-            throw std::runtime_error(
-                "Function '" +
-                function.name +
-                "' has no return type"
-            );
+            if (!function.hasReturnType) {
+                throw std::runtime_error(
+                    "Function '" +
+                    function.name +
+                    "' has no return type"
+                );
+            }
+
+            return {
+                function.returnType,
+                false,
+                std::nullopt
+            };
         }
 
-        return {
-            function.returnType,
-            false,
-            std::nullopt
-        };
+        if (
+            const auto* member =
+                dynamic_cast<
+                    const MemberAccessExpression*
+                >(
+                    value->callee.get()
+                )
+        ) {
+            const ExpressionInfo object =
+                expressionInfo(
+                    *member->object
+                );
+
+            if (
+                object.type.valueType !=
+                ValueType::Object
+            ) {
+                throw std::runtime_error(
+                    "Method call requires an object"
+                );
+            }
+
+            if (object.type.nullable) {
+                throw std::runtime_error(
+                    "Cannot call a method on nullable object"
+                );
+            }
+
+            const ClassDeclaration& classDeclaration =
+                lookupClass(
+                    object.type.className
+                );
+
+            const FunctionDeclaration& method =
+                resolveMethod(
+                    classDeclaration,
+                    member->member,
+                    arguments
+                );
+
+            if (!method.hasReturnType) {
+                throw std::runtime_error(
+                    "Method '" +
+                    classDeclaration.name +
+                    "." +
+                    method.name +
+                    "' has no return type"
+                );
+            }
+
+            return {
+                method.returnType,
+                false,
+                std::nullopt
+            };
+        }
     }
 
     throw std::runtime_error(
@@ -1721,25 +3209,40 @@ BytecodeGenerator::ExpressionInfo BytecodeGenerator::expressionInfo(
     );
 }
 
-const FunctionDeclaration& BytecodeGenerator::resolveFunction(
+const FunctionDeclaration&
+BytecodeGenerator::resolveFunction(
     const std::string& name,
     const std::vector<ExpressionInfo>& arguments
 ) const {
-    const FunctionDeclaration* selected = nullptr;
-    int bestScore = std::numeric_limits<int>::max();
+    const FunctionDeclaration* selected =
+        nullptr;
 
-    for (const auto& entry : functionDeclarations) {
-        const FunctionDeclaration* function = entry.second;
+    int bestScore =
+        std::numeric_limits<int>::max();
 
-        if (function->name != name ||
-            function->parameters.size() != arguments.size()) {
+    for (
+        const auto& entry :
+        functionDeclarations
+    ) {
+        const FunctionDeclaration* function =
+            entry.second;
+
+        if (
+            function->name != name ||
+            function->parameters.size() !=
+                arguments.size()
+        ) {
             continue;
         }
 
         int score = 0;
         bool matches = true;
 
-        for (std::size_t i = 0; i < arguments.size(); ++i) {
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
             const Type& target =
                 function->parameters[i].type;
 
@@ -1761,9 +3264,11 @@ const FunctionDeclaration& BytecodeGenerator::resolveFunction(
             }
 
             if (
-                target.valueType == ValueType::Byte &&
+                target.valueType ==
+                    ValueType::Byte &&
                 !target.nullable &&
-                argument.type.valueType == ValueType::Int &&
+                argument.type.valueType ==
+                    ValueType::Int &&
                 !argument.type.nullable &&
                 argument.integerLiteral.has_value() &&
                 *argument.integerLiteral >= 0 &&
@@ -1784,10 +3289,8 @@ const FunctionDeclaration& BytecodeGenerator::resolveFunction(
         if (score < bestScore) {
             selected = function;
             bestScore = score;
-            continue;
         }
-
-        if (score == bestScore) {
+        else if (score == bestScore) {
             throw std::runtime_error(
                 "Ambiguous call to overloaded function '" +
                 name +
@@ -1807,12 +3310,193 @@ const FunctionDeclaration& BytecodeGenerator::resolveFunction(
     return *selected;
 }
 
+const FunctionDeclaration&
+BytecodeGenerator::resolveMethod(
+    const ClassDeclaration& classDeclaration,
+    const std::string& name,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    const FunctionDeclaration* selected =
+        nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const auto& method :
+        classDeclaration.methods
+    ) {
+        if (
+            method->name != name ||
+            method->parameters.size() !=
+                arguments.size()
+        ) {
+            continue;
+        }
+
+        int score = 0;
+        bool matches = true;
+
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& target =
+                method->parameters[i].type;
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (argument.isNullLiteral) {
+                if (!target.nullable) {
+                    matches = false;
+                    break;
+                }
+
+                ++score;
+                continue;
+            }
+
+            if (sameType(target, argument.type)) {
+                continue;
+            }
+
+            if (
+                target.valueType ==
+                    ValueType::Byte &&
+                !target.nullable &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                argument.integerLiteral.has_value() &&
+                *argument.integerLiteral >= 0 &&
+                *argument.integerLiteral <= 255
+            ) {
+                ++score;
+                continue;
+            }
+
+            matches = false;
+            break;
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (score < bestScore) {
+            selected = method.get();
+            bestScore = score;
+        }
+        else if (score == bestScore) {
+            throw std::runtime_error(
+                "Ambiguous call to overloaded method '" +
+                classDeclaration.name +
+                "." +
+                name +
+                "'"
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        throw std::runtime_error(
+            "No matching overload for method '" +
+            classDeclaration.name +
+            "." +
+            name +
+            "'"
+        );
+    }
+
+    return *selected;
+}
+
+const ClassDeclaration&
+BytecodeGenerator::lookupClass(
+    const std::string& name
+) const {
+    const auto it =
+        classDeclarations.find(name);
+
+    if (it == classDeclarations.end()) {
+        throw std::runtime_error(
+            "Unknown class: " +
+            name
+        );
+    }
+
+    return *it->second;
+}
+
+const ClassInfo&
+BytecodeGenerator::getClassInfo(
+    const std::string& name
+) const {
+    const auto it =
+        classes.find(name);
+
+    if (it == classes.end()) {
+        throw std::runtime_error(
+            "Unknown class: " +
+            name
+        );
+    }
+
+    return bytecode.classes[it->second];
+}
+
+const FieldInfo&
+BytecodeGenerator::getFieldInfo(
+    const ClassInfo& classInfo,
+    const std::string& name
+) const {
+    const auto it =
+        classInfo.fieldIndices.find(name);
+
+    if (it == classInfo.fieldIndices.end()) {
+        throw std::runtime_error(
+            "Unknown field '" +
+            classInfo.name +
+            "." +
+            name +
+            "'"
+        );
+    }
+
+    return classInfo.fields[it->second];
+}
+
 bool BytecodeGenerator::sameType(
     const Type& left,
     const Type& right
 ) {
-    return left.valueType == right.valueType &&
-           left.nullable == right.nullable;
+    if (
+        left.valueType !=
+        right.valueType
+    ) {
+        return false;
+    }
+
+    if (
+        left.nullable !=
+        right.nullable
+    ) {
+        return false;
+    }
+
+    if (
+        left.valueType ==
+        ValueType::Object
+    ) {
+        return (
+            left.className ==
+            right.className
+        );
+    }
+
+    return true;
 }
 
 bool BytecodeGenerator::isAssignable(
@@ -1823,7 +3507,26 @@ bool BytecodeGenerator::isAssignable(
         return target.nullable;
     }
 
-    return sameType(target, value.type);
+    if (sameType(target, value.type)) {
+        return true;
+    }
+
+    if (
+        target.valueType ==
+            ValueType::Byte &&
+        !target.nullable &&
+        value.type.valueType ==
+            ValueType::Int &&
+        !value.type.nullable &&
+        value.integerLiteral.has_value()
+    ) {
+        return (
+            *value.integerLiteral >= 0 &&
+            *value.integerLiteral <= 255
+        );
+    }
+
+    return false;
 }
 
 std::string BytecodeGenerator::typeName(
@@ -1855,6 +3558,12 @@ std::string BytecodeGenerator::typeName(
         case ValueType::Char:
             name = "char";
             break;
+
+        case ValueType::Object:
+            name = type.className.empty()
+                ? "object"
+                : type.className;
+            break;
     }
 
     if (type.nullable) {
@@ -1872,12 +3581,18 @@ std::string BytecodeGenerator::signatureName(
 
     output << name << '(';
 
-    for (std::size_t i = 0; i < parameters.size(); ++i) {
+    for (
+        std::size_t i = 0;
+        i < parameters.size();
+        ++i
+    ) {
         if (i != 0) {
             output << ", ";
         }
 
-        output << typeName(parameters[i]);
+        output << typeName(
+            parameters[i]
+        );
     }
 
     output << ')';

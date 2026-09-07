@@ -5,10 +5,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -69,6 +71,11 @@ struct Instruction {
     std::uint16_t operand = 0;
 };
 
+struct VariableInfo {
+    std::uint8_t reg = 0;
+    Type type;
+};
+
 struct FunctionInfo {
     std::string name;
 
@@ -78,19 +85,52 @@ struct FunctionInfo {
     std::uint8_t registerCount = 0;
 };
 
+struct FieldInfo {
+    std::string name;
+
+    std::uint16_t index = 0;
+
+    Type type;
+};
+
+struct ClassInfo {
+    std::string name;
+
+    std::uint16_t id = 0;
+
+    std::vector<FieldInfo> fields;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > fieldIndices;
+};
+
 struct Bytecode {
     ConstantPool constantPool;
 
     std::vector<Instruction> instructions;
 
     std::vector<FunctionInfo> functions;
+
+    std::vector<ClassInfo> classes;
 };
 
 class BytecodeGenerator {
 public:
     BytecodeGenerator() = default;
 
-    Bytecode generate(const Program& program);
+    Bytecode generate(
+        const Program& program
+    );
+
+    Bytecode generate(
+        const Program& program,
+        const std::unordered_map<
+            std::string,
+            std::unique_ptr<Program>
+        >& modules
+    );
 
 private:
     struct LoopContext {
@@ -104,30 +144,127 @@ private:
         std::optional<std::int64_t> integerLiteral;
     };
 
+    struct DeclarationLocation {
+        std::string packageName;
+        std::string moduleName;
+    };
+
     Bytecode bytecode;
 
     std::uint8_t nextRegister = 0;
 
-    std::unordered_map<std::string, std::uint8_t> variables;
-    std::unordered_map<std::string, Type> variableTypes;
+    std::unordered_map<
+        std::string,
+        VariableInfo
+    > variables;
 
-    std::unordered_map<std::string, std::uint16_t> functions;
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > functions;
+
     std::unordered_map<
         std::string,
         const FunctionDeclaration*
     > functionDeclarations;
+
+    std::unordered_map<
+        const FunctionDeclaration*,
+        DeclarationLocation
+    > functionLocations;
+
+    std::unordered_map<
+        const FunctionDeclaration*,
+        std::uint16_t
+    > functionIndices;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > methods;
+
+    std::unordered_map<
+        std::string,
+        const FunctionDeclaration*
+    > methodDeclarations;
+
+    std::unordered_map<
+        const FunctionDeclaration*,
+        std::uint16_t
+    > methodIndices;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > classes;
+
+    std::unordered_map<
+        std::string,
+        const ClassDeclaration*
+    > classDeclarations;
+
+    std::unordered_map<
+        const ClassDeclaration*,
+        DeclarationLocation
+    > classLocations;
+
+    std::unordered_map<
+        const ClassDeclaration*,
+        std::uint16_t
+    > classIndices;
 
     std::vector<LoopContext> loopStack;
 
     bool insideFunction = false;
 
     std::uint16_t currentFunctionIndex = 0;
-    const FunctionDeclaration* currentFunction = nullptr;
+
+    const FunctionDeclaration* currentFunction =
+        nullptr;
+
+    const ClassDeclaration* currentClass =
+        nullptr;
+
+    std::uint8_t thisRegister = 0;
+
+    std::string currentPackageName;
+
+    std::string currentModuleName;
+
+    std::unordered_set<
+        std::string
+    > currentImports;
 
     std::uint8_t allocateRegister();
 
+    void reset();
+
+    void collectDeclarations(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectFunctions(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectClasses(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void generateModule(
+        const Program& program,
+        const std::string& moduleName
+    );
+
     void generateStatement(
         const Statement& statement
+    );
+
+    void generateExpressionStatement(
+        const ExpressionStatement& statement
     );
 
     std::uint8_t generateExpression(
@@ -164,6 +301,18 @@ private:
         const Identifier& expression
     );
 
+    std::uint8_t generateMemberAccessExpression(
+        const MemberAccessExpression& expression
+    );
+
+    std::uint8_t generateThisExpression(
+        const ThisExpression& expression
+    );
+
+    std::uint8_t generateNewExpression(
+        const NewExpression& expression
+    );
+
     std::uint8_t generateBinaryExpression(
         const BinaryExpression& expression
     );
@@ -189,7 +338,8 @@ private:
     );
 
     std::uint8_t generateCallExpression(
-        const CallExpression& expression
+        const CallExpression& expression,
+        bool allowNoReturn = false
     );
 
     void generateVariableDeclaration(
@@ -218,7 +368,12 @@ private:
 
     void generateFunction(
         const FunctionDeclaration& statement,
-        std::uint16_t functionIndex
+        std::uint16_t functionIndex,
+        const ClassDeclaration* classDeclaration
+    );
+
+    void generateClass(
+        const ClassDeclaration& classDeclaration
     );
 
     void generateBreak();
@@ -234,9 +389,65 @@ private:
         const std::vector<ExpressionInfo>& arguments
     ) const;
 
+    const FunctionDeclaration& resolveMethod(
+        const ClassDeclaration& classDeclaration,
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
+    const ClassDeclaration& lookupClass(
+        const std::string& name
+    ) const;
+
+    const ClassInfo& getClassInfo(
+        const std::string& name
+    ) const;
+
+    const FieldInfo& getFieldInfo(
+        const ClassInfo& classInfo,
+        const std::string& name
+    ) const;
+
+    std::uint16_t registerClass(
+        const ClassDeclaration& classDeclaration
+    );
+
     void registerFunction(
         const FunctionDeclaration& function,
         std::uint16_t index
+    );
+
+    void registerMethod(
+        const ClassDeclaration& classDeclaration,
+        const FunctionDeclaration& function,
+        std::uint16_t index
+    );
+
+    bool canAccess(
+        Visibility visibility,
+        const std::string& declarationPackage,
+        const std::string& declarationModule,
+        const ClassDeclaration* declarationClass
+    ) const;
+
+    static std::string moduleImportName(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    static std::string packageToPath(
+        const std::string& packageName
+    );
+
+    static std::string functionKey(
+        const std::string& name,
+        const std::vector<Type>& parameters
+    );
+
+    static std::string methodKey(
+        const std::string& className,
+        const std::string& name,
+        const std::vector<Type>& parameters
     );
 
     static bool sameType(

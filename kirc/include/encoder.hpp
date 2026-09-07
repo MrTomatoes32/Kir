@@ -17,4 +17,9 @@ private:
         std::ofstream& output,
         const std::string& value
     );
+
+    static void writeType(
+        std::ofstream& output,
+        const Type& type
+    );
 };

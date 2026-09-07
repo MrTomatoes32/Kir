@@ -49,10 +49,49 @@ const Token& Parser::expect(TokenKind kind) {
 }
 
 std::unique_ptr<Program> Parser::parse() {
+
     auto program =
         std::make_unique<Program>();
 
+    if (check(TokenKind::Pkg)) {
+
+        advance();
+
+        const Token& first =
+            expect(TokenKind::Identifier);
+
+        program->packageName =
+            first.text;
+
+        while (check(TokenKind::Dot)) {
+
+            advance();
+
+            const Token& part =
+                expect(TokenKind::Identifier);
+
+            program->packageName += ".";
+            program->packageName += part.text;
+        }
+    }
+
+    while (check(TokenKind::Imp)) {
+
+        advance();
+
+        auto import =
+            std::make_unique<ImportDeclaration>();
+
+        import->path =
+            parseQualifiedName();
+
+        program->imports.push_back(
+            std::move(import)
+        );
+    }
+
     while (!isAtEnd()) {
+
         program->statements.push_back(
             parseStatement()
         );
@@ -64,12 +103,43 @@ std::unique_ptr<Program> Parser::parse() {
 std::unique_ptr<Statement>
 Parser::parseStatement() {
 
+    if (check(TokenKind::Pub)) {
+
+        advance();
+
+        if (check(TokenKind::Let)) {
+            return parseVariableDeclaration(
+                Visibility::Public
+            );
+        }
+
+        if (check(TokenKind::Fun)) {
+            return parseFunction(
+                Visibility::Public
+            );
+        }
+
+        if (check(TokenKind::Class)) {
+            return parseClass(
+                Visibility::Public
+            );
+        }
+
+        throw std::runtime_error(
+            "Expected declaration after pub"
+        );
+    }
+
     if (check(TokenKind::Let)) {
         return parseVariableDeclaration();
     }
 
     if (check(TokenKind::Fun)) {
         return parseFunction();
+    }
+
+    if (check(TokenKind::Class)) {
+        return parseClass();
     }
 
     if (check(TokenKind::Return)) {
@@ -100,13 +170,189 @@ Parser::parseStatement() {
         return parseContinue();
     }
 
-    if (check(TokenKind::Identifier)) {
-        return parseAssignment();
+    if (check(TokenKind::Identifier) ||
+        check(TokenKind::This)) {
+
+        auto expression = parseExpression();
+
+        if (check(TokenKind::Eq) ||
+            check(TokenKind::PlusEq) ||
+            check(TokenKind::MinusEq) ||
+            check(TokenKind::StarEq) ||
+            check(TokenKind::SlashEq) ||
+            check(TokenKind::PercentEq)) {
+
+            auto assignment =
+                std::make_unique<Assignment>();
+
+            assignment->target =
+                std::move(expression);
+
+            if (check(TokenKind::Eq)) {
+                advance();
+            }
+            else if (check(TokenKind::PlusEq)) {
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::Add;
+                advance();
+            }
+            else if (check(TokenKind::MinusEq)) {
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::Subtract;
+                advance();
+            }
+            else if (check(TokenKind::StarEq)) {
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::Multiply;
+                advance();
+            }
+            else if (check(TokenKind::SlashEq)) {
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::Divide;
+                advance();
+            }
+            else if (check(TokenKind::PercentEq)) {
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::Modulo;
+                advance();
+            }
+
+            assignment->value =
+                parseExpression();
+
+            return assignment;
+        }
+
+        auto statement =
+            std::make_unique<ExpressionStatement>();
+
+        statement->expression =
+            std::move(expression);
+
+        return statement;
     }
 
     throw std::runtime_error(
         "Unexpected token in statement"
     );
+}
+
+std::unique_ptr<Statement>
+Parser::parseClass(
+    Visibility visibility
+) {
+
+    expect(TokenKind::Class);
+
+    const Token& name =
+        expect(TokenKind::Identifier);
+
+    auto classDeclaration =
+        std::make_unique<ClassDeclaration>();
+
+    classDeclaration->visibility =
+        visibility;
+
+    classDeclaration->name =
+        name.text;
+
+    expect(TokenKind::LBrace);
+
+    while (
+        !check(TokenKind::RBrace) &&
+        !isAtEnd()
+    ) {
+
+        if (check(TokenKind::Pub)) {
+
+            advance();
+
+            if (check(TokenKind::Let)) {
+
+                auto field =
+                    parseVariableDeclaration(
+                        Visibility::Public
+                    );
+
+                classDeclaration->fields.push_back(
+                    std::unique_ptr<VariableDeclaration>(
+                        static_cast<VariableDeclaration*>(
+                            field.release()
+                        )
+                    )
+                );
+
+                continue;
+            }
+
+            if (check(TokenKind::Fun)) {
+
+                auto method =
+                    parseFunction(
+                        Visibility::Public
+                    );
+
+                classDeclaration->methods.push_back(
+                    std::unique_ptr<FunctionDeclaration>(
+                        static_cast<FunctionDeclaration*>(
+                            method.release()
+                        )
+                    )
+                );
+
+                continue;
+            }
+
+            throw std::runtime_error(
+                "Expected field or method after pub"
+            );
+        }
+
+        if (check(TokenKind::Let)) {
+
+            auto field =
+                parseVariableDeclaration();
+
+            classDeclaration->fields.push_back(
+                std::unique_ptr<VariableDeclaration>(
+                    static_cast<VariableDeclaration*>(
+                        field.release()
+                    )
+                )
+            );
+
+            continue;
+        }
+
+        if (check(TokenKind::Fun)) {
+
+            auto method =
+                parseFunction();
+
+            classDeclaration->methods.push_back(
+                std::unique_ptr<FunctionDeclaration>(
+                    static_cast<FunctionDeclaration*>(
+                        method.release()
+                    )
+                )
+            );
+
+            continue;
+        }
+
+        throw std::runtime_error(
+            "Expected field or method in class"
+        );
+    }
+
+    expect(TokenKind::RBrace);
+
+    return classDeclaration;
 }
 
 std::unique_ptr<Expression>
@@ -301,7 +547,8 @@ Parser::parseAddition() {
         if (operatorKind == TokenKind::Plus) {
             binary->operatorType =
                 BinaryOperator::Add;
-        } else {
+        }
+        else {
             binary->operatorType =
                 BinaryOperator::Subtract;
         }
@@ -406,7 +653,24 @@ Parser::parsePrimary() {
     std::unique_ptr<Expression>
         expression;
 
-    if (check(TokenKind::IntegerLiteral)) {
+    if (check(TokenKind::New)) {
+
+        expression =
+            parseNew();
+
+    }
+    else if (check(TokenKind::This)) {
+
+        auto thisExpression =
+            std::make_unique<ThisExpression>();
+
+        advance();
+
+        expression =
+            std::move(thisExpression);
+
+    }
+    else if (check(TokenKind::IntegerLiteral)) {
 
         auto integer =
             std::make_unique<IntegerLiteral>();
@@ -419,7 +683,8 @@ Parser::parsePrimary() {
         expression =
             std::move(integer);
 
-    } else if (
+    }
+    else if (
         check(TokenKind::FloatLiteral)
     ) {
 
@@ -441,7 +706,8 @@ Parser::parsePrimary() {
         expression =
             std::move(floating);
 
-    } else if (
+    }
+    else if (
         check(TokenKind::StringLiteral)
     ) {
 
@@ -469,7 +735,8 @@ Parser::parsePrimary() {
         expression =
             std::move(string);
 
-    } else if (
+    }
+    else if (
         check(TokenKind::CharLiteral)
     ) {
 
@@ -546,7 +813,8 @@ Parser::parsePrimary() {
                     );
             }
 
-        } else {
+        }
+        else {
 
             const unsigned char first =
                 static_cast<unsigned char>(
@@ -565,7 +833,8 @@ Parser::parsePrimary() {
 
                 length = 1;
 
-            } else if (
+            }
+            else if (
                 first >= 0xC2 &&
                 first <= 0xDF
             ) {
@@ -577,7 +846,8 @@ Parser::parsePrimary() {
 
                 length = 2;
 
-            } else if (
+            }
+            else if (
                 first >= 0xE0 &&
                 first <= 0xEF
             ) {
@@ -589,7 +859,8 @@ Parser::parsePrimary() {
 
                 length = 3;
 
-            } else if (
+            }
+            else if (
                 first >= 0xF0 &&
                 first <= 0xF4
             ) {
@@ -601,7 +872,8 @@ Parser::parsePrimary() {
 
                 length = 4;
 
-            } else {
+            }
+            else {
 
                 throw std::runtime_error(
                     "Invalid UTF-8 char literal"
@@ -671,9 +943,8 @@ Parser::parsePrimary() {
         expression =
             std::move(character);
 
-    } else if (
-        check(TokenKind::True)
-    ) {
+    }
+    else if (check(TokenKind::True)) {
 
         auto boolean =
             std::make_unique<BoolLiteral>();
@@ -685,9 +956,8 @@ Parser::parsePrimary() {
         expression =
             std::move(boolean);
 
-    } else if (
-        check(TokenKind::False)
-    ) {
+    }
+    else if (check(TokenKind::False)) {
 
         auto boolean =
             std::make_unique<BoolLiteral>();
@@ -699,9 +969,8 @@ Parser::parsePrimary() {
         expression =
             std::move(boolean);
 
-    } else if (
-        check(TokenKind::Null)
-    ) {
+    }
+    else if (check(TokenKind::Null)) {
 
         auto null =
             std::make_unique<NullLiteral>();
@@ -711,7 +980,8 @@ Parser::parsePrimary() {
         expression =
             std::move(null);
 
-    } else if (
+    }
+    else if (
         check(TokenKind::Identifier)
     ) {
 
@@ -724,9 +994,8 @@ Parser::parsePrimary() {
         expression =
             std::move(identifier);
 
-    } else if (
-        check(TokenKind::LParen)
-    ) {
+    }
+    else if (check(TokenKind::LParen)) {
 
         advance();
 
@@ -735,7 +1004,8 @@ Parser::parsePrimary() {
 
         expect(TokenKind::RParen);
 
-    } else {
+    }
+    else {
 
         throw std::runtime_error(
             "Expected expression"
@@ -752,39 +1022,105 @@ Parser::parsePostfix(
     std::unique_ptr<Expression> expression
 ) {
 
-    while (check(TokenKind::LParen)) {
+    while (true) {
 
-        advance();
+        if (check(TokenKind::LParen)) {
 
-        auto call =
-            std::make_unique<CallExpression>();
+            advance();
 
-        call->callee =
-            std::move(expression);
+            auto call =
+                std::make_unique<CallExpression>();
 
-        if (!check(TokenKind::RParen)) {
+            call->callee =
+                std::move(expression);
 
-            while (true) {
+            if (!check(TokenKind::RParen)) {
 
-                call->arguments.push_back(
-                    parseExpression()
-                );
+                while (true) {
 
-                if (!check(TokenKind::Comma)) {
-                    break;
+                    call->arguments.push_back(
+                        parseExpression()
+                    );
+
+                    if (!check(TokenKind::Comma)) {
+                        break;
+                    }
+
+                    advance();
                 }
-
-                advance();
             }
+
+            expect(TokenKind::RParen);
+
+            expression =
+                std::move(call);
+
+            continue;
         }
 
-        expect(TokenKind::RParen);
+        if (check(TokenKind::Dot)) {
 
-        expression =
-            std::move(call);
+            advance();
+
+            const Token& name =
+                expect(TokenKind::Identifier);
+
+            auto member =
+                std::make_unique<MemberAccessExpression>();
+
+            member->object =
+                std::move(expression);
+
+            member->member =
+                name.text;
+
+            expression =
+                std::move(member);
+
+            continue;
+        }
+
+        break;
     }
 
     return expression;
+}
+
+std::unique_ptr<Expression>
+Parser::parseNew() {
+
+    expect(TokenKind::New);
+
+    const Token& className =
+        expect(TokenKind::Identifier);
+
+    auto newExpression =
+        std::make_unique<NewExpression>();
+
+    newExpression->className =
+        className.text;
+
+    expect(TokenKind::LParen);
+
+    if (!check(TokenKind::RParen)) {
+
+        while (true) {
+
+            newExpression->arguments.push_back(
+                parseExpression()
+            );
+
+            if (!check(TokenKind::Comma)) {
+                break;
+            }
+
+            advance();
+        }
+    }
+
+    expect(TokenKind::RParen);
+
+    return newExpression;
 }
 
 std::unique_ptr<Expression>
@@ -844,7 +1180,9 @@ Parser::parsePrintln() {
 }
 
 std::unique_ptr<Statement>
-Parser::parseVariableDeclaration() {
+Parser::parseVariableDeclaration(
+    Visibility visibility
+) {
 
     expect(TokenKind::Let);
 
@@ -853,6 +1191,9 @@ Parser::parseVariableDeclaration() {
 
     auto statement =
         std::make_unique<VariableDeclaration>();
+
+    statement->visibility =
+        visibility;
 
     statement->name =
         name.text;
@@ -878,155 +1219,68 @@ Parser::parseVariableDeclaration() {
 std::unique_ptr<Statement>
 Parser::parseAssignment() {
 
-    const Token& name =
-        expect(TokenKind::Identifier);
-
     auto statement =
         std::make_unique<Assignment>();
 
-    statement->name =
-        name.text;
+    statement->target =
+        parsePrimary();
 
     if (check(TokenKind::Eq)) {
 
         advance();
 
-    } else if (check(TokenKind::PlusEq)) {
+        statement->value =
+            parseExpression();
 
-        advance();
+        return statement;
+    }
 
-        auto left =
-            std::make_unique<Identifier>();
+    if (check(TokenKind::PlusEq)) {
 
-        left->name =
-            statement->name;
-
-        auto binary =
-            std::make_unique<BinaryExpression>();
-
-        binary->operatorType =
+        statement->compound = true;
+        statement->operatorType =
             BinaryOperator::Add;
 
-        binary->left =
-            std::move(left);
-
-        binary->right =
-            parseExpression();
-
-        statement->value =
-            std::move(binary);
-
-        return statement;
-
-    } else if (check(TokenKind::MinusEq)) {
-
         advance();
 
-        auto left =
-            std::make_unique<Identifier>();
+    }
+    else if (check(TokenKind::MinusEq)) {
 
-        left->name =
-            statement->name;
-
-        auto binary =
-            std::make_unique<BinaryExpression>();
-
-        binary->operatorType =
+        statement->compound = true;
+        statement->operatorType =
             BinaryOperator::Subtract;
 
-        binary->left =
-            std::move(left);
-
-        binary->right =
-            parseExpression();
-
-        statement->value =
-            std::move(binary);
-
-        return statement;
-
-    } else if (check(TokenKind::StarEq)) {
-
         advance();
 
-        auto left =
-            std::make_unique<Identifier>();
+    }
+    else if (check(TokenKind::StarEq)) {
 
-        left->name =
-            statement->name;
-
-        auto binary =
-            std::make_unique<BinaryExpression>();
-
-        binary->operatorType =
+        statement->compound = true;
+        statement->operatorType =
             BinaryOperator::Multiply;
 
-        binary->left =
-            std::move(left);
-
-        binary->right =
-            parseExpression();
-
-        statement->value =
-            std::move(binary);
-
-        return statement;
-
-    } else if (check(TokenKind::SlashEq)) {
-
         advance();
 
-        auto left =
-            std::make_unique<Identifier>();
+    }
+    else if (check(TokenKind::SlashEq)) {
 
-        left->name =
-            statement->name;
-
-        auto binary =
-            std::make_unique<BinaryExpression>();
-
-        binary->operatorType =
+        statement->compound = true;
+        statement->operatorType =
             BinaryOperator::Divide;
 
-        binary->left =
-            std::move(left);
+        advance();
 
-        binary->right =
-            parseExpression();
+    }
+    else if (check(TokenKind::PercentEq)) {
 
-        statement->value =
-            std::move(binary);
-
-        return statement;
-
-    } else if (check(TokenKind::PercentEq)) {
+        statement->compound = true;
+        statement->operatorType =
+            BinaryOperator::Modulo;
 
         advance();
 
-        auto left =
-            std::make_unique<Identifier>();
-
-        left->name =
-            statement->name;
-
-        auto binary =
-            std::make_unique<BinaryExpression>();
-
-        binary->operatorType =
-            BinaryOperator::Modulo;
-
-        binary->left =
-            std::move(left);
-
-        binary->right =
-            parseExpression();
-
-        statement->value =
-            std::move(binary);
-
-        return statement;
-
-    } else {
+    }
+    else {
 
         throw std::runtime_error(
             "Expected assignment operator"
@@ -1074,7 +1328,8 @@ Parser::parseIf() {
                 std::move(elseIf)
             );
 
-        } else {
+        }
+        else {
 
             statement->elseBranch =
                 parseBlock();
@@ -1156,6 +1411,7 @@ Parser::parseReturn() {
         !check(TokenKind::RBrace) &&
         !isAtEnd()
     ) {
+
         statement->value =
             parseExpression();
     }
@@ -1164,7 +1420,9 @@ Parser::parseReturn() {
 }
 
 std::unique_ptr<Statement>
-Parser::parseFunction() {
+Parser::parseFunction(
+    Visibility visibility
+) {
 
     expect(TokenKind::Fun);
 
@@ -1173,6 +1431,9 @@ Parser::parseFunction() {
 
     auto function =
         std::make_unique<FunctionDeclaration>();
+
+    function->visibility =
+        visibility;
 
     function->name =
         name.text;
@@ -1258,32 +1519,56 @@ Type Parser::parseType() {
         type.valueType =
             ValueType::Int;
 
-    } else if (check(TokenKind::Float)) {
+    }
+    else if (check(TokenKind::Float)) {
 
         type.valueType =
             ValueType::Float;
 
-    } else if (check(TokenKind::Byte)) {
+    }
+    else if (check(TokenKind::Byte)) {
 
         type.valueType =
             ValueType::Byte;
 
-    } else if (check(TokenKind::String)) {
+    }
+    else if (check(TokenKind::String)) {
 
         type.valueType =
             ValueType::String;
 
-    } else if (check(TokenKind::Bool)) {
+    }
+    else if (check(TokenKind::Bool)) {
 
         type.valueType =
             ValueType::Bool;
 
-    } else if (check(TokenKind::Char)) {
+    }
+    else if (check(TokenKind::Char)) {
 
         type.valueType =
             ValueType::Char;
 
-    } else {
+    }
+    else if (check(TokenKind::Identifier)) {
+
+        type.valueType =
+            ValueType::Object;
+
+        type.className =
+            advance().text;
+
+        if (check(TokenKind::Question)) {
+
+            advance();
+
+            type.nullable = true;
+        }
+
+        return type;
+
+    }
+    else {
 
         throw std::runtime_error(
             "Expected type"
@@ -1304,4 +1589,26 @@ Type Parser::parseType() {
 
 Type Parser::parseReturnType() {
     return parseType();
+}
+
+std::string Parser::parseQualifiedName() {
+
+    const Token& first =
+        expect(TokenKind::Identifier);
+
+    std::string name =
+        first.text;
+
+    while (check(TokenKind::Slash)) {
+
+        advance();
+
+        const Token& part =
+            expect(TokenKind::Identifier);
+
+        name += "/";
+        name += part.text;
+    }
+
+    return name;
 }

@@ -118,11 +118,29 @@ std::vector<Token> Lexer::tokenize() {
             if (text == "let") {
                 kind = TokenKind::Let;
             }
+            else if (text == "pkg") {
+                kind = TokenKind::Pkg;
+            }
+            else if (text == "imp") {
+                kind = TokenKind::Imp;
+            }
+            else if (text == "pub") {
+                kind = TokenKind::Pub;
+            }
             else if (text == "fun") {
                 kind = TokenKind::Fun;
             }
             else if (text == "return") {
                 kind = TokenKind::Return;
+            }
+            else if (text == "class") {
+                kind = TokenKind::Class;
+            }
+            else if (text == "new") {
+                kind = TokenKind::New;
+            }
+            else if (text == "this") {
+                kind = TokenKind::This;
             }
             else if (text == "int") {
                 kind = TokenKind::Int;

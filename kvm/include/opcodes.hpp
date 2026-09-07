@@ -35,5 +35,9 @@ enum class OpCode : std::uint8_t {
 
     HALT       = 0x24,
 
+    NEW_OBJECT = 0x25,
+    GET_FIELD  = 0x26,
+    SET_FIELD  = 0x27,
+
     RETURN     = 0x30
 };

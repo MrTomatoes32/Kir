@@ -1,12 +1,10 @@
-#include "lexer.hpp"
-#include "parser.hpp"
+#include "module.hpp"
+#include "checker.hpp"
 #include "bytecode.hpp"
 #include "encoder.hpp"
 
-#include <fstream>
+#include <filesystem>
 #include <iostream>
-#include <sstream>
-#include <stdexcept>
 #include <string>
 
 int main(int argc, char* argv[]) {
@@ -34,55 +32,41 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const std::string inputPath = argv[2];
-
-    std::ifstream file(inputPath);
-
-    if (!file) {
-        std::cerr
-            << "kirc: cannot open file: "
-            << inputPath
-            << '\n';
-
-        return 1;
-    }
-
-    std::stringstream buffer;
-    buffer << file.rdbuf();
+    const std::filesystem::path inputPath =
+        argv[2];
 
     try {
-        const std::string source =
-            buffer.str();
+        const std::filesystem::path sourceRoot =
+            std::filesystem::current_path();
 
-        Lexer lexer(source);
+        const std::filesystem::path entryFile =
+            inputPath;
 
-        const std::vector<Token> tokens =
-            lexer.tokenize();
+        ModuleLoader loader(sourceRoot);
 
-        Parser parser(tokens);
+        Program& program =
+            loader.load(entryFile);
 
-        const std::unique_ptr<Program> program =
-            parser.parse();
+        TypeChecker checker;
+
+        checker.check(
+            program,
+            loader.getModules()
+        );
 
         BytecodeGenerator generator;
 
         const Bytecode bytecode =
-            generator.generate(*program);
+            generator.generate(
+                program,
+                loader.getModules()
+            );
 
-        std::string outputPath =
+        std::filesystem::path outputPath =
             inputPath;
 
-        const std::size_t extension =
-            outputPath.rfind(".kir");
-
-        if (extension != std::string::npos &&
-            extension + 4 == outputPath.size()) {
-
-            outputPath.replace(
-                extension,
-                4,
-                ".bkir"
-            );
+        if (outputPath.extension() == ".kir") {
+            outputPath.replace_extension(".bkir");
         }
         else {
             outputPath += ".bkir";
@@ -90,14 +74,14 @@ int main(int argc, char* argv[]) {
 
         Encoder::write(
             bytecode,
-            outputPath
+            outputPath.string()
         );
 
         std::cout
             << "Compiled: "
-            << inputPath
+            << inputPath.string()
             << " -> "
-            << outputPath
+            << outputPath.string()
             << '\n';
 
         return 0;

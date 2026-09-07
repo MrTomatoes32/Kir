@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "token.hpp"
@@ -24,6 +25,12 @@ private:
     const Token& expect(TokenKind kind);
 
     std::unique_ptr<Statement> parseStatement();
+    std::unique_ptr<Statement> parseClass(
+    Visibility visibility = Visibility::Private
+);
+
+    std::unique_ptr<Statement> parsePackage();
+    std::unique_ptr<Statement> parseImport();
 
     std::unique_ptr<Expression> parseExpression();
     std::unique_ptr<Expression> parseLogicalOr();
@@ -38,9 +45,12 @@ private:
     );
 
     std::unique_ptr<Expression> parseRange();
+    std::unique_ptr<Expression> parseNew();
 
     std::unique_ptr<Statement> parsePrintln();
-    std::unique_ptr<Statement> parseVariableDeclaration();
+    std::unique_ptr<Statement> parseVariableDeclaration(
+        Visibility visibility = Visibility::Private
+    );
     std::unique_ptr<Statement> parseAssignment();
     std::unique_ptr<Statement> parseIf();
     std::unique_ptr<Statement> parseWhile();
@@ -48,10 +58,14 @@ private:
     std::unique_ptr<Statement> parseBreak();
     std::unique_ptr<Statement> parseContinue();
     std::unique_ptr<Statement> parseReturn();
-    std::unique_ptr<Statement> parseFunction();
+    std::unique_ptr<Statement> parseFunction(
+        Visibility visibility = Visibility::Private
+    );
 
     std::vector<std::unique_ptr<Statement>> parseBlock();
 
     Type parseType();
     Type parseReturnType();
+
+    std::string parseQualifiedName();
 };

@@ -3,20 +3,28 @@
 enum class TokenKind {
     Let,              // let
 
+    Pkg,              // pkg
+    Imp,              // imp
+    Pub,              // pub
+
     Fun,              // fun
     Return,           // return
+
+    Class,            // class
+    New,              // new
+    This,             // this
 
     Int,              // int
     Float,            // float
     Byte,             // byte
     String,            // string
     Bool,              // bool
-    Char,             // char
+    Char,              // char
 
     Null,             // null
 
-    True,             // true
-    False,            // false
+    True,              // true
+    False,             // false
 
     If,                // if
     Else,              // else
@@ -47,30 +55,30 @@ enum class TokenKind {
     Not,               // !
     NotEq,             // !=
 
-    Less,               // <
-    Greater,            // >
-    LessEq,             // <=
-    GreaterEq,          // >=
+    Less,              // <
+    Greater,           // >
+    LessEq,            // <=
+    GreaterEq,         // >=
 
-    Plus,               // +
-    Minus,              // -
-    Star,               // *
-    Slash,              // /
-    Percent,            // %
+    Plus,              // +
+    Minus,             // -
+    Star,              // *
+    Slash,             // /
+    Percent,           // %
 
-    PlusEq,             // +=
-    MinusEq,            // -=
-    StarEq,             // *=
-    SlashEq,            // /=
-    PercentEq,          // %=
+    PlusEq,            // +=
+    MinusEq,           // -=
+    StarEq,            // *=
+    SlashEq,           // /=
+    PercentEq,         // %=
 
-    AndAnd,             // &&
-    OrOr,               // ||
+    AndAnd,            // &&
+    OrOr,              // ||
 
-    Println,            // println
+    Println,           // println
 
-    IntegerLiteral,     // integer value: 123
-    FloatLiteral,       // float value: 5.0f
-    StringLiteral,      // string value: "Hello"
-    CharLiteral         // char value: 'A'
+    IntegerLiteral,    // integer value: 123
+    FloatLiteral,      // float value: 5.0f
+    StringLiteral,     // string value: "Hello"
+    CharLiteral        // char value: 'A'
 };

@@ -161,6 +161,65 @@ static std::string readString(
     return value;
 }
 
+static ValueType readValueType(
+    std::ifstream& input
+) {
+    const std::uint8_t value =
+        readUInt8(input);
+
+    if (
+        value >
+        static_cast<std::uint8_t>(
+            ValueType::Object
+        )
+    ) {
+        throw std::runtime_error(
+            "Invalid value type"
+        );
+    }
+
+    return static_cast<ValueType>(
+        value
+    );
+}
+
+static FieldInfo readField(
+    std::ifstream& input
+) {
+    FieldInfo field;
+
+    field.name =
+        readString(input);
+
+    field.index =
+        readUInt16(input);
+
+    field.type =
+        readValueType(input);
+
+    const std::uint8_t nullable =
+        readUInt8(input);
+
+    if (nullable > 1) {
+        throw std::runtime_error(
+            "Invalid nullable flag"
+        );
+    }
+
+    field.nullable =
+        nullable != 0;
+
+    if (
+        field.type ==
+        ValueType::Object
+    ) {
+        field.className =
+            readString(input);
+    }
+
+    return field;
+}
+
 static Bytecode readBytecode(
     const std::string& path
 ) {
@@ -182,12 +241,13 @@ static Bytecode readBytecode(
         sizeof(magic)
     );
 
-    if (!input ||
+    if (
+        !input ||
         magic[0] != 'B' ||
         magic[1] != 'K' ||
         magic[2] != 'I' ||
-        magic[3] != 'R') {
-
+        magic[3] != 'R'
+    ) {
         throw std::runtime_error(
             "invalid BKIR file"
         );
@@ -196,7 +256,7 @@ static Bytecode readBytecode(
     const std::uint16_t version =
         readUInt16(input);
 
-    if (version != 2) {
+    if (version != 1) {
         throw std::runtime_error(
             "unsupported BKIR version"
         );
@@ -207,62 +267,80 @@ static Bytecode readBytecode(
     const std::uint32_t constantCount =
         readUInt32(input);
 
-    for (std::uint32_t i = 0;
-         i < constantCount;
-         ++i) {
+    bytecode.constantPool.constants.reserve(
+        constantCount
+    );
 
+    for (
+        std::uint32_t i = 0;
+        i < constantCount;
+        ++i
+    ) {
         const std::uint8_t type =
             readUInt8(input);
 
-        if (type == 0) {
-            bytecode.constantPool.add(
-                readInt64(input)
-            );
-        }
-        else if (type == 1) {
-            bytecode.constantPool.add(
-                readDouble(input)
-            );
-        }
-        else if (type == 2) {
-            bytecode.constantPool.add(
-                readString(input)
-            );
-        }
-        else if (type == 3) {
-            bytecode.constantPool.add(
-                readBool(input)
-            );
-        }
-        else if (type == 4) {
-            bytecode.constantPool.add(
-                readChar32(input)
-            );
-        }
-        else if (type == 5) {
-            bytecode.constantPool.add(
-                NullValue{}
-            );
-        }
-        else if (type == 6) {
-            bytecode.constantPool.add(
-                readUInt8(input)
-            );
-        }
-        else {
-            throw std::runtime_error(
-                "Unknown constant type"
-            );
+        switch (type) {
+            case 0:
+                bytecode.constantPool.add(
+                    readInt64(input)
+                );
+                break;
+
+            case 1:
+                bytecode.constantPool.add(
+                    readDouble(input)
+                );
+                break;
+
+            case 2:
+                bytecode.constantPool.add(
+                    readString(input)
+                );
+                break;
+
+            case 3:
+                bytecode.constantPool.add(
+                    readBool(input)
+                );
+                break;
+
+            case 4:
+                bytecode.constantPool.add(
+                    readChar32(input)
+                );
+                break;
+
+            case 5:
+                bytecode.constantPool.add(
+                    NullValue{}
+                );
+                break;
+
+            case 6:
+                bytecode.constantPool.add(
+                    readUInt8(input)
+                );
+                break;
+
+            default:
+                throw std::runtime_error(
+                    "Unknown constant type"
+                );
         }
     }
 
     const std::uint32_t functionCount =
         readUInt32(input);
 
-    for (std::uint32_t i = 0;
-         i < functionCount;
-         ++i) {
+    bytecode.functions.reserve(
+        functionCount
+    );
 
+    for (
+        std::uint32_t i = 0;
+        i < functionCount;
+        ++i
+    ) {
         FunctionInfo function;
 
         function.name =
@@ -282,17 +360,66 @@ static Bytecode readBytecode(
         );
     }
 
+    const std::uint32_t classCount =
+        readUInt32(input);
+
+    bytecode.classes.reserve(
+        classCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < classCount;
+        ++i
+    ) {
+        ClassInfo classInfo;
+
+        classInfo.name =
+            readString(input);
+
+        classInfo.id =
+            readUInt16(input);
+
+        const std::uint32_t fieldCount =
+            readUInt32(input);
+
+        classInfo.fields.reserve(
+            fieldCount
+        );
+
+        for (
+            std::uint32_t j = 0;
+            j < fieldCount;
+            ++j
+        ) {
+            classInfo.fields.push_back(
+                readField(input)
+            );
+        }
+
+        bytecode.classes.push_back(
+            std::move(classInfo)
+        );
+    }
+
     const std::uint32_t instructionCount =
         readUInt32(input);
 
-    for (std::uint32_t i = 0;
-         i < instructionCount;
-         ++i) {
+    bytecode.instructions.reserve(
+        instructionCount
+    );
 
+    for (
+        std::uint32_t i = 0;
+        i < instructionCount;
+        ++i
+    ) {
         Instruction instruction;
 
-        const std::uint8_t opcode =
-            readUInt8(input);
+        instruction.opcode =
+            static_cast<OpCode>(
+                readUInt8(input)
+            );
 
         instruction.dst =
             readUInt8(input);
@@ -306,9 +433,6 @@ static Bytecode readBytecode(
         instruction.operand =
             readUInt16(input);
 
-        instruction.opcode =
-            static_cast<OpCode>(opcode);
-
         bytecode.instructions.push_back(
             instruction
         );
@@ -317,7 +441,10 @@ static Bytecode readBytecode(
     return bytecode;
 }
 
-int main(int argc, char* argv[]) {
+int main(
+    int argc,
+    char* argv[]
+) {
     if (argc < 2) {
         std::cerr
             << "Usage: kvm <file.bkir>\n";
@@ -333,7 +460,10 @@ int main(int argc, char* argv[]) {
             readBytecode(path);
 
         VM vm;
-        vm.run(bytecode);
+
+        vm.run(
+            bytecode
+        );
 
         return 0;
     }

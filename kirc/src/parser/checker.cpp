@@ -1,226 +1,1006 @@
 #include "checker.hpp"
 
 #include <cstdint>
+#include <filesystem>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
-void TypeChecker::check(const Program& program) {
+void TypeChecker::check(
+    const Program& program
+) {
     functions.clear();
-    scopes.clear();
-    currentFunction = nullptr;
+    classes.clear();
+    globalVariables.clear();
 
-    collectFunctions(program);
+    functionLocations.clear();
+    classLocations.clear();
+    variableLocations.clear();
+
+    scopes.clear();
+
+    currentFunction = nullptr;
+    currentClass = nullptr;
+    currentProgram = nullptr;
+
+    currentPackageName.clear();
+    currentModuleName.clear();
+    currentImports.clear();
+
+    moduleGraph = nullptr;
+
+    collectClasses(
+        program,
+        ""
+    );
+
+    collectFunctions(
+        program,
+        ""
+    );
+
+    collectGlobalVariables(
+        program,
+        ""
+    );
+
+    currentProgram = &program;
+    currentPackageName =
+        program.packageName;
+
+    for (
+        const std::unique_ptr<ImportDeclaration>& import :
+        program.imports
+    ) {
+        currentImports.insert(
+            import->path
+        );
+    }
+
+    checkProgram(program);
+
+    currentProgram = nullptr;
+    currentPackageName.clear();
+    currentModuleName.clear();
+    currentImports.clear();
+}
+
+void TypeChecker::check(
+    const Program& program,
+    const std::unordered_map<
+        std::string,
+        std::unique_ptr<Program>
+    >& modules
+) {
+    functions.clear();
+    classes.clear();
+    globalVariables.clear();
+
+    functionLocations.clear();
+    classLocations.clear();
+    variableLocations.clear();
+
+    scopes.clear();
+
+    currentFunction = nullptr;
+    currentClass = nullptr;
+    currentProgram = nullptr;
+
+    currentPackageName.clear();
+    currentModuleName.clear();
+    currentImports.clear();
+
+    moduleGraph = &modules;
+
+    prepareModules(modules);
+
+    bool entryFound = false;
+
+    for (
+        const auto& [modulePath, module] :
+        modules
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        if (module.get() == &program) {
+            entryFound = true;
+            break;
+        }
+    }
+
+    if (!entryFound) {
+        error(
+            "Internal checker error: entry module is not "
+            "present in the module graph"
+        );
+    }
+
+    checkProgram(program);
+
+    for (
+        const auto& [modulePath, module] :
+        modules
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        if (module.get() == &program) {
+            continue;
+        }
+
+        checkProgram(*module);
+    }
+
+    currentProgram = nullptr;
+    currentPackageName.clear();
+    currentModuleName.clear();
+    currentImports.clear();
+    moduleGraph = nullptr;
+}
+
+void TypeChecker::checkProgram(
+    const Program& program
+) {
+    const std::string previousPackage =
+        currentPackageName;
+
+    const std::string previousModule =
+        currentModuleName;
+
+    const std::unordered_set<std::string>
+        previousImports =
+            currentImports;
+
+    currentProgram = &program;
+
+    currentPackageName =
+        program.packageName;
+
+    currentModuleName.clear();
+    currentImports.clear();
+
+    if (moduleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *moduleGraph
+        ) {
+            if (
+                module != nullptr &&
+                module.get() == &program
+            ) {
+                currentModuleName =
+                    moduleNameFromProgram(
+                        program,
+                        modulePath
+                    );
+
+                break;
+            }
+        }
+    }
+
+    for (
+        const std::unique_ptr<ImportDeclaration>& import :
+        program.imports
+    ) {
+        currentImports.insert(
+            import->path
+        );
+    }
 
     pushScope();
 
-    for (const std::unique_ptr<Statement>& statement : program.statements) {
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
         checkTopLevelStatement(*statement);
     }
 
     popScope();
+
+    currentProgram = nullptr;
+
+    currentPackageName =
+        previousPackage;
+
+    currentModuleName =
+        previousModule;
+
+    currentImports =
+        previousImports;
 }
 
-void TypeChecker::collectFunctions(const Program& program) {
-    for (const std::unique_ptr<Statement>& statement : program.statements) {
-        const auto* function =
-            dynamic_cast<const FunctionDeclaration*>(statement.get());
-
-        if (!function) {
+void TypeChecker::prepareModules(
+    const std::unordered_map<
+        std::string,
+        std::unique_ptr<Program>
+    >& modules
+) {
+    for (
+        const auto& [modulePath, module] :
+        modules
+    ) {
+        if (module == nullptr) {
             continue;
         }
 
-        std::vector<const FunctionDeclaration*>& overloads =
-            functions[function->name];
+        const std::string moduleName =
+            moduleNameFromProgram(
+                *module,
+                modulePath
+            );
 
-        for (const FunctionDeclaration* existing : overloads) {
-            if (existing->parameters.size() != function->parameters.size()) {
-                continue;
-            }
+        collectClasses(
+            *module,
+            moduleName
+        );
 
-            bool sameSignature = true;
+        collectFunctions(
+            *module,
+            moduleName
+        );
 
-            for (std::size_t i = 0; i < function->parameters.size(); ++i) {
-                if (!sameType(
-                        existing->parameters[i].type,
-                        function->parameters[i].type
-                    )) {
-                    sameSignature = false;
-                    break;
-                }
-            }
+        collectGlobalVariables(
+            *module,
+            moduleName
+        );
+    }
+}
 
-            if (sameSignature) {
+void TypeChecker::collectClasses(
+    const Program& program,
+    const std::string& moduleName
+) {
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        const auto* classDeclaration =
+            dynamic_cast<const ClassDeclaration*>(
+                statement.get()
+            );
+
+        if (classDeclaration == nullptr) {
+            continue;
+        }
+
+        const DeclarationLocation location{
+            program.packageName,
+            moduleName
+        };
+
+        std::vector<ClassInfo>& entries =
+            classes[classDeclaration->name];
+
+        for (
+            const ClassInfo& existing :
+            entries
+        ) {
+            if (
+                existing.location.packageName ==
+                location.packageName
+            ) {
                 error(
-                    "Duplicate function signature: " +
-                    signatureName(
-                        function->name,
-                        [&]() {
-                            std::vector<Type> types;
-                            types.reserve(function->parameters.size());
-
-                            for (const FunctionParameter& parameter :
-                                 function->parameters) {
-                                types.push_back(parameter.type);
-                            }
-
-                            return types;
-                        }()
-                    )
+                    "Duplicate class declaration: " +
+                    classDeclaration->name
                 );
             }
         }
 
-        overloads.push_back(function);
+        entries.push_back(
+            ClassInfo{
+                classDeclaration,
+                location
+            }
+        );
+
+        classLocations.emplace(
+            classDeclaration,
+            location
+        );
     }
+}
+
+void TypeChecker::collectFunctions(
+    const Program& program,
+    const std::string& moduleName
+) {
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        const auto* function =
+            dynamic_cast<const FunctionDeclaration*>(
+                statement.get()
+            );
+
+        if (function == nullptr) {
+            continue;
+        }
+
+        const DeclarationLocation location{
+            program.packageName,
+            moduleName
+        };
+
+        std::vector<FunctionInfo>& overloads =
+            functions[function->name];
+
+        for (
+            const FunctionInfo& existing :
+            overloads
+        ) {
+            if (
+                existing.location.packageName !=
+                location.packageName
+            ) {
+                continue;
+            }
+
+            if (
+                !sameSignature(
+                    *existing.declaration,
+                    *function
+                )
+            ) {
+                continue;
+            }
+
+            std::vector<Type> types;
+
+            types.reserve(
+                function->parameters.size()
+            );
+
+            for (
+                const FunctionParameter& parameter :
+                function->parameters
+            ) {
+                types.push_back(
+                    parameter.type
+                );
+            }
+
+            error(
+                "Duplicate function signature: " +
+                signatureName(
+                    function->name,
+                    types
+                )
+            );
+        }
+
+        overloads.push_back(
+            FunctionInfo{
+                function,
+                location
+            }
+        );
+
+        functionLocations.emplace(
+            function,
+            location
+        );
+    }
+}
+
+void TypeChecker::collectGlobalVariables(
+    const Program& program,
+    const std::string& moduleName
+) {
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        const auto* variable =
+            dynamic_cast<const VariableDeclaration*>(
+                statement.get()
+            );
+
+        if (variable == nullptr) {
+            continue;
+        }
+
+        const DeclarationLocation location{
+            program.packageName,
+            moduleName
+        };
+
+        std::vector<GlobalVariableInfo>& variables =
+            globalVariables[variable->name];
+
+        for (
+            const GlobalVariableInfo& existing :
+            variables
+        ) {
+            if (
+                existing.location.packageName ==
+                location.packageName
+            ) {
+                error(
+                    "Duplicate global variable declaration: " +
+                    variable->name
+                );
+            }
+        }
+
+        variables.push_back(
+            GlobalVariableInfo{
+                variable,
+                location
+            }
+        );
+
+        variableLocations.emplace(
+            variable,
+            location
+        );
+    }
+}
+
+bool TypeChecker::sameSignature(
+    const FunctionDeclaration& left,
+    const FunctionDeclaration& right
+) {
+    if (
+        left.parameters.size() !=
+        right.parameters.size()
+    ) {
+        return false;
+    }
+
+    for (
+        std::size_t i = 0;
+        i < left.parameters.size();
+        ++i
+    ) {
+        if (
+            !sameType(
+                left.parameters[i].type,
+                right.parameters[i].type
+            )
+        ) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+std::string TypeChecker::moduleNameFromPath(
+    const std::string& modulePath
+) {
+    const std::filesystem::path path(
+        modulePath
+    );
+
+    const std::string filename =
+        path.stem().string();
+
+    if (filename.empty()) {
+        return "";
+    }
+
+    std::ostringstream output;
+
+    bool first = true;
+
+    for (
+        const auto& component :
+        path.parent_path()
+    ) {
+        const std::string value =
+            component.string();
+
+        if (
+            value.empty() ||
+            value == "."
+        ) {
+            continue;
+        }
+
+        if (!first) {
+            output << '/';
+        }
+
+        output << value;
+
+        first = false;
+    }
+
+    if (!first) {
+        output << '/';
+    }
+
+    output << filename;
+
+    return output.str();
+}
+
+std::string TypeChecker::moduleNameFromProgram(
+    const Program& program,
+    const std::string& modulePath
+) {
+    const std::string filename =
+        std::filesystem::path(
+            modulePath
+        ).stem().string();
+
+    if (filename.empty()) {
+        return "";
+    }
+
+    std::ostringstream output;
+
+    if (!program.packageName.empty()) {
+        std::string package =
+            program.packageName;
+
+        std::size_t start = 0;
+        bool first = true;
+
+        while (start < package.size()) {
+            const std::size_t separator =
+                package.find('.', start);
+
+            const std::size_t length =
+                separator == std::string::npos
+                    ? package.size() - start
+                    : separator - start;
+
+            if (!first) {
+                output << '/';
+            }
+
+            output << package.substr(
+                start,
+                length
+            );
+
+            first = false;
+
+            if (separator == std::string::npos) {
+                break;
+            }
+
+            start = separator + 1;
+        }
+
+        output << '/';
+    }
+
+    output << filename;
+
+    return output.str();
 }
 
 void TypeChecker::checkTopLevelStatement(
     const Statement& statement
 ) {
-    if (dynamic_cast<const FunctionDeclaration*>(&statement)) {
-        return;
-    }
-
     checkStatement(statement);
 }
 
-void TypeChecker::checkStatement(const Statement& statement) {
-    if (const auto* value = dynamic_cast<const Println*>(&statement)) {
+void TypeChecker::checkStatement(
+    const Statement& statement
+) {
+    if (
+        const auto* value =
+            dynamic_cast<const ClassDeclaration*>(
+                &statement
+            )
+    ) {
+        checkClass(*value);
+        return;
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const Println*>(
+                &statement
+            )
+    ) {
         checkPrintln(*value);
         return;
     }
 
-    if (const auto* value =
-            dynamic_cast<const VariableDeclaration*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const VariableDeclaration*>(
+                &statement
+            )
+    ) {
         checkVariableDeclaration(*value);
         return;
     }
 
-    if (const auto* value = dynamic_cast<const Assignment*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const Assignment*>(
+                &statement
+            )
+    ) {
         checkAssignment(*value);
         return;
     }
 
-    if (const auto* value = dynamic_cast<const IfStatement*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const IfStatement*>(
+                &statement
+            )
+    ) {
         checkIf(*value);
         return;
     }
 
-    if (const auto* value = dynamic_cast<const WhileStatement*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const WhileStatement*>(
+                &statement
+            )
+    ) {
         checkWhile(*value);
         return;
     }
 
-    if (const auto* value = dynamic_cast<const ForStatement*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const ForStatement*>(
+                &statement
+            )
+    ) {
         checkFor(*value);
         return;
     }
 
-    if (const auto* value = dynamic_cast<const BreakStatement*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const BreakStatement*>(
+                &statement
+            )
+    ) {
         checkBreak(*value);
         return;
     }
 
-    if (const auto* value =
-            dynamic_cast<const ContinueStatement*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const ContinueStatement*>(
+                &statement
+            )
+    ) {
         checkContinue(*value);
         return;
     }
 
-    if (const auto* value = dynamic_cast<const ReturnStatement*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const ReturnStatement*>(
+                &statement
+            )
+    ) {
         checkReturn(*value);
         return;
     }
 
-    if (const auto* value =
-            dynamic_cast<const FunctionDeclaration*>(&statement)) {
+    if (
+        const auto* value =
+            dynamic_cast<const FunctionDeclaration*>(
+                &statement
+            )
+    ) {
         checkFunction(*value);
         return;
     }
 
-    error("Unknown statement node");
+    if (
+        const auto* value =
+            dynamic_cast<const ExpressionStatement*>(
+                &statement
+            )
+    ) {
+        checkExpressionStatement(*value);
+        return;
+    }
+
+    error(
+        "Unknown statement node"
+    );
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkExpression(
+TypeChecker::ExpressionInfo
+TypeChecker::checkExpression(
     const Expression& expression
 ) {
-    if (const auto* value =
-            dynamic_cast<const IntegerLiteral*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const IntegerLiteral*>(
+                &expression
+            )
+    ) {
         return checkIntegerLiteral(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const FloatLiteral*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const FloatLiteral*>(
+                &expression
+            )
+    ) {
         return checkFloatLiteral(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const StringLiteral*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const StringLiteral*>(
+                &expression
+            )
+    ) {
         return checkStringLiteral(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const CharLiteral*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const CharLiteral*>(
+                &expression
+            )
+    ) {
         return checkCharLiteral(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const BoolLiteral*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const BoolLiteral*>(
+                &expression
+            )
+    ) {
         return checkBoolLiteral(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const NullLiteral*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const NullLiteral*>(
+                &expression
+            )
+    ) {
         return checkNullLiteral(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const Identifier*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const Identifier*>(
+                &expression
+            )
+    ) {
         return checkIdentifier(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const BinaryExpression*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const MemberAccessExpression*>(
+                &expression
+            )
+    ) {
+        return checkMemberAccessExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const ThisExpression*>(
+                &expression
+            )
+    ) {
+        return checkThisExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const NewExpression*>(
+                &expression
+            )
+    ) {
+        return checkNewExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const BinaryExpression*>(
+                &expression
+            )
+    ) {
         return checkBinaryExpression(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const ComparisonExpression*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const ComparisonExpression*>(
+                &expression
+            )
+    ) {
         return checkComparisonExpression(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const LogicalExpression*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const LogicalExpression*>(
+                &expression
+            )
+    ) {
         return checkLogicalExpression(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const UnaryExpression*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const UnaryExpression*>(
+                &expression
+            )
+    ) {
         return checkUnaryExpression(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const IsExpression*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const IsExpression*>(
+                &expression
+            )
+    ) {
         return checkIsExpression(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const RangeExpression*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const RangeExpression*>(
+                &expression
+            )
+    ) {
         return checkRangeExpression(*value);
     }
 
-    if (const auto* value =
-            dynamic_cast<const CallExpression*>(&expression)) {
+    if (
+        const auto* value =
+            dynamic_cast<const CallExpression*>(
+                &expression
+            )
+    ) {
         return checkCallExpression(*value);
     }
 
-    error("Unknown expression node");
+    error(
+        "Unknown expression node"
+    );
 }
 
-void TypeChecker::checkPrintln(const Println& statement) {
-    for (const std::unique_ptr<Expression>& argument : statement.arguments) {
-        checkExpression(*argument);
+void TypeChecker::checkPrintln(
+    const Println& statement
+) {
+    for (
+        const std::unique_ptr<Expression>& argument :
+        statement.arguments
+    ) {
+        checkExpression(
+            *argument
+        );
     }
+}
+
+void TypeChecker::checkExpressionStatement(
+    const ExpressionStatement& statement
+) {
+    if (statement.expression == nullptr) {
+        error(
+            "Expression statement requires an expression"
+        );
+    }
+
+    const auto* call =
+        dynamic_cast<const CallExpression*>(
+            statement.expression.get()
+        );
+
+    if (call == nullptr) {
+        checkExpression(
+            *statement.expression
+        );
+
+        return;
+    }
+
+    std::vector<ExpressionInfo> arguments;
+
+    arguments.reserve(
+        call->arguments.size()
+    );
+
+    for (
+        const std::unique_ptr<Expression>& argument :
+        call->arguments
+    ) {
+        arguments.push_back(
+            checkExpression(
+                *argument
+            )
+        );
+    }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                call->callee.get()
+            )
+    ) {
+        resolveFunction(
+            identifier->name,
+            arguments
+        );
+
+        return;
+    }
+
+    if (
+        const auto* memberAccess =
+            dynamic_cast<const MemberAccessExpression*>(
+                call->callee.get()
+            )
+    ) {
+        if (memberAccess->object == nullptr) {
+            error(
+                "Method call requires an object"
+            );
+        }
+
+        const ExpressionInfo object =
+            checkExpression(
+                *memberAccess->object
+            );
+
+        if (object.isNullLiteral) {
+            error(
+                "Cannot call method '" +
+                memberAccess->member +
+                "' on null"
+            );
+        }
+
+        if (
+            object.type.valueType !=
+            ValueType::Object
+        ) {
+            error(
+                "Method call requires an object, got " +
+                typeName(object.type)
+            );
+        }
+
+        if (object.type.nullable) {
+            error(
+                "Cannot call method '" +
+                memberAccess->member +
+                "' on nullable object type " +
+                typeName(object.type)
+            );
+        }
+
+        const ClassDeclaration& classDeclaration =
+            lookupClass(
+                object.type.className
+            );
+
+        resolveMethod(
+            classDeclaration,
+            memberAccess->member,
+            arguments
+        );
+
+        return;
+    }
+
+    error(
+        "Only named functions and methods can be called"
+    );
 }
 
 void TypeChecker::checkVariableDeclaration(
@@ -235,26 +1015,46 @@ void TypeChecker::checkVariableDeclaration(
     }
 
     const ExpressionInfo value =
-        checkExpression(*statement.initializer);
+        checkExpression(
+            *statement.initializer
+        );
 
     Type variableType;
 
     if (statement.hasExplicitType) {
-        variableType = statement.type;
+        variableType =
+            statement.type;
 
-        if (!isAssignable(variableType, value)) {
+        if (
+            variableType.valueType ==
+            ValueType::Object
+        ) {
+            lookupClass(
+                variableType.className
+            );
+        }
+
+        if (
+            !isAssignable(
+                variableType,
+                value
+            )
+        ) {
             error(
                 "Cannot initialize variable '" +
                 statement.name +
                 "' of type " +
                 typeName(variableType) +
                 " with " +
-                (value.isNullLiteral
-                    ? std::string("null")
-                    : typeName(value.type))
+                (
+                    value.isNullLiteral
+                        ? std::string("null")
+                        : typeName(value.type)
+                )
             );
         }
-    } else {
+    }
+    else {
         if (value.isNullLiteral) {
             error(
                 "Cannot infer a type for variable '" +
@@ -263,117 +1063,371 @@ void TypeChecker::checkVariableDeclaration(
             );
         }
 
-        variableType = value.type;
+        variableType =
+            value.type;
     }
 
-    declareVariable(statement.name, variableType);
+    declareVariable(
+        statement.name,
+        variableType
+    );
 }
 
-void TypeChecker::checkAssignment(const Assignment& statement) {
-    const Type targetType = lookupVariable(statement.name);
-    const ExpressionInfo value = checkExpression(*statement.value);
-
-    if (!isAssignable(targetType, value)) {
+void TypeChecker::checkAssignment(
+    const Assignment& statement
+) {
+    if (statement.target == nullptr) {
         error(
-            "Cannot assign " +
-            (value.isNullLiteral
-                ? std::string("null")
-                : typeName(value.type)) +
-            " to variable '" +
-            statement.name +
-            "' of type " +
+            "Assignment requires a target"
+        );
+    }
+
+    if (statement.value == nullptr) {
+        error(
+            "Assignment requires a value"
+        );
+    }
+
+    Type targetType;
+    std::string targetName;
+
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                statement.target.get()
+            )
+    ) {
+        targetType =
+            lookupVariable(
+                identifier->name
+            );
+
+        targetName =
+            identifier->name;
+    }
+    else if (
+        const auto* memberAccess =
+            dynamic_cast<const MemberAccessExpression*>(
+                statement.target.get()
+            )
+    ) {
+        const ExpressionInfo object =
+            checkExpression(
+                *memberAccess->object
+            );
+
+        if (object.isNullLiteral) {
+            error(
+                "Cannot assign to member '" +
+                memberAccess->member +
+                "' on null"
+            );
+        }
+
+        if (
+            object.type.valueType !=
+            ValueType::Object
+        ) {
+            error(
+                "Member assignment requires an object, got " +
+                typeName(object.type)
+            );
+        }
+
+        if (object.type.nullable) {
+            error(
+                "Cannot assign to member '" +
+                memberAccess->member +
+                "' on nullable object type " +
+                typeName(object.type)
+            );
+        }
+
+        const ClassDeclaration& classDeclaration =
+            lookupClass(
+                object.type.className
+            );
+
+        const VariableDeclaration& field =
+            lookupField(
+                classDeclaration,
+                memberAccess->member
+            );
+
+        targetType =
+            field.type;
+
+        targetName =
+            typeName(object.type) +
+            "." +
+            memberAccess->member;
+    }
+    else {
+        error(
+            "Assignment target must be a variable or object field"
+        );
+    }
+
+    const ExpressionInfo value =
+        checkExpression(
+            *statement.value
+        );
+
+    if (!statement.compound) {
+        if (
+            !isAssignable(
+                targetType,
+                value
+            )
+        ) {
+            error(
+                "Cannot assign " +
+                (
+                    value.isNullLiteral
+                        ? std::string("null")
+                        : typeName(value.type)
+                ) +
+                " to '" +
+                targetName +
+                "' of type " +
+                typeName(targetType)
+            );
+        }
+
+        return;
+    }
+
+    if (value.isNullLiteral) {
+        error(
+            "null cannot be used in compound assignment"
+        );
+    }
+
+    if (
+        targetType.nullable ||
+        value.type.nullable
+    ) {
+        error(
+            "Compound assignment requires non-nullable operands"
+        );
+    }
+
+    if (
+        !sameType(
+            targetType,
+            value.type
+        )
+    ) {
+        error(
+            "Compound assignment operands must have the same "
+            "non-nullable type; got " +
+            typeName(targetType) +
+            " and " +
+            typeName(value.type)
+        );
+    }
+
+    const ValueType valueType =
+        targetType.valueType;
+
+    if (
+        valueType != ValueType::Int &&
+        valueType != ValueType::Float &&
+        valueType != ValueType::Byte &&
+        !(
+            valueType == ValueType::String &&
+            statement.operatorType ==
+                BinaryOperator::Add
+        )
+    ) {
+        error(
+            "Operator is not supported for type " +
             typeName(targetType)
+        );
+    }
+
+    if (
+        valueType == ValueType::String &&
+        statement.operatorType !=
+            BinaryOperator::Add
+    ) {
+        error(
+            "Only + is supported for string"
+        );
+    }
+
+    if (
+        valueType == ValueType::Float &&
+        statement.operatorType ==
+            BinaryOperator::Modulo
+    ) {
+        error(
+            "% is not supported for float"
         );
     }
 }
 
-void TypeChecker::checkIf(const IfStatement& statement) {
-    const ExpressionInfo condition =
-        checkExpression(*statement.condition);
+void TypeChecker::checkIf(
+    const IfStatement& statement
+) {
+    if (statement.condition == nullptr) {
+        error(
+            "If statement requires a condition"
+        );
+    }
 
-    if (condition.isNullLiteral ||
-        condition.type.valueType != ValueType::Bool ||
-        condition.type.nullable) {
-        error("If condition must have type bool");
+    const ExpressionInfo condition =
+        checkExpression(
+            *statement.condition
+        );
+
+    if (
+        condition.isNullLiteral ||
+        condition.type.valueType !=
+            ValueType::Bool ||
+        condition.type.nullable
+    ) {
+        error(
+            "If condition must have type bool"
+        );
     }
 
     pushScope();
 
-    for (const std::unique_ptr<Statement>& bodyStatement :
-         statement.thenBranch) {
-        checkStatement(*bodyStatement);
+    for (
+        const std::unique_ptr<Statement>& bodyStatement :
+        statement.thenBranch
+    ) {
+        checkStatement(
+            *bodyStatement
+        );
     }
 
     popScope();
 
-    for (const std::unique_ptr<IfStatement>& elseIf :
-         statement.elseIfBranches) {
+    for (
+        const std::unique_ptr<IfStatement>& elseIf :
+        statement.elseIfBranches
+    ) {
         checkIf(*elseIf);
     }
 
     if (!statement.elseBranch.empty()) {
         pushScope();
 
-        for (const std::unique_ptr<Statement>& bodyStatement :
-             statement.elseBranch) {
-            checkStatement(*bodyStatement);
+        for (
+            const std::unique_ptr<Statement>& bodyStatement :
+            statement.elseBranch
+        ) {
+            checkStatement(
+                *bodyStatement
+            );
         }
 
         popScope();
     }
 }
 
-void TypeChecker::checkWhile(const WhileStatement& statement) {
+void TypeChecker::checkWhile(
+    const WhileStatement& statement
+) {
+    if (statement.condition == nullptr) {
+        error(
+            "While statement requires a condition"
+        );
+    }
+
     const ExpressionInfo condition =
-        checkExpression(*statement.condition);
+        checkExpression(
+            *statement.condition
+        );
 
-    if (condition.isNullLiteral ||
-        condition.type.valueType != ValueType::Bool ||
-        condition.type.nullable) {
-        error("While condition must have type bool");
+    if (
+        condition.isNullLiteral ||
+        condition.type.valueType !=
+            ValueType::Bool ||
+        condition.type.nullable
+    ) {
+        error(
+            "While condition must have type bool"
+        );
     }
 
     pushScope();
 
-    for (const std::unique_ptr<Statement>& bodyStatement : statement.body) {
-        checkStatement(*bodyStatement);
+    for (
+        const std::unique_ptr<Statement>& bodyStatement :
+        statement.body
+    ) {
+        checkStatement(
+            *bodyStatement
+        );
     }
 
     popScope();
 }
 
-void TypeChecker::checkFor(const ForStatement& statement) {
-    const ExpressionInfo range = checkExpression(*statement.range);
+void TypeChecker::checkFor(
+    const ForStatement& statement
+) {
+    if (statement.range == nullptr) {
+        error(
+            "For statement requires a range"
+        );
+    }
 
-    if (range.isNullLiteral ||
-        range.type.valueType != ValueType::Int ||
-        range.type.nullable) {
-        error("For range must have type int");
+    const ExpressionInfo range =
+        checkExpression(
+            *statement.range
+        );
+
+    if (
+        range.isNullLiteral ||
+        range.type.valueType !=
+            ValueType::Int ||
+        range.type.nullable
+    ) {
+        error(
+            "For range must have type int"
+        );
     }
 
     pushScope();
-    declareVariable(statement.variable, range.type);
 
-    for (const std::unique_ptr<Statement>& bodyStatement : statement.body) {
-        checkStatement(*bodyStatement);
+    declareVariable(
+        statement.variable,
+        range.type
+    );
+
+    for (
+        const std::unique_ptr<Statement>& bodyStatement :
+        statement.body
+    ) {
+        checkStatement(
+            *bodyStatement
+        );
     }
 
     popScope();
 }
 
-void TypeChecker::checkBreak(const BreakStatement&) {
-    // Control-flow validation is performed by the parser/generator layer for
-    // now. The node itself carries no additional type information.
+void TypeChecker::checkBreak(
+    const BreakStatement&
+) {
 }
 
-void TypeChecker::checkContinue(const ContinueStatement&) {
-    // Control-flow validation is performed by the parser/generator layer for
-    // now. The node itself carries no additional type information.
+void TypeChecker::checkContinue(
+    const ContinueStatement&
+) {
 }
 
-void TypeChecker::checkReturn(const ReturnStatement& statement) {
+void TypeChecker::checkReturn(
+    const ReturnStatement& statement
+) {
     if (currentFunction == nullptr) {
-        error("return is only allowed inside a function");
+        error(
+            "return is only allowed inside a function"
+        );
     }
 
     if (!currentFunction->hasReturnType) {
@@ -393,167 +1447,597 @@ void TypeChecker::checkReturn(const ReturnStatement& statement) {
             "Function '" +
             currentFunction->name +
             "' must return " +
-            typeName(currentFunction->returnType)
+            typeName(
+                currentFunction->returnType
+            )
         );
     }
 
     const ExpressionInfo value =
-        checkExpression(*statement.value);
+        checkExpression(
+            *statement.value
+        );
 
-    if (!isAssignable(currentFunction->returnType, value)) {
+    if (
+        !isAssignable(
+            currentFunction->returnType,
+            value
+        )
+    ) {
         error(
             "Function '" +
             currentFunction->name +
             "' cannot return " +
-            (value.isNullLiteral
-                ? std::string("null")
-                : typeName(value.type)) +
+            (
+                value.isNullLiteral
+                    ? std::string("null")
+                    : typeName(value.type)
+            ) +
             "; expected " +
-            typeName(currentFunction->returnType)
+            typeName(
+                currentFunction->returnType
+            )
         );
     }
 }
 
-void TypeChecker::checkFunction(const FunctionDeclaration& statement) {
-    const FunctionDeclaration* previousFunction = currentFunction;
-    currentFunction = &statement;
+void TypeChecker::checkFunction(
+    const FunctionDeclaration& statement
+) {
+    const FunctionDeclaration* previousFunction =
+        currentFunction;
+
+    currentFunction =
+        &statement;
 
     pushScope();
 
-    for (const FunctionParameter& parameter : statement.parameters) {
-        declareVariable(parameter.name, parameter.type);
+    for (
+        const FunctionParameter& parameter :
+        statement.parameters
+    ) {
+        if (
+            parameter.type.valueType ==
+            ValueType::Object
+        ) {
+            lookupClass(
+                parameter.type.className
+            );
+        }
+
+        declareVariable(
+            parameter.name,
+            parameter.type
+        );
     }
 
-    for (const std::unique_ptr<Statement>& bodyStatement : statement.body) {
-        checkStatement(*bodyStatement);
+    if (
+        statement.hasReturnType &&
+        statement.returnType.valueType ==
+            ValueType::Object
+    ) {
+        lookupClass(
+            statement.returnType.className
+        );
+    }
+
+    for (
+        const std::unique_ptr<Statement>& bodyStatement :
+        statement.body
+    ) {
+        checkStatement(
+            *bodyStatement
+        );
     }
 
     popScope();
 
-    currentFunction = previousFunction;
+    currentFunction =
+        previousFunction;
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkIntegerLiteral(
+void TypeChecker::checkClass(
+    const ClassDeclaration& statement
+) {
+    const ClassDeclaration* previousClass =
+        currentClass;
+
+    currentClass =
+        &statement;
+
+    std::unordered_map<
+        std::string,
+        const VariableDeclaration*
+    > fields;
+
+    for (
+        const std::unique_ptr<VariableDeclaration>& field :
+        statement.fields
+    ) {
+        if (
+            fields.find(field->name) !=
+            fields.end()
+        ) {
+            error(
+                "Duplicate field '" +
+                field->name +
+                "' in class '" +
+                statement.name +
+                "'"
+            );
+        }
+
+        if (!field->hasExplicitType) {
+            error(
+                "Class field '" +
+                statement.name +
+                "." +
+                field->name +
+                "' requires an explicit type"
+            );
+        }
+
+        if (
+            field->type.valueType ==
+            ValueType::Object
+        ) {
+            lookupClass(
+                field->type.className
+            );
+        }
+
+        if (field->initializer == nullptr) {
+            error(
+                "Class field '" +
+                statement.name +
+                "." +
+                field->name +
+                "' requires an initializer"
+            );
+        }
+
+        const ExpressionInfo value =
+            checkExpression(
+                *field->initializer
+            );
+
+        if (
+            !isAssignable(
+                field->type,
+                value
+            )
+        ) {
+            error(
+                "Cannot initialize field '" +
+                statement.name +
+                "." +
+                field->name +
+                "' of type " +
+                typeName(field->type) +
+                " with " +
+                (
+                    value.isNullLiteral
+                        ? std::string("null")
+                        : typeName(value.type)
+                )
+            );
+        }
+
+        fields.emplace(
+            field->name,
+            field.get()
+        );
+    }
+
+    for (
+        const std::unique_ptr<FunctionDeclaration>& method :
+        statement.methods
+    ) {
+        for (
+            const std::unique_ptr<FunctionDeclaration>& existingMethod :
+            statement.methods
+        ) {
+            if (
+                method.get() ==
+                existingMethod.get()
+            ) {
+                continue;
+            }
+
+            if (
+                method->name !=
+                existingMethod->name
+            ) {
+                continue;
+            }
+
+            if (
+                method->parameters.size() !=
+                existingMethod->parameters.size()
+            ) {
+                continue;
+            }
+
+            bool sameSignature = true;
+
+            for (
+                std::size_t i = 0;
+                i < method->parameters.size();
+                ++i
+            ) {
+                if (
+                    !sameType(
+                        method->parameters[i].type,
+                        existingMethod->parameters[i].type
+                    )
+                ) {
+                    sameSignature = false;
+                    break;
+                }
+            }
+
+            if (sameSignature) {
+                std::vector<Type> types;
+
+                types.reserve(
+                    method->parameters.size()
+                );
+
+                for (
+                    const FunctionParameter& parameter :
+                    method->parameters
+                ) {
+                    types.push_back(
+                        parameter.type
+                    );
+                }
+
+                error(
+                    "Duplicate method signature in class '" +
+                    statement.name +
+                    "': " +
+                    signatureName(
+                        method->name,
+                        types
+                    )
+                );
+            }
+        }
+    }
+
+    for (
+        const std::unique_ptr<FunctionDeclaration>& method :
+        statement.methods
+    ) {
+        checkFunction(
+            *method
+        );
+    }
+
+    currentClass =
+        previousClass;
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkIntegerLiteral(
     const IntegerLiteral& expression
 ) {
     return {
-        Type{ValueType::Int, false},
+        Type{
+            ValueType::Int,
+            false
+        },
         false,
         expression.value
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkFloatLiteral(
+TypeChecker::ExpressionInfo
+TypeChecker::checkFloatLiteral(
     const FloatLiteral& expression
 ) {
     (void)expression;
 
     return {
-        Type{ValueType::Float, false},
+        Type{
+            ValueType::Float,
+            false
+        },
         false,
         std::nullopt
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkStringLiteral(
+TypeChecker::ExpressionInfo
+TypeChecker::checkStringLiteral(
     const StringLiteral& expression
 ) {
     (void)expression;
 
     return {
-        Type{ValueType::String, false},
+        Type{
+            ValueType::String,
+            false
+        },
         false,
         std::nullopt
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkCharLiteral(
+TypeChecker::ExpressionInfo
+TypeChecker::checkCharLiteral(
     const CharLiteral& expression
 ) {
     (void)expression;
 
     return {
-        Type{ValueType::Char, false},
+        Type{
+            ValueType::Char,
+            false
+        },
         false,
         std::nullopt
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkBoolLiteral(
+TypeChecker::ExpressionInfo
+TypeChecker::checkBoolLiteral(
     const BoolLiteral& expression
 ) {
     (void)expression;
 
     return {
-        Type{ValueType::Bool, false},
+        Type{
+            ValueType::Bool,
+            false
+        },
         false,
         std::nullopt
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkNullLiteral(
+TypeChecker::ExpressionInfo
+TypeChecker::checkNullLiteral(
     const NullLiteral& expression
 ) {
     (void)expression;
 
     return {
-        Type{ValueType::Int, true},
+        Type{
+            ValueType::Int,
+            true
+        },
         true,
         std::nullopt
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkIdentifier(
+TypeChecker::ExpressionInfo
+TypeChecker::checkIdentifier(
     const Identifier& expression
 ) {
+    for (
+        auto it = scopes.rbegin();
+        it != scopes.rend();
+        ++it
+    ) {
+        const auto variable =
+            it->find(
+                expression.name
+            );
+
+        if (
+            variable != it->end()
+        ) {
+            return {
+                variable->second,
+                false,
+                std::nullopt
+            };
+        }
+    }
+
+    const VariableDeclaration& global =
+        lookupGlobalVariable(
+            expression.name
+        );
+
     return {
-        lookupVariable(expression.name),
+        global.type,
         false,
         std::nullopt
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkBinaryExpression(
+TypeChecker::ExpressionInfo
+TypeChecker::checkMemberAccessExpression(
+    const MemberAccessExpression& expression
+) {
+    if (expression.object == nullptr) {
+        error(
+            "Member access requires an object"
+        );
+    }
+
+    const ExpressionInfo object =
+        checkExpression(
+            *expression.object
+        );
+
+    if (object.isNullLiteral) {
+        error(
+            "Cannot access member '" +
+            expression.member +
+            "' on null"
+        );
+    }
+
+    if (
+        object.type.valueType !=
+        ValueType::Object
+    ) {
+        error(
+            "Member access requires an object, got " +
+            typeName(object.type)
+        );
+    }
+
+    if (object.type.nullable) {
+        error(
+            "Cannot access member '" +
+            expression.member +
+            "' on nullable object type " +
+            typeName(object.type)
+        );
+    }
+
+    const ClassDeclaration& classDeclaration =
+        lookupClass(
+            object.type.className
+        );
+
+    const VariableDeclaration& field =
+        lookupField(
+            classDeclaration,
+            expression.member
+        );
+
+    return {
+        field.type,
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkThisExpression(
+    const ThisExpression& expression
+) {
+    (void)expression;
+
+    if (currentClass == nullptr) {
+        error(
+            "this is only allowed inside a class method"
+        );
+    }
+
+    return {
+        Type{
+            ValueType::Object,
+            false,
+            currentClass->name
+        },
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkNewExpression(
+    const NewExpression& expression
+) {
+    const ClassDeclaration& classDeclaration =
+        lookupClass(
+            expression.className
+        );
+
+    if (
+        !expression.arguments.empty()
+    ) {
+        error(
+            "Class '" +
+            classDeclaration.name +
+            "' has no constructor"
+        );
+    }
+
+    return {
+        Type{
+            ValueType::Object,
+            false,
+            classDeclaration.name
+        },
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkBinaryExpression(
     const BinaryExpression& expression
 ) {
     const ExpressionInfo left =
-        checkExpression(*expression.left);
+        checkExpression(
+            *expression.left
+        );
 
     const ExpressionInfo right =
-        checkExpression(*expression.right);
+        checkExpression(
+            *expression.right
+        );
 
-    if (left.isNullLiteral || right.isNullLiteral) {
-        error("null cannot be used in arithmetic expressions");
+    if (
+        left.isNullLiteral ||
+        right.isNullLiteral
+    ) {
+        error(
+            "null cannot be used in arithmetic expressions"
+        );
     }
 
-    if (!sameType(left.type, right.type) || left.type.nullable) {
+    if (
+        !sameType(
+            left.type,
+            right.type
+        ) ||
+        left.type.nullable
+    ) {
         error(
-            "Binary operands must have the same non-nullable type; got " +
+            "Binary operands must have the same "
+            "non-nullable type; got " +
             typeName(left.type) +
             " and " +
             typeName(right.type)
         );
     }
 
-    if (left.type.valueType != ValueType::Int &&
+    if (
+        left.type.valueType != ValueType::Int &&
         left.type.valueType != ValueType::Float &&
         left.type.valueType != ValueType::Byte &&
-        !(left.type.valueType == ValueType::String &&
-          expression.operatorType == BinaryOperator::Add)) {
+        !(
+            left.type.valueType ==
+                ValueType::String &&
+            expression.operatorType ==
+                BinaryOperator::Add
+        )
+    ) {
         error(
             "Operator is not supported for type " +
             typeName(left.type)
         );
     }
 
-    if (left.type.valueType == ValueType::String &&
-        expression.operatorType != BinaryOperator::Add) {
-        error("Only + is supported for string");
+    if (
+        left.type.valueType ==
+            ValueType::String &&
+        expression.operatorType !=
+            BinaryOperator::Add
+    ) {
+        error(
+            "Only + is supported for string"
+        );
     }
 
-    if (left.type.valueType == ValueType::Float &&
-        expression.operatorType == BinaryOperator::Modulo) {
-        error("% is not supported for float");
+    if (
+        left.type.valueType ==
+            ValueType::Float &&
+        expression.operatorType ==
+            BinaryOperator::Modulo
+    ) {
+        error(
+            "% is not supported for float"
+        );
     }
 
     return {
@@ -563,31 +2047,54 @@ TypeChecker::ExpressionInfo TypeChecker::checkBinaryExpression(
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkComparisonExpression(
+TypeChecker::ExpressionInfo
+TypeChecker::checkComparisonExpression(
     const ComparisonExpression& expression
 ) {
     const ExpressionInfo left =
-        checkExpression(*expression.left);
+        checkExpression(
+            *expression.left
+        );
 
     const ExpressionInfo right =
-        checkExpression(*expression.right);
+        checkExpression(
+            *expression.right
+        );
 
-    if (left.isNullLiteral || right.isNullLiteral) {
-        if (expression.operatorType != ComparisonOperator::Equal &&
-            expression.operatorType != ComparisonOperator::NotEqual) {
-            error("null supports only == and != comparisons");
+    if (
+        left.isNullLiteral ||
+        right.isNullLiteral
+    ) {
+        if (
+            expression.operatorType !=
+                ComparisonOperator::Equal &&
+            expression.operatorType !=
+                ComparisonOperator::NotEqual
+        ) {
+            error(
+                "null supports only == and != comparisons"
+            );
         }
 
         return {
-            Type{ValueType::Bool, false},
+            Type{
+                ValueType::Bool,
+                false
+            },
             false,
             std::nullopt
         };
     }
 
-    if (!sameType(left.type, right.type)) {
+    if (
+        !sameType(
+            left.type,
+            right.type
+        )
+    ) {
         error(
-            "Comparison operands must have the same type; got " +
+            "Comparison operands must have the same "
+            "type; got " +
             typeName(left.type) +
             " and " +
             typeName(right.type)
@@ -595,190 +2102,415 @@ TypeChecker::ExpressionInfo TypeChecker::checkComparisonExpression(
     }
 
     if (left.type.nullable) {
-        if (expression.operatorType != ComparisonOperator::Equal &&
-            expression.operatorType != ComparisonOperator::NotEqual) {
-            error("Nullable values support only == and != comparisons");
+        if (
+            expression.operatorType !=
+                ComparisonOperator::Equal &&
+            expression.operatorType !=
+                ComparisonOperator::NotEqual
+        ) {
+            error(
+                "Nullable values support only == and != comparisons"
+            );
         }
 
         return {
-            Type{ValueType::Bool, false},
+            Type{
+                ValueType::Bool,
+                false
+            },
             false,
             std::nullopt
         };
     }
 
     return {
-        Type{ValueType::Bool, false},
+        Type{
+            ValueType::Bool,
+            false
+        },
         false,
         std::nullopt
     };
 }
 
-TypeChecker::ExpressionInfo TypeChecker::checkLogicalExpression(
+TypeChecker::ExpressionInfo
+TypeChecker::checkLogicalExpression(
     const LogicalExpression& expression
 ) {
     const ExpressionInfo left =
-        checkExpression(*expression.left);
+        checkExpression(
+            *expression.left
+        );
 
     const ExpressionInfo right =
-        checkExpression(*expression.right);
+        checkExpression(
+            *expression.right
+        );
 
-    if (left.isNullLiteral || right.isNullLiteral ||
+    if (
+        left.isNullLiteral ||
+        right.isNullLiteral ||
         left.type.valueType != ValueType::Bool ||
         right.type.valueType != ValueType::Bool ||
         left.type.nullable ||
-        right.type.nullable) {
-        error("Logical operands must have type bool");
-    }
-
-    return {
-        Type{ValueType::Bool, false},
-        false,
-        std::nullopt
-    };
-}
-
-TypeChecker::ExpressionInfo TypeChecker::checkUnaryExpression(
-    const UnaryExpression& expression
-) {
-    const ExpressionInfo operand =
-        checkExpression(*expression.operand);
-
-    if (expression.operatorType != UnaryOperator::Not) {
-        error("Unknown unary operator");
-    }
-
-    if (operand.isNullLiteral ||
-        operand.type.valueType != ValueType::Bool ||
-        operand.type.nullable) {
-        error("! requires a non-nullable bool");
-    }
-
-    return {
-        Type{ValueType::Bool, false},
-        false,
-        std::nullopt
-    };
-}
-
-TypeChecker::ExpressionInfo TypeChecker::checkIsExpression(
-    const IsExpression& expression
-) {
-    checkExpression(*expression.value);
-
-    return {
-        Type{ValueType::Bool, false},
-        false,
-        std::nullopt
-    };
-}
-
-TypeChecker::ExpressionInfo TypeChecker::checkRangeExpression(
-    const RangeExpression& expression
-) {
-    const ExpressionInfo start =
-        checkExpression(*expression.start);
-
-    const ExpressionInfo end =
-        checkExpression(*expression.end);
-
-    if (start.isNullLiteral || end.isNullLiteral ||
-        start.type.valueType != ValueType::Int ||
-        end.type.valueType != ValueType::Int ||
-        start.type.nullable ||
-        end.type.nullable) {
-        error("Range endpoints must have type int");
-    }
-
-    return {
-        Type{ValueType::Int, false},
-        false,
-        std::nullopt
-    };
-}
-
-TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
-    const CallExpression& expression
-) {
-    const auto* identifier =
-        dynamic_cast<const Identifier*>(expression.callee.get());
-
-    if (identifier == nullptr) {
-        error("Only named functions can be called");
-    }
-
-    std::vector<ExpressionInfo> arguments;
-    arguments.reserve(expression.arguments.size());
-
-    for (const std::unique_ptr<Expression>& argument : expression.arguments) {
-        arguments.push_back(checkExpression(*argument));
-    }
-
-    const FunctionDeclaration& function =
-        resolveFunction(identifier->name, arguments);
-
-    if (!function.hasReturnType) {
+        right.type.nullable
+    ) {
         error(
-            "Function '" +
-            function.name +
-            "' has no return type and cannot be used as an expression"
+            "Logical operands must have type bool"
         );
     }
 
     return {
-        function.returnType,
+        Type{
+            ValueType::Bool,
+            false
+        },
         false,
         std::nullopt
     };
 }
 
-const FunctionDeclaration& TypeChecker::resolveFunction(
+TypeChecker::ExpressionInfo
+TypeChecker::checkUnaryExpression(
+    const UnaryExpression& expression
+) {
+    const ExpressionInfo operand =
+        checkExpression(
+            *expression.operand
+        );
+
+    if (
+        expression.operatorType !=
+        UnaryOperator::Not
+    ) {
+        error(
+            "Unknown unary operator"
+        );
+    }
+
+    if (
+        operand.isNullLiteral ||
+        operand.type.valueType != ValueType::Bool ||
+        operand.type.nullable
+    ) {
+        error(
+            "! requires a non-nullable bool"
+        );
+    }
+
+    return {
+        Type{
+            ValueType::Bool,
+            false
+        },
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkIsExpression(
+    const IsExpression& expression
+) {
+    checkExpression(
+        *expression.value
+    );
+
+    return {
+        Type{
+            ValueType::Bool,
+            false
+        },
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkRangeExpression(
+    const RangeExpression& expression
+) {
+    const ExpressionInfo start =
+        checkExpression(
+            *expression.start
+        );
+
+    const ExpressionInfo end =
+        checkExpression(
+            *expression.end
+        );
+
+    if (
+        start.isNullLiteral ||
+        end.isNullLiteral ||
+        start.type.valueType != ValueType::Int ||
+        end.type.valueType != ValueType::Int ||
+        start.type.nullable ||
+        end.type.nullable
+    ) {
+        error(
+            "Range endpoints must have type int"
+        );
+    }
+
+    return {
+        Type{
+            ValueType::Int,
+            false
+        },
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkCallExpression(
+    const CallExpression& expression
+) {
+    std::vector<ExpressionInfo> arguments;
+
+    arguments.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        const std::unique_ptr<Expression>& argument :
+        expression.arguments
+    ) {
+        arguments.push_back(
+            checkExpression(
+                *argument
+            )
+        );
+    }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                expression.callee.get()
+            )
+    ) {
+        const FunctionDeclaration& function =
+            resolveFunction(
+                identifier->name,
+                arguments
+            );
+
+        if (!function.hasReturnType) {
+            error(
+                "Function '" +
+                function.name +
+                "' has no return type and "
+                "cannot be used as an expression"
+            );
+        }
+
+        return {
+            function.returnType,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        const auto* memberAccess =
+            dynamic_cast<const MemberAccessExpression*>(
+                expression.callee.get()
+            )
+    ) {
+        const ExpressionInfo object =
+            checkExpression(
+                *memberAccess->object
+            );
+
+        if (object.isNullLiteral) {
+            error(
+                "Cannot call method '" +
+                memberAccess->member +
+                "' on null"
+            );
+        }
+
+        if (
+            object.type.valueType !=
+            ValueType::Object
+        ) {
+            error(
+                "Method call requires an object, got " +
+                typeName(object.type)
+            );
+        }
+
+        if (object.type.nullable) {
+            error(
+                "Cannot call method '" +
+                memberAccess->member +
+                "' on nullable object type " +
+                typeName(object.type)
+            );
+        }
+
+        const ClassDeclaration& classDeclaration =
+            lookupClass(
+                object.type.className
+            );
+
+        const FunctionDeclaration& method =
+            resolveMethod(
+                classDeclaration,
+                memberAccess->member,
+                arguments
+            );
+
+        if (!method.hasReturnType) {
+            return {
+                Type{
+                    ValueType::Int,
+                    false
+                },
+                false,
+                std::nullopt
+            };
+        }
+
+        return {
+            method.returnType,
+            false,
+            std::nullopt
+        };
+    }
+
+    error(
+        "Only named functions and methods can be called"
+    );
+}
+
+const FunctionDeclaration&
+TypeChecker::resolveFunction(
     const std::string& name,
     const std::vector<ExpressionInfo>& arguments
 ) const {
-    const auto it = functions.find(name);
+    const auto it =
+        functions.find(name);
 
     if (it == functions.end()) {
-        error("Unknown function: " + name);
+        error(
+            "Unknown function: " +
+            name
+        );
     }
 
-    const FunctionDeclaration* selected = nullptr;
+    const FunctionDeclaration* selected =
+        nullptr;
 
-    for (const FunctionDeclaration* function : it->second) {
-        if (function->parameters.size() != arguments.size()) {
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const FunctionInfo& info :
+        it->second
+    ) {
+        const FunctionDeclaration* function =
+            info.declaration;
+
+        if (function == nullptr) {
             continue;
         }
 
+        if (
+            !canAccess(
+                function->visibility,
+                info.location.packageName,
+                info.location.moduleName,
+                nullptr
+            )
+        ) {
+            continue;
+        }
+
+        if (
+            function->parameters.size() !=
+            arguments.size()
+        ) {
+            continue;
+        }
+
+        int score = 0;
         bool matches = true;
 
-        for (std::size_t i = 0; i < arguments.size(); ++i) {
-            if (!isAssignable(
-                    function->parameters[i].type,
-                    arguments[i]
-                )) {
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& parameterType =
+                function->parameters[i].type;
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (
+                !isAssignable(
+                    parameterType,
+                    argument
+                )
+            ) {
                 matches = false;
                 break;
             }
+
+            if (
+                sameType(
+                    parameterType,
+                    argument.type
+                )
+            ) {
+                continue;
+            }
+
+            if (argument.isNullLiteral) {
+                ++score;
+                continue;
+            }
+
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                argument.integerLiteral.has_value()
+            ) {
+                ++score;
+                continue;
+            }
+
+            ++score;
         }
 
         if (!matches) {
             continue;
         }
 
-        if (selected != nullptr) {
+        if (score < bestScore) {
+            bestScore = score;
+            selected = function;
+            continue;
+        }
+
+        if (score == bestScore) {
             error(
                 "Ambiguous call to overloaded function '" +
                 name +
                 "'"
             );
         }
-
-        selected = function;
     }
 
     if (selected == nullptr) {
         error(
-            "No matching overload for function '" +
+            "No accessible matching overload for function '" +
             name +
             "'"
         );
@@ -787,33 +2519,403 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
     return *selected;
 }
 
+const FunctionDeclaration&
+TypeChecker::resolveMethod(
+    const ClassDeclaration& classDeclaration,
+    const std::string& name,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    std::vector<const FunctionDeclaration*> methods;
+
+    for (
+        const std::unique_ptr<FunctionDeclaration>& method :
+        classDeclaration.methods
+    ) {
+        if (
+            method->name == name
+        ) {
+            methods.push_back(
+                method.get()
+            );
+        }
+    }
+
+    if (methods.empty()) {
+        error(
+            "Unknown method '" +
+            classDeclaration.name +
+            "." +
+            name +
+            "'"
+        );
+    }
+
+    const FunctionDeclaration* selected =
+        nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const FunctionDeclaration* method :
+        methods
+    ) {
+        if (
+            !canAccess(
+                method->visibility,
+                currentPackageName,
+                currentModuleName,
+                &classDeclaration
+            )
+        ) {
+            continue;
+        }
+
+        if (
+            method->parameters.size() !=
+            arguments.size()
+        ) {
+            continue;
+        }
+
+        int score = 0;
+        bool matches = true;
+
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& parameterType =
+                method->parameters[i].type;
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (
+                !isAssignable(
+                    parameterType,
+                    argument
+                )
+            ) {
+                matches = false;
+                break;
+            }
+
+            if (
+                sameType(
+                    parameterType,
+                    argument.type
+                )
+            ) {
+                continue;
+            }
+
+            if (argument.isNullLiteral) {
+                ++score;
+                continue;
+            }
+
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                argument.integerLiteral.has_value()
+            ) {
+                ++score;
+                continue;
+            }
+
+            ++score;
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (score < bestScore) {
+            bestScore = score;
+            selected = method;
+            continue;
+        }
+
+        if (score == bestScore) {
+            error(
+                "Ambiguous call to overloaded method '" +
+                classDeclaration.name +
+                "." +
+                name +
+                "'"
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        error(
+            "No accessible matching overload for method '" +
+            classDeclaration.name +
+            "." +
+            name +
+            "'"
+        );
+    }
+
+    return *selected;
+}
+
+const VariableDeclaration&
+TypeChecker::lookupField(
+    const ClassDeclaration& classDeclaration,
+    const std::string& name
+) const {
+    for (
+        const std::unique_ptr<VariableDeclaration>& field :
+        classDeclaration.fields
+    ) {
+        if (
+            field->name != name
+        ) {
+            continue;
+        }
+
+        if (
+            !canAccess(
+                field->visibility,
+                currentPackageName,
+                currentModuleName,
+                &classDeclaration
+            )
+        ) {
+            error(
+                "Field '" +
+                classDeclaration.name +
+                "." +
+                name +
+                "' is not accessible"
+            );
+        }
+
+        return *field;
+    }
+
+    error(
+        "Unknown field '" +
+        classDeclaration.name +
+        "." +
+        name +
+        "'"
+    );
+}
+
+const ClassDeclaration&
+TypeChecker::lookupClass(
+    const std::string& name
+) const {
+    const auto it =
+        classes.find(name);
+
+    if (it == classes.end()) {
+        error(
+            "Unknown class: " +
+            name
+        );
+    }
+
+    const ClassDeclaration* selected =
+        nullptr;
+
+    for (
+        const ClassInfo& info :
+        it->second
+    ) {
+        if (info.declaration == nullptr) {
+            continue;
+        }
+
+        if (
+            !canAccess(
+                info.declaration->visibility,
+                info.location.packageName,
+                info.location.moduleName,
+                nullptr
+            )
+        ) {
+            continue;
+        }
+
+        if (selected != nullptr) {
+            error(
+                "Ambiguous class reference: " +
+                name
+            );
+        }
+
+        selected =
+            info.declaration;
+    }
+
+    if (selected == nullptr) {
+        error(
+            "No accessible class: " +
+            name
+        );
+    }
+
+    return *selected;
+}
+
+const VariableDeclaration&
+TypeChecker::lookupGlobalVariable(
+    const std::string& name
+) const {
+    const auto it =
+        globalVariables.find(name);
+
+    if (it == globalVariables.end()) {
+        error(
+            "Unknown variable: " +
+            name
+        );
+    }
+
+    const VariableDeclaration* selected =
+        nullptr;
+
+    for (
+        const GlobalVariableInfo& info :
+        it->second
+    ) {
+        if (info.declaration == nullptr) {
+            continue;
+        }
+
+        if (
+            !canAccess(
+                info.declaration->visibility,
+                info.location.packageName,
+                info.location.moduleName,
+                nullptr
+            )
+        ) {
+            continue;
+        }
+
+        if (selected != nullptr) {
+            error(
+                "Ambiguous global variable: " +
+                name
+            );
+        }
+
+        selected =
+            info.declaration;
+    }
+
+    if (selected == nullptr) {
+        error(
+            "No accessible global variable: " +
+            name
+        );
+    }
+
+    return *selected;
+}
+
+bool TypeChecker::canAccess(
+    Visibility visibility,
+    const std::string& declarationPackage,
+    const std::string& declarationModule,
+    const ClassDeclaration* declarationClass
+) const {
+    if (declarationClass != nullptr) {
+        if (
+            visibility ==
+            Visibility::Public
+        ) {
+            return true;
+        }
+
+        return (
+            currentClass ==
+            declarationClass
+        );
+    }
+
+    if (
+        declarationPackage ==
+        currentPackageName
+    ) {
+        return true;
+    }
+
+    if (
+        visibility != Visibility::Public
+    ) {
+        return false;
+    }
+
+    return (
+        !declarationModule.empty() &&
+        currentImports.find(
+            declarationModule
+        ) != currentImports.end()
+    );
+}
+
 void TypeChecker::declareVariable(
     const std::string& name,
     const Type& type
 ) {
     if (scopes.empty()) {
-        error("Internal checker error: no variable scope");
+        error(
+            "Internal checker error: no variable scope"
+        );
     }
 
-    VariableTable& currentScope = scopes.back();
+    VariableTable& currentScope =
+        scopes.back();
 
-    if (currentScope.find(name) != currentScope.end()) {
-        error("Variable already declared in this scope: " + name);
+    if (
+        currentScope.find(name) !=
+        currentScope.end()
+    ) {
+        error(
+            "Variable already declared in this scope: " +
+            name
+        );
     }
 
-    currentScope.emplace(name, type);
+    currentScope.emplace(
+        name,
+        type
+    );
 }
 
-Type TypeChecker::lookupVariable(const std::string& name) const {
-    for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
-        const auto variable = it->find(name);
+Type TypeChecker::lookupVariable(
+    const std::string& name
+) const {
+    for (
+        auto it = scopes.rbegin();
+        it != scopes.rend();
+        ++it
+    ) {
+        const auto variable =
+            it->find(name);
 
-        if (variable != it->end()) {
+        if (
+            variable != it->end()
+        ) {
             return variable->second;
         }
     }
 
-    error("Unknown variable: " + name);
+    error(
+        "Unknown variable: " +
+        name
+    );
 }
 
 void TypeChecker::pushScope() {
@@ -822,7 +2924,9 @@ void TypeChecker::pushScope() {
 
 void TypeChecker::popScope() {
     if (scopes.empty()) {
-        error("Internal checker error: scope underflow");
+        error(
+            "Internal checker error: scope underflow"
+        );
     }
 
     scopes.pop_back();
@@ -832,8 +2936,31 @@ bool TypeChecker::sameType(
     const Type& left,
     const Type& right
 ) {
-    return left.valueType == right.valueType &&
-           left.nullable == right.nullable;
+    if (
+        left.valueType !=
+        right.valueType
+    ) {
+        return false;
+    }
+
+    if (
+        left.nullable !=
+        right.nullable
+    ) {
+        return false;
+    }
+
+    if (
+        left.valueType ==
+        ValueType::Object
+    ) {
+        return (
+            left.className ==
+            right.className
+        );
+    }
+
+    return true;
 }
 
 bool TypeChecker::isAssignable(
@@ -844,19 +2971,28 @@ bool TypeChecker::isAssignable(
         return target.nullable;
     }
 
-    if (sameType(target, value.type)) {
+    if (
+        sameType(
+            target,
+            value.type
+        )
+    ) {
         return true;
     }
 
-    // Integer literals have no byte suffix in Kir. Therefore an integer
-    // literal may initialize a byte when it is representable by uint8_t.
-    if (target.valueType == ValueType::Byte &&
+    if (
+        target.valueType ==
+            ValueType::Byte &&
         !target.nullable &&
-        value.type.valueType == ValueType::Int &&
+        value.type.valueType ==
+            ValueType::Int &&
         !value.type.nullable &&
-        value.integerLiteral.has_value()) {
-        return *value.integerLiteral >= 0 &&
-               *value.integerLiteral <= 255;
+        value.integerLiteral.has_value()
+    ) {
+        return (
+            *value.integerLiteral >= 0 &&
+            *value.integerLiteral <= 255
+        );
     }
 
     return false;
@@ -865,10 +3001,15 @@ bool TypeChecker::isAssignable(
 bool TypeChecker::isByteLiteralInRange(
     const IntegerLiteral& expression
 ) {
-    return expression.value >= 0 && expression.value <= 255;
+    return (
+        expression.value >= 0 &&
+        expression.value <= 255
+    );
 }
 
-std::string TypeChecker::typeName(const Type& type) {
+std::string TypeChecker::typeName(
+    const Type& type
+) {
     std::string name;
 
     switch (type.valueType) {
@@ -895,6 +3036,10 @@ std::string TypeChecker::typeName(const Type& type) {
         case ValueType::Char:
             name = "char";
             break;
+
+        case ValueType::Object:
+            name = type.className;
+            break;
     }
 
     if (type.nullable) {
@@ -912,12 +3057,18 @@ std::string TypeChecker::signatureName(
 
     output << name << '(';
 
-    for (std::size_t i = 0; i < parameters.size(); ++i) {
+    for (
+        std::size_t i = 0;
+        i < parameters.size();
+        ++i
+    ) {
         if (i != 0) {
             output << ", ";
         }
 
-        output << typeName(parameters[i]);
+        output << typeName(
+            parameters[i]
+        );
     }
 
     output << ')';
@@ -928,5 +3079,8 @@ std::string TypeChecker::signatureName(
 [[noreturn]] void TypeChecker::error(
     const std::string& message
 ) {
-    throw std::runtime_error("Type error: " + message);
+    throw std::runtime_error(
+        "Type error: " +
+        message
+    );
 }

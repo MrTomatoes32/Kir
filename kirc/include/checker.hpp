@@ -4,16 +4,28 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class TypeChecker {
 public:
     TypeChecker() = default;
 
-    void check(const Program& program);
+    void check(
+        const Program& program
+    );
+
+    void check(
+        const Program& program,
+        const std::unordered_map<
+            std::string,
+            std::unique_ptr<Program>
+        >& modules
+    );
 
 private:
     struct ExpressionInfo {
@@ -22,71 +34,312 @@ private:
         std::optional<std::int64_t> integerLiteral;
     };
 
-    using VariableTable = std::unordered_map<std::string, Type>;
+    struct DeclarationLocation {
+        std::string packageName;
+        std::string moduleName;
+    };
+
+    struct ClassInfo {
+        const ClassDeclaration* declaration = nullptr;
+        DeclarationLocation location;
+    };
+
+    struct FunctionInfo {
+        const FunctionDeclaration* declaration = nullptr;
+        DeclarationLocation location;
+    };
+
+    struct GlobalVariableInfo {
+        const VariableDeclaration* declaration = nullptr;
+        DeclarationLocation location;
+    };
+
+    using VariableTable =
+        std::unordered_map<std::string, Type>;
 
     std::unordered_map<
         std::string,
-        std::vector<const FunctionDeclaration*>
+        std::vector<FunctionInfo>
     > functions;
+
+    std::unordered_map<
+        std::string,
+        std::vector<ClassInfo>
+    > classes;
+
+    std::unordered_map<
+        std::string,
+        std::vector<GlobalVariableInfo>
+    > globalVariables;
+
+    std::unordered_map<
+        const FunctionDeclaration*,
+        DeclarationLocation
+    > functionLocations;
+
+    std::unordered_map<
+        const ClassDeclaration*,
+        DeclarationLocation
+    > classLocations;
+
+    std::unordered_map<
+        const VariableDeclaration*,
+        DeclarationLocation
+    > variableLocations;
 
     std::vector<VariableTable> scopes;
 
     const FunctionDeclaration* currentFunction = nullptr;
+    const ClassDeclaration* currentClass = nullptr;
 
-    void collectFunctions(const Program& program);
-    void checkTopLevelStatement(const Statement& statement);
-    void checkStatement(const Statement& statement);
-    ExpressionInfo checkExpression(const Expression& expression);
+    const Program* currentProgram = nullptr;
 
-    void checkPrintln(const Println& statement);
-    void checkVariableDeclaration(const VariableDeclaration& statement);
-    void checkAssignment(const Assignment& statement);
-    void checkIf(const IfStatement& statement);
-    void checkWhile(const WhileStatement& statement);
-    void checkFor(const ForStatement& statement);
-    void checkBreak(const BreakStatement& statement);
-    void checkContinue(const ContinueStatement& statement);
-    void checkReturn(const ReturnStatement& statement);
-    void checkFunction(const FunctionDeclaration& statement);
+    std::string currentPackageName;
+    std::string currentModuleName;
 
-    ExpressionInfo checkIntegerLiteral(const IntegerLiteral& expression);
-    ExpressionInfo checkFloatLiteral(const FloatLiteral& expression);
-    ExpressionInfo checkStringLiteral(const StringLiteral& expression);
-    ExpressionInfo checkCharLiteral(const CharLiteral& expression);
-    ExpressionInfo checkBoolLiteral(const BoolLiteral& expression);
-    ExpressionInfo checkNullLiteral(const NullLiteral& expression);
-    ExpressionInfo checkIdentifier(const Identifier& expression);
-    ExpressionInfo checkBinaryExpression(const BinaryExpression& expression);
-    ExpressionInfo checkComparisonExpression(const ComparisonExpression& expression);
-    ExpressionInfo checkLogicalExpression(const LogicalExpression& expression);
-    ExpressionInfo checkUnaryExpression(const UnaryExpression& expression);
-    ExpressionInfo checkIsExpression(const IsExpression& expression);
-    ExpressionInfo checkRangeExpression(const RangeExpression& expression);
-    ExpressionInfo checkCallExpression(const CallExpression& expression);
+    std::unordered_set<std::string> currentImports;
+
+    const std::unordered_map<
+        std::string,
+        std::unique_ptr<Program>
+    >* moduleGraph = nullptr;
+
+    void checkProgram(
+        const Program& program
+    );
+
+    void prepareModules(
+        const std::unordered_map<
+            std::string,
+            std::unique_ptr<Program>
+        >& modules
+    );
+
+    void collectFunctions(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectClasses(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectGlobalVariables(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void checkTopLevelStatement(
+        const Statement& statement
+    );
+
+    void checkStatement(
+        const Statement& statement
+    );
+
+    ExpressionInfo checkExpression(
+        const Expression& expression
+    );
+
+    void checkPrintln(
+        const Println& statement
+    );
+
+    void checkExpressionStatement(
+        const ExpressionStatement& statement
+    );
+
+    void checkVariableDeclaration(
+        const VariableDeclaration& statement
+    );
+
+    void checkAssignment(
+        const Assignment& statement
+    );
+
+    void checkIf(
+        const IfStatement& statement
+    );
+
+    void checkWhile(
+        const WhileStatement& statement
+    );
+
+    void checkFor(
+        const ForStatement& statement
+    );
+
+    void checkBreak(
+        const BreakStatement& statement
+    );
+
+    void checkContinue(
+        const ContinueStatement& statement
+    );
+
+    void checkReturn(
+        const ReturnStatement& statement
+    );
+
+    void checkFunction(
+        const FunctionDeclaration& statement
+    );
+
+    void checkClass(
+        const ClassDeclaration& statement
+    );
+
+    ExpressionInfo checkIntegerLiteral(
+        const IntegerLiteral& expression
+    );
+
+    ExpressionInfo checkFloatLiteral(
+        const FloatLiteral& expression
+    );
+
+    ExpressionInfo checkStringLiteral(
+        const StringLiteral& expression
+    );
+
+    ExpressionInfo checkCharLiteral(
+        const CharLiteral& expression
+    );
+
+    ExpressionInfo checkBoolLiteral(
+        const BoolLiteral& expression
+    );
+
+    ExpressionInfo checkNullLiteral(
+        const NullLiteral& expression
+    );
+
+    ExpressionInfo checkIdentifier(
+        const Identifier& expression
+    );
+
+    ExpressionInfo checkMemberAccessExpression(
+        const MemberAccessExpression& expression
+    );
+
+    ExpressionInfo checkThisExpression(
+        const ThisExpression& expression
+    );
+
+    ExpressionInfo checkNewExpression(
+        const NewExpression& expression
+    );
+
+    ExpressionInfo checkBinaryExpression(
+        const BinaryExpression& expression
+    );
+
+    ExpressionInfo checkComparisonExpression(
+        const ComparisonExpression& expression
+    );
+
+    ExpressionInfo checkLogicalExpression(
+        const LogicalExpression& expression
+    );
+
+    ExpressionInfo checkUnaryExpression(
+        const UnaryExpression& expression
+    );
+
+    ExpressionInfo checkIsExpression(
+        const IsExpression& expression
+    );
+
+    ExpressionInfo checkRangeExpression(
+        const RangeExpression& expression
+    );
+
+    ExpressionInfo checkCallExpression(
+        const CallExpression& expression
+    );
 
     const FunctionDeclaration& resolveFunction(
         const std::string& name,
         const std::vector<ExpressionInfo>& arguments
     ) const;
 
-    void declareVariable(const std::string& name, const Type& type);
-    Type lookupVariable(const std::string& name) const;
+    const FunctionDeclaration& resolveMethod(
+        const ClassDeclaration& classDeclaration,
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
+    const VariableDeclaration& lookupField(
+        const ClassDeclaration& classDeclaration,
+        const std::string& name
+    ) const;
+
+    const ClassDeclaration& lookupClass(
+        const std::string& name
+    ) const;
+
+    const VariableDeclaration& lookupGlobalVariable(
+        const std::string& name
+    ) const;
+
+    void declareVariable(
+        const std::string& name,
+        const Type& type
+    );
+
+    Type lookupVariable(
+        const std::string& name
+    ) const;
+
+    bool canAccess(
+        Visibility visibility,
+        const std::string& declarationPackage,
+        const std::string& declarationModule,
+        const ClassDeclaration* declarationClass
+    ) const;
+
+    static std::string moduleNameFromPath(
+        const std::string& modulePath
+    );
+
+    static std::string moduleNameFromProgram(
+        const Program& program,
+        const std::string& modulePath
+    );
+
+    static bool sameSignature(
+        const FunctionDeclaration& left,
+        const FunctionDeclaration& right
+    );
 
     void pushScope();
+
     void popScope();
 
-    static bool sameType(const Type& left, const Type& right);
+    static bool sameType(
+        const Type& left,
+        const Type& right
+    );
+
     static bool isAssignable(
         const Type& target,
         const ExpressionInfo& value
     );
-    static bool isByteLiteralInRange(const IntegerLiteral& expression);
 
-    static std::string typeName(const Type& type);
+    static bool isByteLiteralInRange(
+        const IntegerLiteral& expression
+    );
+
+    static std::string typeName(
+        const Type& type
+    );
+
     static std::string signatureName(
         const std::string& name,
         const std::vector<Type>& parameters
     );
 
-    [[noreturn]] static void error(const std::string& message);
+    [[noreturn]] static void error(
+        const std::string& message
+    );
 };
