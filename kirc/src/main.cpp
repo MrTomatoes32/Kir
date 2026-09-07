@@ -62,11 +62,63 @@ int main(int argc, char* argv[]) {
                 loader.getModules()
             );
 
-        std::filesystem::path outputPath =
-            inputPath;
+        std::filesystem::path outputDirectory =
+            sourceRoot;
 
-        if (outputPath.extension() == ".kir") {
-            outputPath.replace_extension(".bkir");
+        if (!program.packageName.empty()) {
+            std::size_t start = 0;
+
+            while (
+                start <
+                program.packageName.size()
+            ) {
+                const std::size_t separator =
+                    program.packageName.find(
+                        '.',
+                        start
+                    );
+
+                const std::size_t length =
+                    separator == std::string::npos
+                        ? program.packageName.size() - start
+                        : separator - start;
+
+                const std::string component =
+                    program.packageName.substr(
+                        start,
+                        length
+                    );
+
+                outputDirectory /=
+                    component;
+
+                if (
+                    separator ==
+                    std::string::npos
+                ) {
+                    break;
+                }
+
+                start =
+                    separator + 1;
+            }
+        }
+
+        std::filesystem::create_directories(
+            outputDirectory
+        );
+
+        std::filesystem::path outputPath =
+            outputDirectory /
+            inputPath.filename();
+
+        if (
+            outputPath.extension() ==
+            ".kir"
+        ) {
+            outputPath.replace_extension(
+                ".bkir"
+            );
         }
         else {
             outputPath += ".bkir";
@@ -86,7 +138,9 @@ int main(int argc, char* argv[]) {
 
         return 0;
     }
-    catch (const std::exception& error) {
+    catch (
+        const std::exception& error
+    ) {
         std::cerr
             << "kirc: compilation failed: "
             << error.what()

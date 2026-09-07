@@ -26,6 +26,24 @@ struct ObjectReference {
     }
 };
 
+struct ArrayReference {
+    std::uint32_t index = 0;
+
+    friend bool operator==(
+        const ArrayReference& left,
+        const ArrayReference& right
+    ) {
+        return left.index == right.index;
+    }
+
+    friend bool operator!=(
+        const ArrayReference& left,
+        const ArrayReference& right
+    ) {
+        return left.index != right.index;
+    }
+};
+
 using RegisterValue = std::variant<
     std::int64_t,
     double,
@@ -34,7 +52,8 @@ using RegisterValue = std::variant<
     char32_t,
     NullValue,
     std::uint8_t,
-    ObjectReference
+    ObjectReference,
+    ArrayReference
 >;
 
 struct ObjectInstance {
@@ -43,12 +62,19 @@ struct ObjectInstance {
     std::vector<RegisterValue> fields;
 };
 
+struct ArrayInstance {
+    ValueType elementType = ValueType::Int;
+
+    std::vector<RegisterValue> elements;
+};
+
 class VM {
 public:
     VM() = default;
 
     void run(
-        const Bytecode& bytecode
+        const Bytecode& bytecode,
+        const std::vector<std::string>& arguments
     );
 
 private:
@@ -72,6 +98,8 @@ private:
 
     std::vector<ObjectInstance> objects;
 
+    std::vector<ArrayInstance> arrays;
+
     std::vector<Frame> callStack;
 
     void checkRegister(
@@ -94,6 +122,19 @@ private:
 
     const ObjectInstance& getObject(
         const ObjectReference& reference
+    ) const;
+
+    ArrayInstance& getArray(
+        const ArrayReference& reference
+    );
+
+    const ArrayInstance& getArray(
+        const ArrayReference& reference
+    ) const;
+
+    std::size_t getArrayIndex(
+        const RegisterValue& value,
+        const char* operation
     ) const;
 
     void execute(

@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 static std::uint8_t readUInt8(
     std::ifstream& input
@@ -447,7 +448,7 @@ int main(
 ) {
     if (argc < 2) {
         std::cerr
-            << "Usage: kvm <file.bkir>\n";
+            << "Usage: kvm <file.bkir> [args...]\n";
 
         return 1;
     }
@@ -459,10 +460,23 @@ int main(
         Bytecode bytecode =
             readBytecode(path);
 
+        std::vector<std::string> arguments;
+
+        for (
+            int i = 2;
+            i < argc;
+            ++i
+        ) {
+            arguments.emplace_back(
+                argv[i]
+            );
+        }
+
         VM vm;
 
         vm.run(
-            bytecode
+            bytecode,
+            arguments
         );
 
         return 0;

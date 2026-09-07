@@ -25,9 +25,10 @@ private:
     const Token& expect(TokenKind kind);
 
     std::unique_ptr<Statement> parseStatement();
+
     std::unique_ptr<Statement> parseClass(
-    Visibility visibility = Visibility::Private
-);
+        Visibility visibility = Visibility::Private
+    );
 
     std::unique_ptr<Statement> parsePackage();
     std::unique_ptr<Statement> parseImport();
@@ -40,17 +41,21 @@ private:
     std::unique_ptr<Expression> parseMultiplication();
     std::unique_ptr<Expression> parseUnary();
     std::unique_ptr<Expression> parsePrimary();
+
     std::unique_ptr<Expression> parsePostfix(
         std::unique_ptr<Expression> expression
     );
 
     std::unique_ptr<Expression> parseRange();
     std::unique_ptr<Expression> parseNew();
+    std::unique_ptr<Expression> parseArrayLiteral();
 
     std::unique_ptr<Statement> parsePrintln();
+
     std::unique_ptr<Statement> parseVariableDeclaration(
         Visibility visibility = Visibility::Private
     );
+
     std::unique_ptr<Statement> parseAssignment();
     std::unique_ptr<Statement> parseIf();
     std::unique_ptr<Statement> parseWhile();
@@ -58,6 +63,7 @@ private:
     std::unique_ptr<Statement> parseBreak();
     std::unique_ptr<Statement> parseContinue();
     std::unique_ptr<Statement> parseReturn();
+
     std::unique_ptr<Statement> parseFunction(
         Visibility visibility = Visibility::Private
     );

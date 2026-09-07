@@ -1,0 +1,11 @@
+fun main(args: string[]) {
+    let value = args[0]
+
+    if (value is int) {
+        println(1)
+    }
+
+    if (value is float) {
+        println(0.1)
+    }
+}

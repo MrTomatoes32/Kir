@@ -39,5 +39,10 @@ enum class OpCode : std::uint8_t {
     GET_FIELD  = 0x26,
     SET_FIELD  = 0x27,
 
+    NEW_ARRAY  = 0x28,
+    GET_INDEX  = 0x29,
+    SET_INDEX  = 0x2A,
+    ARRAY_LENGTH = 0x2B,
+
     RETURN     = 0x30
 };

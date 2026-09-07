@@ -53,6 +53,20 @@ OpCode compoundOpcode(
 }
 
 Bytecode BytecodeGenerator::generate(
+    const Program& program
+) {
+    static const std::unordered_map<
+        std::string,
+        std::unique_ptr<Program>
+    > emptyModules;
+
+    return generate(
+        program,
+        emptyModules
+    );
+}
+
+Bytecode BytecodeGenerator::generate(
     const Program& program,
     const std::unordered_map<
         std::string,
@@ -67,6 +81,7 @@ Bytecode BytecodeGenerator::generate(
 
     functions.clear();
     functionDeclarations.clear();
+    functionLocations.clear();
     functionIndices.clear();
 
     methods.clear();
@@ -75,6 +90,7 @@ Bytecode BytecodeGenerator::generate(
 
     classes.clear();
     classDeclarations.clear();
+    classLocations.clear();
     classIndices.clear();
 
     loopStack.clear();
@@ -86,21 +102,6 @@ Bytecode BytecodeGenerator::generate(
     currentClass = nullptr;
 
     thisRegister = 0;
-
-    /*
-     * The entry program is always generated.
-     *
-     * At the moment the bytecode generator still keeps
-     * the execution model where top-level executable
-     * statements of the entry module form the entry body.
-     *
-     * Imported modules are registered below so their
-     * declarations can participate in code generation.
-     */
-
-    // ---------------------------------------------------------
-    // Register classes from all loaded modules.
-    // ---------------------------------------------------------
 
     auto registerClassesFromProgram =
         [this](const Program& module) {
@@ -125,14 +126,6 @@ Bytecode BytecodeGenerator::generate(
                     continue;
                 }
 
-                /*
-                 * registerClass() currently uses class name
-                 * as its lookup key, so duplicate class names
-                 * across modules are not representable here yet.
-                 *
-                 * The checker is responsible for rejecting
-                 * ambiguous references before code generation.
-                 */
                 registerClass(
                     *classDeclaration
                 );
@@ -146,9 +139,6 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
-    /*
-     * Register imported modules first.
-     */
     for (
         const auto& [moduleName, module] :
         modules
@@ -166,16 +156,9 @@ Bytecode BytecodeGenerator::generate(
         );
     }
 
-    /*
-     * Register the entry module last.
-     */
     registerClassesFromProgram(
         program
     );
-
-    // ---------------------------------------------------------
-    // Register top-level functions from all loaded modules.
-    // ---------------------------------------------------------
 
     auto registerFunctionsFromProgram =
         [this](const Program& module) {
@@ -253,9 +236,6 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
-    /*
-     * Imported modules.
-     */
     for (
         const auto& [moduleName, module] :
         modules
@@ -273,16 +253,9 @@ Bytecode BytecodeGenerator::generate(
         );
     }
 
-    /*
-     * Entry module.
-     */
     registerFunctionsFromProgram(
         program
     );
-
-    // ---------------------------------------------------------
-    // Register methods from all loaded modules.
-    // ---------------------------------------------------------
 
     auto registerMethodsFromProgram =
         [this](const Program& module) {
@@ -366,9 +339,6 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
-    /*
-     * Imported modules.
-     */
     for (
         const auto& [moduleName, module] :
         modules
@@ -386,16 +356,9 @@ Bytecode BytecodeGenerator::generate(
         );
     }
 
-    /*
-     * Entry module.
-     */
     registerMethodsFromProgram(
         program
     );
-
-    // ---------------------------------------------------------
-    // Jump over function and method bodies.
-    // ---------------------------------------------------------
 
     const std::size_t jumpToMain =
         bytecode.instructions.size();
@@ -407,10 +370,6 @@ Bytecode BytecodeGenerator::generate(
         0,
         0
     });
-
-    // ---------------------------------------------------------
-    // Generate functions from imported modules.
-    // ---------------------------------------------------------
 
     auto generateFunctionsFromProgram =
         [this](const Program& module) {
@@ -466,16 +425,9 @@ Bytecode BytecodeGenerator::generate(
         );
     }
 
-    /*
-     * Generate functions from entry module.
-     */
     generateFunctionsFromProgram(
         program
     );
-
-    // ---------------------------------------------------------
-    // Generate methods from imported modules.
-    // ---------------------------------------------------------
 
     auto generateMethodsFromProgram =
         [this](const Program& module) {
@@ -536,16 +488,9 @@ Bytecode BytecodeGenerator::generate(
         );
     }
 
-    /*
-     * Generate methods from entry module.
-     */
     generateMethodsFromProgram(
         program
     );
-
-    // ---------------------------------------------------------
-    // Entry body.
-    // ---------------------------------------------------------
 
     const std::size_t mainAddress =
         bytecode.instructions.size();
@@ -555,14 +500,6 @@ Bytecode BytecodeGenerator::generate(
             mainAddress
         );
 
-    /*
-     * At this stage the compiler still treats
-     * top-level executable statements in the entry
-     * module as the entry body.
-     *
-     * Function and class declarations themselves
-     * are skipped.
-     */
     for (
         const auto& statement :
         program.statements
@@ -1087,6 +1024,17 @@ std::uint8_t BytecodeGenerator::generateExpression(
 
     if (
         const auto* value =
+            dynamic_cast<const IndexExpression*>(
+                &expression
+            )
+    ) {
+        return generateIndexExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
             dynamic_cast<const ThisExpression*>(
                 &expression
             )
@@ -1101,6 +1049,27 @@ std::uint8_t BytecodeGenerator::generateExpression(
             )
     ) {
         return generateNewExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const NewArrayExpression*>(
+                &expression
+            )
+    ) {
+        return generateNewArrayExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const ArrayLiteralExpression*>(
+                &expression
+            )
+    ) {
+        return generateArrayLiteralExpression(
+            *value,
+            expectedType
+        );
     }
 
     if (
@@ -1182,7 +1151,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
         expectedType != nullptr &&
         expectedType->valueType ==
             ValueType::Byte &&
-        !expectedType->nullable
+        !expectedType->nullable &&
+        !expectedType->isArray
     ) {
         if (
             expression.value < 0 ||
@@ -1361,14 +1331,45 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
 std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
     const MemberAccessExpression& expression
 ) {
+    if (expression.object == nullptr) {
+        throw std::runtime_error(
+            "Member access requires an object"
+        );
+    }
+
     const ExpressionInfo objectInfo =
         expressionInfo(
             *expression.object
         );
 
+    if (expression.member == "length") {
+        if (!objectInfo.type.isArray) {
+            throw std::runtime_error(
+                "Property 'length' requires an array"
+            );
+        }
+
+        const std::uint8_t objectRegister =
+            generateExpression(
+                *expression.object
+            );
+
+        const std::uint8_t destination =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::ARRAY_LENGTH,
+            destination,
+            objectRegister
+        });
+
+        return destination;
+    }
+
     if (
         objectInfo.type.valueType !=
-        ValueType::Object
+        ValueType::Object ||
+        objectInfo.type.isArray
     ) {
         throw std::runtime_error(
             "Member access requires an object"
@@ -1411,10 +1412,75 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
     return destination;
 }
 
+std::uint8_t BytecodeGenerator::generateIndexExpression(
+    const IndexExpression& expression
+) {
+    if (
+        expression.object == nullptr ||
+        expression.index == nullptr
+    ) {
+        throw std::runtime_error(
+            "Invalid index expression"
+        );
+    }
+
+    const ExpressionInfo objectInfo =
+        expressionInfo(
+            *expression.object
+        );
+
+    if (!objectInfo.type.isArray) {
+        throw std::runtime_error(
+            "Indexing requires an array"
+        );
+    }
+
+    const ExpressionInfo indexInfo =
+        expressionInfo(
+            *expression.index
+        );
+
+    if (
+        indexInfo.type.valueType !=
+            ValueType::Int ||
+        indexInfo.type.nullable ||
+        indexInfo.type.isArray
+    ) {
+        throw std::runtime_error(
+            "Array index must be a non-nullable int"
+        );
+    }
+
+    const std::uint8_t objectRegister =
+        generateExpression(
+            *expression.object
+        );
+
+    const std::uint8_t indexRegister =
+        generateExpression(
+            *expression.index
+        );
+
+    const std::uint8_t destination =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::GET_INDEX,
+        destination,
+        objectRegister,
+        indexRegister
+    });
+
+    return destination;
+}
+
 std::uint8_t BytecodeGenerator::generateThisExpression(
     const ThisExpression&
 ) {
-    if (!insideFunction || currentClass == nullptr) {
+    if (
+        !insideFunction ||
+        currentClass == nullptr
+    ) {
         throw std::runtime_error(
             "'this' is only available inside a method"
         );
@@ -1448,15 +1514,15 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         classInfo.id
     });
 
+    const ClassDeclaration& classDeclaration =
+        lookupClass(
+            classInfo.name
+        );
+
     for (
-        const auto& field :
+        const FieldInfo& field :
         classInfo.fields
     ) {
-        const ClassDeclaration& classDeclaration =
-            lookupClass(
-                classInfo.name
-            );
-
         const VariableDeclaration& declaration =
             *classDeclaration.fields[field.index];
 
@@ -1480,6 +1546,294 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
     }
 
     return objectRegister;
+}
+
+std::uint8_t BytecodeGenerator::generateNewArrayExpression(
+    const NewArrayExpression& expression
+) {
+    if (expression.dimensions.empty()) {
+        throw std::runtime_error(
+            "Array creation requires at least one dimension"
+        );
+    }
+
+    for (const auto& dimension : expression.dimensions) {
+        if (dimension == nullptr) {
+            throw std::runtime_error(
+                "Invalid array dimension"
+            );
+        }
+
+        const ExpressionInfo dimensionInfo =
+            expressionInfo(*dimension);
+
+        if (
+            dimensionInfo.type.valueType != ValueType::Int ||
+            dimensionInfo.type.nullable ||
+            dimensionInfo.type.isArray
+        ) {
+            throw std::runtime_error(
+                "Array dimension must be a non-nullable int"
+            );
+        }
+    }
+
+    if (expression.dimensions.size() == 1) {
+        const Type* sizeExpectedType = nullptr;
+
+        const std::uint8_t sizeRegister =
+            generateExpression(
+                *expression.dimensions[0],
+                sizeExpectedType
+            );
+
+        const std::uint8_t destination =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::NEW_ARRAY,
+            destination,
+            sizeRegister,
+            0,
+            0
+        });
+
+        return destination;
+    }
+
+    const auto* outerSizeLiteral =
+        dynamic_cast<const IntegerLiteral*>(
+            expression.dimensions[0].get()
+        );
+
+    if (outerSizeLiteral == nullptr) {
+        throw std::runtime_error(
+            "Multidimensional array outer dimension must currently be an integer literal"
+        );
+    }
+
+    if (outerSizeLiteral->value < 0) {
+        throw std::runtime_error(
+            "Array dimension cannot be negative"
+        );
+    }
+
+    const Type* outerSizeExpectedType = nullptr;
+
+    const std::uint8_t outerSizeRegister =
+        generateExpression(
+            *expression.dimensions[0],
+            outerSizeExpectedType
+        );
+
+    const std::uint8_t outerRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::NEW_ARRAY,
+        outerRegister,
+        outerSizeRegister,
+        0,
+        0
+    });
+
+    const std::size_t outerSize =
+        static_cast<std::size_t>(
+            outerSizeLiteral->value
+        );
+
+    for (std::size_t index = 0; index < outerSize; ++index) {
+        NewArrayExpression innerExpression;
+        innerExpression.elementType = expression.elementType;
+
+        for (
+            std::size_t dimensionIndex = 1;
+            dimensionIndex < expression.dimensions.size();
+            ++dimensionIndex
+        ) {
+            const auto* literal =
+                dynamic_cast<const IntegerLiteral*>(
+                    expression.dimensions[dimensionIndex].get()
+                );
+
+            if (literal == nullptr) {
+                throw std::runtime_error(
+                    "Multidimensional array dimensions must currently be integer literals"
+                );
+            }
+
+            auto copiedLiteral =
+                std::make_unique<IntegerLiteral>();
+
+            copiedLiteral->value = literal->value;
+
+            innerExpression.dimensions.push_back(
+                std::move(copiedLiteral)
+            );
+        }
+
+        const std::uint8_t innerRegister =
+            generateNewArrayExpression(innerExpression);
+
+        const auto indexConstant =
+            bytecode.constantPool.add(
+                static_cast<std::int64_t>(index)
+            );
+
+        const std::uint8_t indexRegister =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            indexRegister,
+            0,
+            0,
+            indexConstant
+        });
+
+        bytecode.instructions.push_back({
+            OpCode::SET_INDEX,
+            innerRegister,
+            outerRegister,
+            indexRegister,
+            0
+        });
+    }
+
+    return outerRegister;
+}
+
+std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
+    const ArrayLiteralExpression& expression,
+    const Type* expectedType
+) {
+    if (
+        expectedType != nullptr &&
+        !expectedType->isArray
+    ) {
+        throw std::runtime_error(
+            "Array literal requires an array type"
+        );
+    }
+
+    if (
+        expression.elements.size() >
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Array literal is too large"
+        );
+    }
+
+    if (
+        expectedType != nullptr &&
+        expectedType->elementType == nullptr
+    ) {
+        throw std::runtime_error(
+            "Invalid expected array type"
+        );
+    }
+
+    Type elementType;
+
+    if (expectedType != nullptr) {
+        elementType =
+            *expectedType->elementType;
+    }
+    else if (!expression.elements.empty()) {
+        elementType =
+            expressionInfo(
+                *expression.elements.front()
+            ).type;
+    }
+    else {
+        throw std::runtime_error(
+            "Cannot infer type of empty array literal"
+        );
+    }
+
+    const std::uint16_t sizeConstant =
+        bytecode.constantPool.add(
+            static_cast<std::int64_t>(
+                expression.elements.size()
+            )
+        );
+
+    const std::uint8_t sizeRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        sizeRegister,
+        0,
+        0,
+        sizeConstant
+    });
+
+    const std::uint8_t arrayRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::NEW_ARRAY,
+        arrayRegister,
+        sizeRegister,
+        0,
+        0
+    });
+
+    for (
+        std::size_t i = 0;
+        i < expression.elements.size();
+        ++i
+    ) {
+        const auto& element =
+            expression.elements[i];
+
+        if (element == nullptr) {
+            throw std::runtime_error(
+                "Invalid array literal element"
+            );
+        }
+
+        const std::int64_t indexValue =
+            static_cast<std::int64_t>(i);
+
+        const std::uint16_t indexConstant =
+            bytecode.constantPool.add(
+                indexValue
+            );
+
+        const std::uint8_t indexRegister =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            indexRegister,
+            0,
+            0,
+            indexConstant
+        });
+
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *element,
+                &elementType
+            );
+
+        // SET_INDEX:
+        // dst  = value
+        // src1 = array
+        // src2 = index
+        bytecode.instructions.push_back({
+            OpCode::SET_INDEX,
+            valueRegister,
+            arrayRegister,
+            indexRegister,
+            0
+        });
+    }
+
+    return arrayRegister;
 }
 
 std::uint8_t BytecodeGenerator::generateBinaryExpression(
@@ -1659,9 +2013,15 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
     const std::uint8_t destination =
         allocateRegister();
 
+    if (expression.type.isArray) {
+        throw std::runtime_error(
+            "Array type checks are not yet implemented in bytecode"
+        );
+    }
+
     std::uint16_t typeCode;
 
-    switch (expression.type) {
+    switch (expression.type.valueType) {
         case ValueType::Int:
             typeCode = 0;
             break;
@@ -1686,9 +2046,9 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
             typeCode = 5;
             break;
 
-        default:
+        case ValueType::Object:
             throw std::runtime_error(
-                "Unsupported type in is expression"
+                "Object type checks are not yet implemented in bytecode"
             );
     }
 
@@ -1765,8 +2125,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         );
     }
 
-    std::vector<std::uint8_t> argumentRegisters;
-
     std::uint16_t functionIndex = 0;
 
     const FunctionDeclaration* function =
@@ -1780,17 +2138,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             );
 
         function = &resolved;
-
-        std::vector<Type> parameterTypes;
-
-        for (
-            const auto& parameter :
-            function->parameters
-        ) {
-            parameterTypes.push_back(
-                parameter.type
-            );
-        }
 
         const auto functionIndexIt =
             functionIndices.find(
@@ -1825,11 +2172,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             i < expression.arguments.size();
             ++i
         ) {
-            argumentRegisters.push_back(
-                generateExpression(
-                    *expression.arguments[i],
-                    &function->parameters[i].type
-                )
+            generateExpression(
+                *expression.arguments[i],
+                &function->parameters[i].type
             );
         }
     }
@@ -1841,7 +2186,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
         if (
             objectInfo.type.valueType !=
-            ValueType::Object
+                ValueType::Object ||
+            objectInfo.type.isArray
         ) {
             throw std::runtime_error(
                 "Method call requires an object"
@@ -1885,10 +2231,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         functionIndex =
             methodIndexIt->second;
 
-        argumentRegisters.push_back(
-            generateExpression(
-                *memberAccess->object
-            )
+        generateExpression(
+            *memberAccess->object
         );
 
         for (
@@ -1896,11 +2240,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             i < expression.arguments.size();
             ++i
         ) {
-            argumentRegisters.push_back(
-                generateExpression(
-                    *expression.arguments[i],
-                    &function->parameters[i].type
-                )
+            generateExpression(
+                *expression.arguments[i],
+                &function->parameters[i].type
             );
         }
 
@@ -1919,11 +2261,35 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     }
 
     if (
-        argumentRegisters.size() >
+        expression.arguments.size() +
+        (memberAccess != nullptr ? 1 : 0) >
         std::numeric_limits<std::uint8_t>::max()
     ) {
         throw std::runtime_error(
             "Too many function arguments"
+        );
+    }
+
+    std::vector<std::uint8_t> argumentRegisters;
+
+    if (memberAccess != nullptr) {
+        argumentRegisters.push_back(
+            generateExpression(
+                *memberAccess->object
+            )
+        );
+    }
+
+    for (
+        std::size_t i = 0;
+        i < expression.arguments.size();
+        ++i
+    ) {
+        argumentRegisters.push_back(
+            generateExpression(
+                *expression.arguments[i],
+                &function->parameters[i].type
+            )
         );
     }
 
@@ -1996,7 +2362,11 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 void BytecodeGenerator::generateVariableDeclaration(
     const VariableDeclaration& statement
 ) {
-    if (variables.contains(statement.name)) {
+    if (
+        variables.contains(
+            statement.name
+        )
+    ) {
         throw std::runtime_error(
             "Variable '" +
             statement.name +
@@ -2124,6 +2494,132 @@ void BytecodeGenerator::generateAssignment(
         return;
     }
 
+    if (
+        const auto* indexExpression =
+            dynamic_cast<const IndexExpression*>(
+                statement.target.get()
+            )
+    ) {
+        if (
+            indexExpression->object == nullptr ||
+            indexExpression->index == nullptr
+        ) {
+            throw std::runtime_error(
+                "Invalid index assignment"
+            );
+        }
+
+        const ExpressionInfo objectInfo =
+            expressionInfo(
+                *indexExpression->object
+            );
+
+        if (!objectInfo.type.isArray) {
+            throw std::runtime_error(
+                "Index assignment requires an array"
+            );
+        }
+
+        if (objectInfo.type.elementType == nullptr) {
+            throw std::runtime_error(
+                "Invalid array type"
+            );
+        }
+
+        const Type elementType =
+            *objectInfo.type.elementType;
+
+        const ExpressionInfo indexInfo =
+            expressionInfo(
+                *indexExpression->index
+            );
+
+        if (
+            indexInfo.type.valueType !=
+                ValueType::Int ||
+            indexInfo.type.nullable ||
+            indexInfo.type.isArray
+        ) {
+            throw std::runtime_error(
+                "Array index must be a non-nullable int"
+            );
+        }
+
+        const std::uint8_t objectRegister =
+            generateExpression(
+                *indexExpression->object
+            );
+
+        const std::uint8_t indexRegister =
+            generateExpression(
+                *indexExpression->index
+            );
+
+        if (!statement.compound) {
+            const std::uint8_t valueRegister =
+                generateExpression(
+                    *statement.value,
+                    &elementType
+                );
+
+            // SET_INDEX:
+            // dst  = value
+            // src1 = array
+            // src2 = index
+            bytecode.instructions.push_back({
+                OpCode::SET_INDEX,
+                valueRegister,
+                objectRegister,
+                indexRegister,
+                0
+            });
+
+            return;
+        }
+
+        const std::uint8_t currentValueRegister =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::GET_INDEX,
+            currentValueRegister,
+            objectRegister,
+            indexRegister
+        });
+
+        const std::uint8_t rightRegister =
+            generateExpression(
+                *statement.value,
+                &elementType
+            );
+
+        const std::uint8_t destination =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            compoundOpcode(
+                statement.operatorType
+            ),
+            destination,
+            currentValueRegister,
+            rightRegister
+        });
+
+        // SET_INDEX:
+        // dst  = value
+        // src1 = array
+        // src2 = index
+        bytecode.instructions.push_back({
+            OpCode::SET_INDEX,
+            destination,
+            objectRegister,
+            indexRegister,
+            0
+        });
+
+        return;
+    }
+
     const auto* memberAccess =
         dynamic_cast<
             const MemberAccessExpression*
@@ -2133,7 +2629,7 @@ void BytecodeGenerator::generateAssignment(
 
     if (memberAccess == nullptr) {
         throw std::runtime_error(
-            "Assignment target must be a variable or object field"
+            "Assignment target must be a variable, object field, or array element"
         );
     }
 
@@ -2144,7 +2640,8 @@ void BytecodeGenerator::generateAssignment(
 
     if (
         objectInfo.type.valueType !=
-        ValueType::Object
+            ValueType::Object ||
+        objectInfo.type.isArray
     ) {
         throw std::runtime_error(
             "Member assignment requires an object"
@@ -2154,6 +2651,12 @@ void BytecodeGenerator::generateAssignment(
     if (objectInfo.type.nullable) {
         throw std::runtime_error(
             "Cannot assign a member on nullable object"
+        );
+    }
+
+    if (memberAccess->member == "length") {
+        throw std::runtime_error(
+            "Array length is read-only"
         );
     }
 
@@ -2712,6 +3215,7 @@ void BytecodeGenerator::generateFunction(
                 Type{
                     ValueType::Object,
                     false,
+                    false,
                     classDeclaration->name
                 }
             }
@@ -2984,6 +3488,23 @@ BytecodeGenerator::expressionInfo(
                 *value->object
             );
 
+        if (value->member == "length") {
+            if (!object.type.isArray) {
+                throw std::runtime_error(
+                    "Property 'length' requires an array"
+                );
+            }
+
+            return {
+                Type{
+                    ValueType::Int,
+                    false
+                },
+                false,
+                std::nullopt
+            };
+        }
+
         if (
             object.type.valueType !=
             ValueType::Object
@@ -3018,6 +3539,61 @@ BytecodeGenerator::expressionInfo(
     }
 
     if (
+        const auto* value =
+            dynamic_cast<const IndexExpression*>(
+                &expression
+            )
+    ) {
+        if (
+            value->object == nullptr ||
+            value->index == nullptr
+        ) {
+            throw std::runtime_error(
+                "Invalid index expression"
+            );
+        }
+
+        const ExpressionInfo objectInfo =
+            expressionInfo(
+                *value->object
+            );
+
+        if (!objectInfo.type.isArray) {
+            throw std::runtime_error(
+                "Indexing requires an array"
+            );
+        }
+
+        if (objectInfo.type.elementType == nullptr) {
+            throw std::runtime_error(
+                "Invalid array type"
+            );
+        }
+
+        const ExpressionInfo indexInfo =
+            expressionInfo(
+                *value->index
+            );
+
+        if (
+            indexInfo.type.valueType !=
+                ValueType::Int ||
+            indexInfo.type.nullable ||
+            indexInfo.type.isArray
+        ) {
+            throw std::runtime_error(
+                "Array index must be a non-nullable int"
+            );
+        }
+
+        return {
+            *objectInfo.type.elementType,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
         dynamic_cast<const ThisExpression*>(
             &expression
         ) != nullptr
@@ -3031,6 +3607,7 @@ BytecodeGenerator::expressionInfo(
         return {
             Type{
                 ValueType::Object,
+                false,
                 false,
                 currentClass->name
             },
@@ -3049,8 +3626,102 @@ BytecodeGenerator::expressionInfo(
             Type{
                 ValueType::Object,
                 false,
+                false,
                 value->className
             },
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const NewArrayExpression*>(
+                &expression
+            )
+    ) {
+        if (value->dimensions.empty()) {
+            throw std::runtime_error(
+                "Array creation requires at least one dimension"
+            );
+        }
+
+        Type result =
+            value->elementType;
+
+        for (
+            std::size_t i = 0;
+            i < value->dimensions.size();
+            ++i
+        ) {
+            Type arrayType;
+
+            arrayType.valueType =
+                result.valueType;
+
+            arrayType.nullable =
+                false;
+
+            arrayType.isArray =
+                true;
+
+            arrayType.className =
+                result.className;
+
+            arrayType.elementType =
+                std::make_shared<Type>(
+                    result
+                );
+
+            result =
+                arrayType;
+        }
+
+        return {
+            result,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const ArrayLiteralExpression*>(
+                &expression
+            )
+    ) {
+        if (value->elements.empty()) {
+            throw std::runtime_error(
+                "Cannot infer type of empty array literal"
+            );
+        }
+
+        const Type elementType =
+            expressionInfo(
+                *value->elements.front()
+            ).type;
+
+        Type arrayType;
+
+        arrayType.valueType =
+            elementType.valueType;
+
+        arrayType.nullable =
+            false;
+
+        arrayType.isArray =
+            true;
+
+        arrayType.className =
+            elementType.className;
+
+        arrayType.elementType =
+            std::make_shared<Type>(
+                elementType
+            );
+
+        return {
+            arrayType,
             false,
             std::nullopt
         };
@@ -3161,7 +3832,8 @@ BytecodeGenerator::expressionInfo(
 
             if (
                 object.type.valueType !=
-                ValueType::Object
+                    ValueType::Object ||
+                object.type.isArray
             ) {
                 throw std::runtime_error(
                     "Method call requires an object"
@@ -3267,9 +3939,11 @@ BytecodeGenerator::resolveFunction(
                 target.valueType ==
                     ValueType::Byte &&
                 !target.nullable &&
+                !target.isArray &&
                 argument.type.valueType ==
                     ValueType::Int &&
                 !argument.type.nullable &&
+                !argument.type.isArray &&
                 argument.integerLiteral.has_value() &&
                 *argument.integerLiteral >= 0 &&
                 *argument.integerLiteral <= 255
@@ -3366,9 +4040,11 @@ BytecodeGenerator::resolveMethod(
                 target.valueType ==
                     ValueType::Byte &&
                 !target.nullable &&
+                !target.isArray &&
                 argument.type.valueType ==
                     ValueType::Int &&
                 !argument.type.nullable &&
+                !argument.type.isArray &&
                 argument.integerLiteral.has_value() &&
                 *argument.integerLiteral >= 0 &&
                 *argument.integerLiteral <= 255
@@ -3487,6 +4163,30 @@ bool BytecodeGenerator::sameType(
     }
 
     if (
+        left.isArray !=
+        right.isArray
+    ) {
+        return false;
+    }
+
+    if (left.isArray) {
+        if (
+            left.elementType == nullptr ||
+            right.elementType == nullptr
+        ) {
+            return (
+                left.elementType ==
+                right.elementType
+            );
+        }
+
+        return sameType(
+            *left.elementType,
+            *right.elementType
+        );
+    }
+
+    if (
         left.valueType ==
         ValueType::Object
     ) {
@@ -3515,9 +4215,11 @@ bool BytecodeGenerator::isAssignable(
         target.valueType ==
             ValueType::Byte &&
         !target.nullable &&
+        !target.isArray &&
         value.type.valueType ==
             ValueType::Int &&
         !value.type.nullable &&
+        !value.type.isArray &&
         value.integerLiteral.has_value()
     ) {
         return (
@@ -3532,6 +4234,25 @@ bool BytecodeGenerator::isAssignable(
 std::string BytecodeGenerator::typeName(
     const Type& type
 ) {
+    if (type.isArray) {
+        if (type.elementType == nullptr) {
+            return "<?>[]";
+        }
+
+        std::string name =
+            typeName(
+                *type.elementType
+            );
+
+        name += "[]";
+
+        if (type.nullable) {
+            name += '?';
+        }
+
+        return name;
+    }
+
     std::string name;
 
     switch (type.valueType) {
@@ -3560,9 +4281,7 @@ std::string BytecodeGenerator::typeName(
             break;
 
         case ValueType::Object:
-            name = type.className.empty()
-                ? "object"
-                : type.className;
+            name = type.className;
             break;
     }
 

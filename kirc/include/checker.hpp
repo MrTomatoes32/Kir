@@ -91,7 +91,6 @@ private:
 
     const FunctionDeclaration* currentFunction = nullptr;
     const ClassDeclaration* currentClass = nullptr;
-
     const Program* currentProgram = nullptr;
 
     std::string currentPackageName;
@@ -140,6 +139,11 @@ private:
 
     ExpressionInfo checkExpression(
         const Expression& expression
+    );
+
+    ExpressionInfo checkExpression(
+        const Expression& expression,
+        const Type* expectedType
     );
 
     void checkPrintln(
@@ -222,12 +226,25 @@ private:
         const MemberAccessExpression& expression
     );
 
+    ExpressionInfo checkIndexExpression(
+        const IndexExpression& expression
+    );
+
     ExpressionInfo checkThisExpression(
         const ThisExpression& expression
     );
 
     ExpressionInfo checkNewExpression(
         const NewExpression& expression
+    );
+
+    ExpressionInfo checkNewArrayExpression(
+        const NewArrayExpression& expression
+    );
+
+    ExpressionInfo checkArrayLiteralExpression(
+        const ArrayLiteralExpression& expression,
+        const Type* expectedType
     );
 
     ExpressionInfo checkBinaryExpression(

@@ -40,8 +40,15 @@ const Token& Parser::advance() {
 
 const Token& Parser::expect(TokenKind kind) {
     if (!check(kind)) {
+        if (isAtEnd()) {
+            throw std::runtime_error(
+                "Unexpected end of input"
+            );
+        }
+
         throw std::runtime_error(
-            "Unexpected token"
+            "Unexpected token: " +
+            current().text
         );
     }
 
@@ -173,7 +180,8 @@ Parser::parseStatement() {
     if (check(TokenKind::Identifier) ||
         check(TokenKind::This)) {
 
-        auto expression = parseExpression();
+        auto expression =
+            parseExpression();
 
         if (check(TokenKind::Eq) ||
             check(TokenKind::PlusEq) ||
@@ -189,36 +197,52 @@ Parser::parseStatement() {
                 std::move(expression);
 
             if (check(TokenKind::Eq)) {
+
                 advance();
+
             }
             else if (check(TokenKind::PlusEq)) {
+
                 assignment->compound = true;
                 assignment->operatorType =
                     BinaryOperator::Add;
+
                 advance();
+
             }
             else if (check(TokenKind::MinusEq)) {
+
                 assignment->compound = true;
                 assignment->operatorType =
                     BinaryOperator::Subtract;
+
                 advance();
+
             }
             else if (check(TokenKind::StarEq)) {
+
                 assignment->compound = true;
                 assignment->operatorType =
                     BinaryOperator::Multiply;
+
                 advance();
+
             }
             else if (check(TokenKind::SlashEq)) {
+
                 assignment->compound = true;
                 assignment->operatorType =
                     BinaryOperator::Divide;
+
                 advance();
+
             }
             else if (check(TokenKind::PercentEq)) {
+
                 assignment->compound = true;
                 assignment->operatorType =
                     BinaryOperator::Modulo;
+
                 advance();
             }
 
@@ -457,7 +481,7 @@ Parser::parseComparison() {
                 std::move(expression);
 
             is->type =
-                type.valueType;
+                type;
 
             expression =
                 std::move(is);
@@ -545,10 +569,13 @@ Parser::parseAddition() {
             std::make_unique<BinaryExpression>();
 
         if (operatorKind == TokenKind::Plus) {
+
             binary->operatorType =
                 BinaryOperator::Add;
+
         }
         else {
+
             binary->operatorType =
                 BinaryOperator::Subtract;
         }
@@ -659,6 +686,12 @@ Parser::parsePrimary() {
             parseNew();
 
     }
+    else if (check(TokenKind::LBracket)) {
+
+        expression =
+            parseArrayLiteral();
+
+    }
     else if (check(TokenKind::This)) {
 
         auto thisExpression =
@@ -694,8 +727,10 @@ Parser::parsePrimary() {
         std::string value =
             advance().text;
 
-        if (!value.empty() &&
-            value.back() == 'f') {
+        if (
+            !value.empty() &&
+            value.back() == 'f'
+        ) {
 
             value.pop_back();
         }
@@ -717,9 +752,11 @@ Parser::parsePrimary() {
         std::string value =
             advance().text;
 
-        if (value.size() < 2 ||
+        if (
+            value.size() < 2 ||
             value.front() != '"' ||
-            value.back() != '"') {
+            value.back() != '"'
+        ) {
 
             throw std::runtime_error(
                 "Invalid string literal"
@@ -746,9 +783,11 @@ Parser::parsePrimary() {
         std::string value =
             advance().text;
 
-        if (value.size() < 3 ||
+        if (
+            value.size() < 3 ||
             value.front() != '\'' ||
-            value.back() != '\'') {
+            value.back() != '\''
+        ) {
 
             throw std::runtime_error(
                 "Invalid char literal"
@@ -762,6 +801,7 @@ Parser::parsePrimary() {
             );
 
         if (value.empty()) {
+
             throw std::runtime_error(
                 "Char literal cannot be empty"
             );
@@ -770,6 +810,7 @@ Parser::parsePrimary() {
         if (value[0] == '\\') {
 
             if (value.size() != 2) {
+
                 throw std::runtime_error(
                     "Invalid char escape"
                 );
@@ -881,14 +922,17 @@ Parser::parsePrimary() {
             }
 
             if (value.size() != length) {
+
                 throw std::runtime_error(
                     "Char literal must contain exactly one Unicode character"
                 );
             }
 
-            for (std::size_t i = 1;
-                 i < length;
-                 ++i) {
+            for (
+                std::size_t i = 1;
+                i < length;
+                ++i
+            ) {
 
                 const unsigned char byte =
                     static_cast<unsigned char>(
@@ -896,6 +940,7 @@ Parser::parsePrimary() {
                     );
 
                 if ((byte & 0xC0) != 0x80) {
+
                     throw std::runtime_error(
                         "Invalid UTF-8 char literal"
                     );
@@ -916,6 +961,7 @@ Parser::parsePrimary() {
                 (length == 4 &&
                  codePoint < 0x10000)
             ) {
+
                 throw std::runtime_error(
                     "Overlong UTF-8 encoding"
                 );
@@ -925,12 +971,14 @@ Parser::parsePrimary() {
                 codePoint >= 0xD800 &&
                 codePoint <= 0xDFFF
             ) {
+
                 throw std::runtime_error(
                     "UTF-8 char literal is a surrogate"
                 );
             }
 
             if (codePoint > 0x10FFFF) {
+
                 throw std::runtime_error(
                     "UTF-8 code point out of range"
                 );
@@ -1058,6 +1106,27 @@ Parser::parsePostfix(
             continue;
         }
 
+        if (check(TokenKind::LBracket)) {
+
+            advance();
+
+            auto index =
+                std::make_unique<IndexExpression>();
+
+            index->object =
+                std::move(expression);
+
+            index->index =
+                parseExpression();
+
+            expect(TokenKind::RBracket);
+
+            expression =
+                std::move(index);
+
+            continue;
+        }
+
         if (check(TokenKind::Dot)) {
 
             advance();
@@ -1091,22 +1160,178 @@ Parser::parseNew() {
 
     expect(TokenKind::New);
 
-    const Token& className =
-        expect(TokenKind::Identifier);
+    Type baseType;
 
-    auto newExpression =
-        std::make_unique<NewExpression>();
+    if (check(TokenKind::Int)) {
 
-    newExpression->className =
-        className.text;
+        baseType.valueType =
+            ValueType::Int;
 
-    expect(TokenKind::LParen);
+        advance();
 
-    if (!check(TokenKind::RParen)) {
+    }
+    else if (check(TokenKind::Float)) {
+
+        baseType.valueType =
+            ValueType::Float;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Byte)) {
+
+        baseType.valueType =
+            ValueType::Byte;
+
+        advance();
+
+    }
+    else if (check(TokenKind::String)) {
+
+        baseType.valueType =
+            ValueType::String;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Bool)) {
+
+        baseType.valueType =
+            ValueType::Bool;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Char)) {
+
+        baseType.valueType =
+            ValueType::Char;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Identifier)) {
+
+        const Token& className =
+            expect(TokenKind::Identifier);
+
+        if (check(TokenKind::LParen)) {
+
+            auto newExpression =
+                std::make_unique<NewExpression>();
+
+            newExpression->className =
+                className.text;
+
+            expect(TokenKind::LParen);
+
+            if (!check(TokenKind::RParen)) {
+
+                while (true) {
+
+                    newExpression->arguments.push_back(
+                        parseExpression()
+                    );
+
+                    if (!check(TokenKind::Comma)) {
+                        break;
+                    }
+
+                    advance();
+                }
+            }
+
+            expect(TokenKind::RParen);
+
+            return newExpression;
+        }
+
+        baseType.valueType =
+            ValueType::Object;
+
+        baseType.className =
+            className.text;
+
+    }
+    else {
+
+        throw std::runtime_error(
+            "Expected type after new"
+        );
+    }
+
+    if (check(TokenKind::Question)) {
+
+        advance();
+
+        baseType.nullable = true;
+    }
+
+    if (!check(TokenKind::LBracket)) {
+
+        throw std::runtime_error(
+            "Expected array dimension after new type"
+        );
+    }
+
+    auto newArray =
+        std::make_unique<NewArrayExpression>();
+
+    newArray->elementType =
+        baseType;
+
+    while (check(TokenKind::LBracket)) {
+
+        advance();
+
+        newArray->dimensions.push_back(
+            parseExpression()
+        );
+
+        expect(TokenKind::RBracket);
+
+        baseType.isArray = true;
+
+        auto element =
+            std::make_shared<Type>(
+                baseType
+            );
+
+        baseType =
+            Type{};
+
+        baseType.valueType =
+            element->valueType;
+
+        baseType.nullable =
+            false;
+
+        baseType.isArray =
+            true;
+
+        baseType.className =
+            element->className;
+
+        baseType.elementType =
+            element;
+    }
+
+    return newArray;
+}
+
+std::unique_ptr<Expression>
+Parser::parseArrayLiteral() {
+
+    expect(TokenKind::LBracket);
+
+    auto array =
+        std::make_unique<ArrayLiteralExpression>();
+
+    if (!check(TokenKind::RBracket)) {
 
         while (true) {
 
-            newExpression->arguments.push_back(
+            array->elements.push_back(
                 parseExpression()
             );
 
@@ -1118,9 +1343,9 @@ Parser::parseNew() {
         }
     }
 
-    expect(TokenKind::RParen);
+    expect(TokenKind::RBracket);
 
-    return newExpression;
+    return array;
 }
 
 std::unique_ptr<Expression>
@@ -1512,60 +1737,63 @@ Parser::parseBlock() {
 
 Type Parser::parseType() {
 
-    Type type;
+    Type baseType;
 
     if (check(TokenKind::Int)) {
 
-        type.valueType =
+        baseType.valueType =
             ValueType::Int;
+
+        advance();
 
     }
     else if (check(TokenKind::Float)) {
 
-        type.valueType =
+        baseType.valueType =
             ValueType::Float;
+
+        advance();
 
     }
     else if (check(TokenKind::Byte)) {
 
-        type.valueType =
+        baseType.valueType =
             ValueType::Byte;
+
+        advance();
 
     }
     else if (check(TokenKind::String)) {
 
-        type.valueType =
+        baseType.valueType =
             ValueType::String;
+
+        advance();
 
     }
     else if (check(TokenKind::Bool)) {
 
-        type.valueType =
+        baseType.valueType =
             ValueType::Bool;
+
+        advance();
 
     }
     else if (check(TokenKind::Char)) {
 
-        type.valueType =
+        baseType.valueType =
             ValueType::Char;
+
+        advance();
 
     }
     else if (check(TokenKind::Identifier)) {
 
-        type.valueType =
+        baseType.valueType =
             ValueType::Object;
 
-        type.className =
+        baseType.className =
             advance().text;
-
-        if (check(TokenKind::Question)) {
-
-            advance();
-
-            type.nullable = true;
-        }
-
-        return type;
 
     }
     else {
@@ -1575,16 +1803,49 @@ Type Parser::parseType() {
         );
     }
 
-    advance();
-
     if (check(TokenKind::Question)) {
 
         advance();
 
-        type.nullable = true;
+        baseType.nullable = true;
     }
 
-    return type;
+    Type result =
+        baseType;
+
+    while (check(TokenKind::LBracket)) {
+
+        advance();
+
+        expect(TokenKind::RBracket);
+
+        Type arrayType;
+
+        arrayType.valueType =
+            baseType.valueType;
+
+        arrayType.nullable =
+            false;
+
+        arrayType.isArray =
+            true;
+
+        arrayType.className =
+            baseType.className;
+
+        arrayType.elementType =
+            std::make_shared<Type>(
+                baseType
+            );
+
+        baseType =
+            arrayType;
+
+        result =
+            baseType;
+    }
+
+    return result;
 }
 
 Type Parser::parseReturnType() {

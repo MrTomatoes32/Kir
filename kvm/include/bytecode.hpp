@@ -85,7 +85,8 @@ enum class ValueType : std::uint8_t {
     String,
     Bool,
     Char,
-    Object
+    Object,
+    Array
 };
 
 struct FieldInfo {
@@ -98,7 +99,14 @@ struct FieldInfo {
 
     bool nullable = false;
 
+    bool isArray = false;
+
+    ValueType elementType =
+        ValueType::Int;
+
     std::string className;
+
+    std::string elementClassName;
 };
 
 struct ClassInfo {

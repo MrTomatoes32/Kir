@@ -305,12 +305,25 @@ private:
         const MemberAccessExpression& expression
     );
 
+    std::uint8_t generateIndexExpression(
+        const IndexExpression& expression
+    );
+
     std::uint8_t generateThisExpression(
         const ThisExpression& expression
     );
 
     std::uint8_t generateNewExpression(
         const NewExpression& expression
+    );
+
+    std::uint8_t generateNewArrayExpression(
+        const NewArrayExpression& expression
+    );
+
+    std::uint8_t generateArrayLiteralExpression(
+        const ArrayLiteralExpression& expression,
+        const Type* expectedType
     );
 
     std::uint8_t generateBinaryExpression(

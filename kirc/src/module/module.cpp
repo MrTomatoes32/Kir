@@ -415,47 +415,60 @@ void ModuleLoader::validatePackage(
             path
         ).lexically_normal();
 
-    const std::filesystem::path relativePath =
-        std::filesystem::relative(
-            absolutePath,
-            sourceRoot
-        ).lexically_normal();
-
-    if (
-        relativePath.empty() ||
-        relativePath == "."
-    ) {
-        throw std::runtime_error(
-            "Module is outside source root: " +
-            absolutePath.string()
-        );
+    if (program.packageName.empty()) {
+        return;
     }
 
-    if (
-        relativePath.string().starts_with("..")
-    ) {
-        throw std::runtime_error(
-            "Module is outside source root: " +
-            absolutePath.string()
-        );
-    }
+    std::size_t start = 0;
 
-    const std::string expectedPackage =
-        packageFromPath(relativePath);
+    while (start < program.packageName.size()) {
+        const std::size_t separator =
+            program.packageName.find(
+                '.',
+                start
+            );
 
-    if (
-        program.packageName !=
-        expectedPackage
-    ) {
-        throw std::runtime_error(
-            "Package mismatch in '" +
-            absolutePath.string() +
-            "': declared '" +
-            program.packageName +
-            "', expected '" +
-            expectedPackage +
-            "'"
-        );
+        const std::size_t length =
+            separator == std::string::npos
+                ? program.packageName.size() - start
+                : separator - start;
+
+        if (length == 0) {
+            throw std::runtime_error(
+                "Invalid package declaration in '" +
+                absolutePath.string() +
+                "'"
+            );
+        }
+
+        const std::string component =
+            program.packageName.substr(
+                start,
+                length
+            );
+
+        if (
+            component == "." ||
+            component == ".." ||
+            component.find('/') !=
+                std::string::npos ||
+            component.find('\\') !=
+                std::string::npos
+        ) {
+            throw std::runtime_error(
+                "Invalid package declaration '" +
+                program.packageName +
+                "' in '" +
+                absolutePath.string() +
+                "'"
+            );
+        }
+
+        if (separator == std::string::npos) {
+            break;
+        }
+
+        start = separator + 1;
     }
 }
 

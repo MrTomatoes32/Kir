@@ -18,7 +18,9 @@ enum class ValueType {
 struct Type {
     ValueType valueType = ValueType::Int;
     bool nullable = false;
+    bool isArray = false;
     std::string className;
+    std::shared_ptr<Type> elementType;
 };
 
 enum class Visibility {
@@ -102,46 +104,54 @@ struct MemberAccessExpression : Expression {
     std::string member;
 };
 
+struct IndexExpression : Expression {
+    std::unique_ptr<Expression> object;
+    std::unique_ptr<Expression> index;
+};
+
 struct ThisExpression : Expression {
 };
 
 struct NewExpression : Expression {
     std::string className;
-
     std::vector<std::unique_ptr<Expression>> arguments;
+};
+
+struct NewArrayExpression : Expression {
+    Type elementType;
+    std::vector<std::unique_ptr<Expression>> dimensions;
+};
+
+struct ArrayLiteralExpression : Expression {
+    std::vector<std::unique_ptr<Expression>> elements;
 };
 
 struct BinaryExpression : Expression {
     BinaryOperator operatorType;
-
     std::unique_ptr<Expression> left;
     std::unique_ptr<Expression> right;
 };
 
 struct ComparisonExpression : Expression {
     ComparisonOperator operatorType;
-
     std::unique_ptr<Expression> left;
     std::unique_ptr<Expression> right;
 };
 
 struct LogicalExpression : Expression {
     LogicalOperator operatorType;
-
     std::unique_ptr<Expression> left;
     std::unique_ptr<Expression> right;
 };
 
 struct UnaryExpression : Expression {
     UnaryOperator operatorType;
-
     std::unique_ptr<Expression> operand;
 };
 
 struct IsExpression : Expression {
     std::unique_ptr<Expression> value;
-
-    ValueType type = ValueType::Int;
+    Type type;
 };
 
 struct RangeExpression : Expression {
@@ -151,7 +161,6 @@ struct RangeExpression : Expression {
 
 struct CallExpression : Expression {
     std::unique_ptr<Expression> callee;
-
     std::vector<std::unique_ptr<Expression>> arguments;
 };
 
@@ -161,44 +170,34 @@ struct Println : Statement {
 
 struct VariableDeclaration : Statement {
     Visibility visibility = Visibility::Private;
-
     std::string name;
-
     bool hasExplicitType = false;
     Type type;
-
     std::unique_ptr<Expression> initializer;
 };
 
 struct Assignment : Statement {
     std::unique_ptr<Expression> target;
     std::unique_ptr<Expression> value;
-
     bool compound = false;
     BinaryOperator operatorType = BinaryOperator::Add;
 };
 
 struct IfStatement : Statement {
     std::unique_ptr<Expression> condition;
-
     std::vector<std::unique_ptr<Statement>> thenBranch;
-
     std::vector<std::unique_ptr<IfStatement>> elseIfBranches;
-
     std::vector<std::unique_ptr<Statement>> elseBranch;
 };
 
 struct WhileStatement : Statement {
     std::unique_ptr<Expression> condition;
-
     std::vector<std::unique_ptr<Statement>> body;
 };
 
 struct ForStatement : Statement {
     std::string variable;
-
     std::unique_ptr<Expression> range;
-
     std::vector<std::unique_ptr<Statement>> body;
 };
 
@@ -219,31 +218,22 @@ struct FunctionParameter {
 
 struct FunctionDeclaration : Statement {
     Visibility visibility = Visibility::Private;
-
     std::string name;
-
     std::vector<FunctionParameter> parameters;
-
     bool hasReturnType = false;
     Type returnType;
-
     std::vector<std::unique_ptr<Statement>> body;
 };
 
 struct ClassDeclaration : Statement {
     Visibility visibility = Visibility::Private;
-
     std::string name;
-
     std::vector<std::unique_ptr<VariableDeclaration>> fields;
-
     std::vector<std::unique_ptr<FunctionDeclaration>> methods;
 };
 
 struct Program : TreeNode {
     std::string packageName;
-
     std::vector<std::unique_ptr<ImportDeclaration>> imports;
-
     std::vector<std::unique_ptr<Statement>> statements;
 };

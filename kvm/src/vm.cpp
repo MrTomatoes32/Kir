@@ -3,6 +3,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -110,6 +111,41 @@ std::uint8_t checkedByteResult(
     return static_cast<std::uint8_t>(value);
 }
 
+ValueType decodeValueType(
+    std::uint16_t code
+) {
+    switch (code) {
+        case 0:
+            return ValueType::Int;
+
+        case 1:
+            return ValueType::Float;
+
+        case 2:
+            return ValueType::Byte;
+
+        case 3:
+            return ValueType::String;
+
+        case 4:
+            return ValueType::Bool;
+
+        case 5:
+            return ValueType::Char;
+
+        case 6:
+            return ValueType::Object;
+
+        case 7:
+            return ValueType::Array;
+
+        default:
+            throw std::runtime_error(
+                "Invalid value type code"
+            );
+    }
+}
+
 }
 
 void VM::checkRegister(
@@ -210,8 +246,76 @@ const ObjectInstance& VM::getObject(
     ];
 }
 
+ArrayInstance& VM::getArray(
+    const ArrayReference& reference
+) {
+    if (
+        reference.index >= arrays.size()
+    ) {
+        throw std::runtime_error(
+            "Array reference out of range"
+        );
+    }
+
+    return arrays[
+        reference.index
+    ];
+}
+
+const ArrayInstance& VM::getArray(
+    const ArrayReference& reference
+) const {
+    if (
+        reference.index >= arrays.size()
+    ) {
+        throw std::runtime_error(
+            "Array reference out of range"
+        );
+    }
+
+    return arrays[
+        reference.index
+    ];
+}
+
+std::size_t VM::getArrayIndex(
+    const RegisterValue& value,
+    const char* operation
+) const {
+    if (
+        const auto* integer =
+            std::get_if<std::int64_t>(&value)
+    ) {
+        if (*integer < 0) {
+            throw std::runtime_error(
+                std::string(operation) +
+                " index cannot be negative"
+            );
+        }
+
+        return static_cast<std::size_t>(
+            *integer
+        );
+    }
+
+    if (
+        const auto* byte =
+            std::get_if<std::uint8_t>(&value)
+    ) {
+        return static_cast<std::size_t>(
+            *byte
+        );
+    }
+
+    throw std::runtime_error(
+        std::string(operation) +
+        " index must be an integer"
+    );
+}
+
 void VM::run(
-    const Bytecode& bytecode
+    const Bytecode& bytecode,
+    const std::vector<std::string>& arguments
 ) {
     constantPool =
         bytecode.constantPool;
@@ -223,6 +327,7 @@ void VM::run(
         bytecode.classes;
 
     objects.clear();
+    arrays.clear();
     callStack.clear();
 
     const FunctionInfo* mainFunction =
@@ -235,7 +340,9 @@ void VM::run(
         if (
             function.name == "main"
         ) {
-            if (mainFunction != nullptr) {
+            if (
+                mainFunction != nullptr
+            ) {
                 throw std::runtime_error(
                     "Multiple entry points named 'main'"
                 );
@@ -253,10 +360,10 @@ void VM::run(
     }
 
     if (
-        mainFunction->parameterCount != 0
+        mainFunction->parameterCount > 1
     ) {
         throw std::runtime_error(
-            "RuntimeError: entry point 'main' must not have parameters"
+            "RuntimeError: entry point 'main' accepts at most one parameter"
         );
     }
 
@@ -282,6 +389,65 @@ void VM::run(
     mainFrame.registers.resize(
         mainFunction->registerCount
     );
+
+    if (
+        mainFunction->parameterCount == 1
+    ) {
+        if (
+            arrays.size() >
+            std::numeric_limits<
+                std::uint32_t
+            >::max()
+        ) {
+            throw std::runtime_error(
+                "Array heap limit exceeded"
+            );
+        }
+
+        ArrayInstance argumentArray;
+
+        argumentArray.elementType =
+            ValueType::String;
+
+        try {
+            argumentArray.elements.reserve(
+                arguments.size()
+            );
+
+            for (
+                const std::string& argument :
+                arguments
+            ) {
+                argumentArray.elements.push_back(
+                    argument
+                );
+            }
+        }
+        catch (const std::length_error&) {
+            throw std::runtime_error(
+                "main arguments exceed VM limit"
+            );
+        }
+        catch (const std::bad_alloc&) {
+            throw std::runtime_error(
+                "Failed to allocate main arguments"
+            );
+        }
+
+        const std::uint32_t arrayIndex =
+            static_cast<std::uint32_t>(
+                arrays.size()
+            );
+
+        arrays.push_back(
+            std::move(argumentArray)
+        );
+
+        mainFrame.registers[0] =
+            ArrayReference{
+                arrayIndex
+            };
+    }
 
     mainFrame.instructionPointer =
         mainFunction->address;
@@ -620,9 +786,9 @@ void VM::execute(
                     );
             }
             else if (
-                std::holds_alternative<NullValue>(
-                    constant
-                )
+                std::holds_alternative<
+                    NullValue
+                >(constant)
             ) {
                 frame.registers[
                     instruction.dst
@@ -1989,91 +2155,74 @@ void VM::execute(
                 "IS operand"
             );
 
+            const ValueType type =
+                decodeValueType(
+                    instruction.operand
+                );
+
+            const RegisterValue& value =
+                frame.registers[
+                    instruction.src1
+                ];
+
             bool result = false;
 
-            switch (instruction.operand) {
-                // ValueType::Int
-                case 0:
+            switch (type) {
+                case ValueType::Int:
                     result =
                         std::holds_alternative<
                             std::int64_t
-                        >(
-                            frame.registers[
-                                instruction.src1
-                            ]
-                        );
+                        >(value);
                     break;
 
-                // ValueType::Float
-                case 1:
+                case ValueType::Float:
                     result =
                         std::holds_alternative<double>(
-                            frame.registers[
-                                instruction.src1
-                            ]
+                            value
                         );
                     break;
 
-                // ValueType::Byte
-                case 2:
+                case ValueType::Byte:
                     result =
                         std::holds_alternative<
                             std::uint8_t
-                        >(
-                            frame.registers[
-                                instruction.src1
-                            ]
-                        );
+                        >(value);
                     break;
 
-                // ValueType::String
-                case 3:
+                case ValueType::String:
                     result =
                         std::holds_alternative<
                             std::string
-                        >(
-                            frame.registers[
-                                instruction.src1
-                            ]
-                        );
+                        >(value);
                     break;
 
-                // ValueType::Bool
-                case 4:
+                case ValueType::Bool:
                     result =
                         std::holds_alternative<bool>(
-                            frame.registers[
-                                instruction.src1
-                            ]
+                            value
                         );
                     break;
 
-                // ValueType::Char
-                case 5:
+                case ValueType::Char:
                     result =
                         std::holds_alternative<char32_t>(
-                            frame.registers[
-                                instruction.src1
-                            ]
+                            value
                         );
                     break;
 
-                // ValueType::Object
-                case 6:
+                case ValueType::Object:
                     result =
                         std::holds_alternative<
                             ObjectReference
-                        >(
-                            frame.registers[
-                                instruction.src1
-                            ]
-                        );
+                        >(value);
                     break;
 
-                default:
-                    throw std::runtime_error(
-                        "Invalid type code in IS"
-                    );
+                case ValueType::Array:
+                    result =
+                        std::holds_alternative<
+                            ArrayReference
+                        >(value);
+                    break;
             }
 
             frame.registers[
@@ -2169,6 +2318,34 @@ void VM::execute(
                             << classInfo.name
                             << "#"
                             << value.index
+                            << ">"
+                            << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<
+                            T,
+                            ArrayReference
+                        >
+                    ) {
+                        if (
+                            value.index >=
+                            arrays.size()
+                        ) {
+                            throw std::runtime_error(
+                                "Array reference out of range"
+                            );
+                        }
+
+                        const ArrayInstance& array =
+                            arrays[
+                                value.index
+                            ];
+
+                        std::cout
+                            << "<array#"
+                            << value.index
+                            << ", "
+                            << array.elements.size()
                             << ">"
                             << '\n';
                     }
@@ -2362,6 +2539,311 @@ void VM::execute(
                 frame.registers[
                     instruction.src2
                 ];
+
+            break;
+        }
+
+        case OpCode::NEW_ARRAY: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "NEW_ARRAY destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "NEW_ARRAY length"
+            );
+
+            const RegisterValue& lengthValue =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            std::size_t length = 0;
+
+            if (
+                const auto* integer =
+                    std::get_if<std::int64_t>(
+                        &lengthValue
+                    )
+            ) {
+                if (*integer < 0) {
+                    throw std::runtime_error(
+                        "NEW_ARRAY length cannot be negative"
+                    );
+                }
+
+                length =
+                    static_cast<std::size_t>(
+                        *integer
+                    );
+            }
+            else if (
+                const auto* byte =
+                    std::get_if<std::uint8_t>(
+                        &lengthValue
+                    )
+            ) {
+                length =
+                    static_cast<std::size_t>(
+                        *byte
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "NEW_ARRAY length must be an integer"
+                );
+            }
+
+            const ValueType elementType =
+                decodeValueType(
+                    instruction.operand
+                );
+
+            ArrayInstance array;
+
+            array.elementType =
+                elementType;
+
+            if (
+                length >
+                array.elements.max_size()
+            ) {
+                throw std::runtime_error(
+                    "NEW_ARRAY length exceeds VM limit"
+                );
+            }
+
+            if (
+                arrays.size() >
+                std::numeric_limits<
+                    std::uint32_t
+                >::max()
+            ) {
+                throw std::runtime_error(
+                    "Array heap limit exceeded"
+                );
+            }
+
+            try {
+                array.elements.resize(
+                    length,
+                    NullValue{}
+                );
+            }
+            catch (const std::length_error&) {
+                throw std::runtime_error(
+                    "NEW_ARRAY length exceeds VM limit"
+                );
+            }
+            catch (const std::bad_alloc&) {
+                throw std::runtime_error(
+                    "NEW_ARRAY allocation failed"
+                );
+            }
+
+            const std::uint32_t arrayIndex =
+                static_cast<std::uint32_t>(
+                    arrays.size()
+                );
+
+            arrays.push_back(
+                std::move(array)
+            );
+
+            frame.registers[
+                instruction.dst
+            ] =
+                ArrayReference{
+                    arrayIndex
+                };
+
+            break;
+        }
+
+        case OpCode::GET_INDEX: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "GET_INDEX destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "GET_INDEX array"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "GET_INDEX index"
+            );
+
+            const RegisterValue& arrayValue =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            const ArrayReference* reference =
+                std::get_if<ArrayReference>(
+                    &arrayValue
+                );
+
+            if (!reference) {
+                throw std::runtime_error(
+                    "GET_INDEX requires an array reference"
+                );
+            }
+
+            const std::size_t index =
+                getArrayIndex(
+                    frame.registers[
+                        instruction.src2
+                    ],
+                    "GET_INDEX"
+                );
+
+            const ArrayInstance& array =
+                getArray(*reference);
+
+            if (
+                index >=
+                array.elements.size()
+            ) {
+                throw std::runtime_error(
+                    "GET_INDEX index out of bounds"
+                );
+            }
+
+            frame.registers[
+                instruction.dst
+            ] =
+                array.elements[
+                    index
+                ];
+
+            break;
+        }
+
+        case OpCode::SET_INDEX: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "SET_INDEX value"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "SET_INDEX array"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "SET_INDEX index"
+            );
+
+            const RegisterValue& arrayValue =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            const ArrayReference* reference =
+                std::get_if<ArrayReference>(
+                    &arrayValue
+                );
+
+            if (!reference) {
+                throw std::runtime_error(
+                    "SET_INDEX requires an array reference"
+                );
+            }
+
+            const std::size_t index =
+                getArrayIndex(
+                    frame.registers[
+                        instruction.src2
+                    ],
+                    "SET_INDEX"
+                );
+
+            ArrayInstance& array =
+                getArray(*reference);
+
+            if (
+                index >=
+                array.elements.size()
+            ) {
+                throw std::runtime_error(
+                    "SET_INDEX index out of bounds"
+                );
+            }
+
+            array.elements[
+                index
+            ] =
+                frame.registers[
+                    instruction.dst
+                ];
+
+            break;
+        }
+
+        case OpCode::ARRAY_LENGTH: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "ARRAY_LENGTH destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "ARRAY_LENGTH array"
+            );
+
+            const RegisterValue& arrayValue =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            const ArrayReference* reference =
+                std::get_if<ArrayReference>(
+                    &arrayValue
+                );
+
+            if (!reference) {
+                throw std::runtime_error(
+                    "ARRAY_LENGTH requires an array reference"
+                );
+            }
+
+            const ArrayInstance& array =
+                getArray(*reference);
+
+            if (
+                array.elements.size() >
+                static_cast<std::size_t>(
+                    std::numeric_limits<
+                        std::int64_t
+                    >::max()
+                )
+            ) {
+                throw std::runtime_error(
+                    "ARRAY_LENGTH exceeds integer range"
+                );
+            }
+
+            frame.registers[
+                instruction.dst
+            ] =
+                static_cast<std::int64_t>(
+                    array.elements.size()
+                );
 
             break;
         }

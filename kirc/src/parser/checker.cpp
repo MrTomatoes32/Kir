@@ -508,7 +508,6 @@ std::string TypeChecker::moduleNameFromPath(
         }
 
         output << value;
-
         first = false;
     }
 
@@ -537,7 +536,7 @@ std::string TypeChecker::moduleNameFromProgram(
     std::ostringstream output;
 
     if (!program.packageName.empty()) {
-        std::string package =
+        const std::string& package =
             program.packageName;
 
         std::size_t start = 0;
@@ -567,7 +566,8 @@ std::string TypeChecker::moduleNameFromProgram(
                 break;
             }
 
-            start = separator + 1;
+            start =
+                separator + 1;
         }
 
         output << '/';
@@ -716,6 +716,17 @@ TypeChecker::ExpressionInfo
 TypeChecker::checkExpression(
     const Expression& expression
 ) {
+    return checkExpression(
+        expression,
+        nullptr
+    );
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkExpression(
+    const Expression& expression,
+    const Type* expectedType
+) {
     if (
         const auto* value =
             dynamic_cast<const IntegerLiteral*>(
@@ -790,6 +801,15 @@ TypeChecker::checkExpression(
 
     if (
         const auto* value =
+            dynamic_cast<const IndexExpression*>(
+                &expression
+            )
+    ) {
+        return checkIndexExpression(*value);
+    }
+
+    if (
+        const auto* value =
             dynamic_cast<const ThisExpression*>(
                 &expression
             )
@@ -804,6 +824,27 @@ TypeChecker::checkExpression(
             )
     ) {
         return checkNewExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const NewArrayExpression*>(
+                &expression
+            )
+    ) {
+        return checkNewArrayExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const ArrayLiteralExpression*>(
+                &expression
+            )
+    ) {
+        return checkArrayLiteralExpression(
+            *value,
+            expectedType
+        );
     }
 
     if (
@@ -967,7 +1008,8 @@ void TypeChecker::checkExpressionStatement(
 
         if (
             object.type.valueType !=
-            ValueType::Object
+            ValueType::Object ||
+            object.type.isArray
         ) {
             error(
                 "Method call requires an object, got " +
@@ -1014,23 +1056,41 @@ void TypeChecker::checkVariableDeclaration(
         );
     }
 
-    const ExpressionInfo value =
-        checkExpression(
-            *statement.initializer
-        );
-
     Type variableType;
+    ExpressionInfo value;
 
     if (statement.hasExplicitType) {
         variableType =
             statement.type;
 
+        value =
+            checkExpression(
+                *statement.initializer,
+                &variableType
+            );
+
+        Type currentType =
+            variableType;
+
+        while (currentType.isArray) {
+            if (currentType.elementType == nullptr) {
+                error(
+                    "Invalid array type for variable '" +
+                    statement.name +
+                    "'"
+                );
+            }
+
+            currentType =
+                *currentType.elementType;
+        }
+
         if (
-            variableType.valueType ==
+            currentType.valueType ==
             ValueType::Object
         ) {
             lookupClass(
-                variableType.className
+                currentType.className
             );
         }
 
@@ -1055,6 +1115,11 @@ void TypeChecker::checkVariableDeclaration(
         }
     }
     else {
+        value =
+            checkExpression(
+                *statement.initializer
+            );
+
         if (value.isNullLiteral) {
             error(
                 "Cannot infer a type for variable '" +
@@ -1111,6 +1176,12 @@ void TypeChecker::checkAssignment(
                 statement.target.get()
             )
     ) {
+        if (memberAccess->object == nullptr) {
+            error(
+                "Member assignment requires an object"
+            );
+        }
+
         const ExpressionInfo object =
             checkExpression(
                 *memberAccess->object
@@ -1126,7 +1197,8 @@ void TypeChecker::checkAssignment(
 
         if (
             object.type.valueType !=
-            ValueType::Object
+            ValueType::Object ||
+            object.type.isArray
         ) {
             error(
                 "Member assignment requires an object, got " +
@@ -1162,15 +1234,33 @@ void TypeChecker::checkAssignment(
             "." +
             memberAccess->member;
     }
+    else if (
+        const auto* index =
+            dynamic_cast<const IndexExpression*>(
+                statement.target.get()
+            )
+    ) {
+        const ExpressionInfo target =
+            checkIndexExpression(
+                *index
+            );
+
+        targetType =
+            target.type;
+
+        targetName =
+            "array element";
+    }
     else {
         error(
-            "Assignment target must be a variable or object field"
+            "Assignment target must be a variable, object field, or array element"
         );
     }
 
     const ExpressionInfo value =
         checkExpression(
-            *statement.value
+            *statement.value,
+            &targetType
         );
 
     if (!statement.compound) {
@@ -1195,6 +1285,12 @@ void TypeChecker::checkAssignment(
         }
 
         return;
+    }
+
+    if (targetType.isArray) {
+        error(
+            "Compound assignment is not supported for array elements"
+        );
     }
 
     if (value.isNullLiteral) {
@@ -1455,7 +1551,8 @@ void TypeChecker::checkReturn(
 
     const ExpressionInfo value =
         checkExpression(
-            *statement.value
+            *statement.value,
+            &currentFunction->returnType
         );
 
     if (
@@ -1496,12 +1593,26 @@ void TypeChecker::checkFunction(
         const FunctionParameter& parameter :
         statement.parameters
     ) {
+        Type currentType =
+            parameter.type;
+
+        while (currentType.isArray) {
+            if (currentType.elementType == nullptr) {
+                error(
+                    "Invalid array parameter type"
+                );
+            }
+
+            currentType =
+                *currentType.elementType;
+        }
+
         if (
-            parameter.type.valueType ==
+            currentType.valueType ==
             ValueType::Object
         ) {
             lookupClass(
-                parameter.type.className
+                currentType.className
             );
         }
 
@@ -1511,14 +1622,29 @@ void TypeChecker::checkFunction(
         );
     }
 
-    if (
-        statement.hasReturnType &&
-        statement.returnType.valueType ==
+    if (statement.hasReturnType) {
+        Type currentType =
+            statement.returnType;
+
+        while (currentType.isArray) {
+            if (currentType.elementType == nullptr) {
+                error(
+                    "Invalid array return type"
+                );
+            }
+
+            currentType =
+                *currentType.elementType;
+        }
+
+        if (
+            currentType.valueType ==
             ValueType::Object
-    ) {
-        lookupClass(
-            statement.returnType.className
-        );
+        ) {
+            lookupClass(
+                currentType.className
+            );
+        }
     }
 
     for (
@@ -1577,12 +1703,26 @@ void TypeChecker::checkClass(
             );
         }
 
+        Type currentType =
+            field->type;
+
+        while (currentType.isArray) {
+            if (currentType.elementType == nullptr) {
+                error(
+                    "Invalid array field type"
+                );
+            }
+
+            currentType =
+                *currentType.elementType;
+        }
+
         if (
-            field->type.valueType ==
+            currentType.valueType ==
             ValueType::Object
         ) {
             lookupClass(
-                field->type.className
+                currentType.className
             );
         }
 
@@ -1598,7 +1738,8 @@ void TypeChecker::checkClass(
 
         const ExpressionInfo value =
             checkExpression(
-                *field->initializer
+                *field->initializer,
+                &field->type
             );
 
         if (
@@ -1658,7 +1799,7 @@ void TypeChecker::checkClass(
                 continue;
             }
 
-            bool sameSignature = true;
+            bool sameMethodSignature = true;
 
             for (
                 std::size_t i = 0;
@@ -1671,12 +1812,12 @@ void TypeChecker::checkClass(
                         existingMethod->parameters[i].type
                     )
                 ) {
-                    sameSignature = false;
+                    sameMethodSignature = false;
                     break;
                 }
             }
 
-            if (sameSignature) {
+            if (sameMethodSignature) {
                 std::vector<Type> types;
 
                 types.reserve(
@@ -1872,12 +2013,40 @@ TypeChecker::checkMemberAccessExpression(
         );
     }
 
+    if (object.type.isArray) {
+        if (object.type.nullable) {
+            error(
+                "Cannot access member '" +
+                expression.member +
+                "' on nullable array type " +
+                typeName(object.type)
+            );
+        }
+
+        if (expression.member == "length") {
+            return {
+                Type{
+                    ValueType::Int,
+                    false
+                },
+                false,
+                std::nullopt
+            };
+        }
+
+        error(
+            "Unknown array member '" +
+            expression.member +
+            "'"
+        );
+    }
+
     if (
         object.type.valueType !=
         ValueType::Object
     ) {
         error(
-            "Member access requires an object, got " +
+            "Member access requires an object or array, got " +
             typeName(object.type)
         );
     }
@@ -1910,6 +2079,76 @@ TypeChecker::checkMemberAccessExpression(
 }
 
 TypeChecker::ExpressionInfo
+TypeChecker::checkIndexExpression(
+    const IndexExpression& expression
+) {
+    if (expression.object == nullptr) {
+        error(
+            "Array indexing requires an object"
+        );
+    }
+
+    if (expression.index == nullptr) {
+        error(
+            "Array indexing requires an index"
+        );
+    }
+
+    const ExpressionInfo object =
+        checkExpression(
+            *expression.object
+        );
+
+    const ExpressionInfo index =
+        checkExpression(
+            *expression.index
+        );
+
+    if (object.isNullLiteral) {
+        error(
+            "Cannot index null"
+        );
+    }
+
+    if (!object.type.isArray) {
+        error(
+            "Indexing requires an array, got " +
+            typeName(object.type)
+        );
+    }
+
+    if (object.type.nullable) {
+        error(
+            "Cannot index nullable array type " +
+            typeName(object.type)
+        );
+    }
+
+    if (
+        index.isNullLiteral ||
+        index.type.valueType != ValueType::Int ||
+        index.type.nullable ||
+        index.type.isArray
+    ) {
+        error(
+            "Array index must have type int"
+        );
+    }
+
+    if (object.type.elementType == nullptr) {
+        error(
+            "Invalid array type"
+        );
+    }
+
+    return {
+        *object.type.elementType,
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
 TypeChecker::checkThisExpression(
     const ThisExpression& expression
 ) {
@@ -1924,6 +2163,7 @@ TypeChecker::checkThisExpression(
     return {
         Type{
             ValueType::Object,
+            false,
             false,
             currentClass->name
         },
@@ -1955,8 +2195,292 @@ TypeChecker::checkNewExpression(
         Type{
             ValueType::Object,
             false,
+            false,
             classDeclaration.name
         },
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkNewArrayExpression(
+    const NewArrayExpression& expression
+) {
+    if (expression.dimensions.empty()) {
+        error(
+            "Array creation requires at least one dimension"
+        );
+    }
+
+    Type baseType =
+        expression.elementType;
+
+    Type currentType =
+        baseType;
+
+    while (currentType.isArray) {
+        if (currentType.elementType == nullptr) {
+            error(
+                "Invalid array element type"
+            );
+        }
+
+        currentType =
+            *currentType.elementType;
+    }
+
+    if (
+        currentType.valueType ==
+        ValueType::Object
+    ) {
+        lookupClass(
+            currentType.className
+        );
+    }
+
+    for (
+        const std::unique_ptr<Expression>& dimension :
+        expression.dimensions
+    ) {
+        if (dimension == nullptr) {
+            error(
+                "Array dimension requires an expression"
+            );
+        }
+
+        const ExpressionInfo size =
+            checkExpression(
+                *dimension
+            );
+
+        if (
+            size.isNullLiteral ||
+            size.type.valueType != ValueType::Int ||
+            size.type.nullable ||
+            size.type.isArray
+        ) {
+            error(
+                "Array dimension must have type int"
+            );
+        }
+
+        if (
+            size.integerLiteral.has_value() &&
+            *size.integerLiteral < 0
+        ) {
+            error(
+                "Array dimension cannot be negative"
+            );
+        }
+    }
+
+    Type result =
+        baseType;
+
+    for (
+        std::size_t i = 0;
+        i < expression.dimensions.size();
+        ++i
+    ) {
+        Type arrayType;
+
+        arrayType.valueType =
+            result.valueType;
+
+        arrayType.nullable =
+            false;
+
+        arrayType.isArray =
+            true;
+
+        arrayType.className =
+            result.className;
+
+        arrayType.elementType =
+            std::make_shared<Type>(
+                result
+            );
+
+        result =
+            arrayType;
+    }
+
+    return {
+        result,
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkArrayLiteralExpression(
+    const ArrayLiteralExpression& expression,
+    const Type* expectedType
+) {
+    if (expectedType != nullptr) {
+        if (!expectedType->isArray) {
+            error(
+                "Array literal cannot be assigned to non-array type " +
+                typeName(*expectedType)
+            );
+        }
+
+        if (expectedType->elementType == nullptr) {
+            error(
+                "Invalid expected array type"
+            );
+        }
+    }
+
+    if (expression.elements.empty()) {
+        if (expectedType == nullptr) {
+            error(
+                "Cannot infer the type of an empty array literal"
+            );
+        }
+
+        return {
+            *expectedType,
+            false,
+            std::nullopt
+        };
+    }
+
+    Type inferredElementType;
+
+    if (expectedType != nullptr) {
+        inferredElementType =
+            *expectedType->elementType;
+    }
+
+    std::vector<ExpressionInfo> elements;
+
+    elements.reserve(
+        expression.elements.size()
+    );
+
+    for (
+        const std::unique_ptr<Expression>& element :
+        expression.elements
+    ) {
+        if (element == nullptr) {
+            error(
+                "Array literal contains an invalid element"
+            );
+        }
+
+        const Type* elementExpectedType =
+            expectedType != nullptr
+                ? &inferredElementType
+                : nullptr;
+
+        elements.push_back(
+            checkExpression(
+                *element,
+                elementExpectedType
+            )
+        );
+    }
+
+    if (expectedType != nullptr) {
+        for (
+            const ExpressionInfo& element :
+            elements
+        ) {
+            if (
+                !isAssignable(
+                    inferredElementType,
+                    element
+                )
+            ) {
+                error(
+                    "Array element of type " +
+                    (
+                        element.isNullLiteral
+                            ? std::string("null")
+                            : typeName(element.type)
+                    ) +
+                    " is not assignable to " +
+                    typeName(inferredElementType)
+                );
+            }
+        }
+
+        return {
+            *expectedType,
+            false,
+            std::nullopt
+        };
+    }
+
+    const ExpressionInfo& first =
+        elements.front();
+
+    if (first.isNullLiteral) {
+        error(
+            "Cannot infer array element type from null"
+        );
+    }
+
+    inferredElementType =
+        first.type;
+
+    for (
+        std::size_t i = 1;
+        i < elements.size();
+        ++i
+    ) {
+        const ExpressionInfo& current =
+            elements[i];
+
+        if (current.isNullLiteral) {
+            if (!inferredElementType.nullable) {
+                error(
+                    "null cannot be used in array literal of type " +
+                    typeName(inferredElementType)
+                );
+            }
+
+            continue;
+        }
+
+        if (
+            !sameType(
+                inferredElementType,
+                current.type
+            )
+        ) {
+            error(
+                "Array literal elements must have the same type; got " +
+                typeName(inferredElementType) +
+                " and " +
+                typeName(current.type)
+            );
+        }
+    }
+
+    Type arrayType;
+
+    arrayType.valueType =
+        inferredElementType.valueType;
+
+    arrayType.nullable =
+        false;
+
+    arrayType.isArray =
+        true;
+
+    arrayType.className =
+        inferredElementType.className;
+
+    arrayType.elementType =
+        std::make_shared<Type>(
+            inferredElementType
+        );
+
+    return {
+        arrayType,
         false,
         std::nullopt
     };
@@ -2153,7 +2677,9 @@ TypeChecker::checkLogicalExpression(
         left.type.valueType != ValueType::Bool ||
         right.type.valueType != ValueType::Bool ||
         left.type.nullable ||
-        right.type.nullable
+        right.type.nullable ||
+        left.type.isArray ||
+        right.type.isArray
     ) {
         error(
             "Logical operands must have type bool"
@@ -2191,7 +2717,8 @@ TypeChecker::checkUnaryExpression(
     if (
         operand.isNullLiteral ||
         operand.type.valueType != ValueType::Bool ||
-        operand.type.nullable
+        operand.type.nullable ||
+        operand.type.isArray
     ) {
         error(
             "! requires a non-nullable bool"
@@ -2212,9 +2739,41 @@ TypeChecker::ExpressionInfo
 TypeChecker::checkIsExpression(
     const IsExpression& expression
 ) {
+    if (expression.value == nullptr) {
+        error(
+            "is expression requires a value"
+        );
+    }
+
     checkExpression(
         *expression.value
     );
+
+    Type targetType =
+        expression.type;
+
+    Type currentType =
+        targetType;
+
+    while (currentType.isArray) {
+        if (currentType.elementType == nullptr) {
+            error(
+                "Invalid type in is expression"
+            );
+        }
+
+        currentType =
+            *currentType.elementType;
+    }
+
+    if (
+        currentType.valueType ==
+        ValueType::Object
+    ) {
+        lookupClass(
+            currentType.className
+        );
+    }
 
     return {
         Type{
@@ -2246,7 +2805,9 @@ TypeChecker::checkRangeExpression(
         start.type.valueType != ValueType::Int ||
         end.type.valueType != ValueType::Int ||
         start.type.nullable ||
-        end.type.nullable
+        end.type.nullable ||
+        start.type.isArray ||
+        end.type.isArray
     ) {
         error(
             "Range endpoints must have type int"
@@ -2267,6 +2828,12 @@ TypeChecker::ExpressionInfo
 TypeChecker::checkCallExpression(
     const CallExpression& expression
 ) {
+    if (expression.callee == nullptr) {
+        error(
+            "Call requires a callee"
+        );
+    }
+
     std::vector<ExpressionInfo> arguments;
 
     arguments.reserve(
@@ -2318,6 +2885,12 @@ TypeChecker::checkCallExpression(
                 expression.callee.get()
             )
     ) {
+        if (memberAccess->object == nullptr) {
+            error(
+                "Method call requires an object"
+            );
+        }
+
         const ExpressionInfo object =
             checkExpression(
                 *memberAccess->object
@@ -2333,7 +2906,8 @@ TypeChecker::checkCallExpression(
 
         if (
             object.type.valueType !=
-            ValueType::Object
+            ValueType::Object ||
+            object.type.isArray
         ) {
             error(
                 "Method call requires an object, got " +
@@ -2477,9 +3051,11 @@ TypeChecker::resolveFunction(
                 parameterType.valueType ==
                     ValueType::Byte &&
                 !parameterType.nullable &&
+                !parameterType.isArray &&
                 argument.type.valueType ==
                     ValueType::Int &&
                 !argument.type.nullable &&
+                !argument.type.isArray &&
                 argument.integerLiteral.has_value()
             ) {
                 ++score;
@@ -2620,9 +3196,11 @@ TypeChecker::resolveMethod(
                 parameterType.valueType ==
                     ValueType::Byte &&
                 !parameterType.nullable &&
+                !parameterType.isArray &&
                 argument.type.valueType ==
                     ValueType::Int &&
                 !argument.type.nullable &&
+                !argument.type.isArray &&
                 argument.integerLiteral.has_value()
             ) {
                 ++score;
@@ -2951,6 +3529,30 @@ bool TypeChecker::sameType(
     }
 
     if (
+        left.isArray !=
+        right.isArray
+    ) {
+        return false;
+    }
+
+    if (left.isArray) {
+        if (
+            left.elementType == nullptr ||
+            right.elementType == nullptr
+        ) {
+            return (
+                left.elementType ==
+                right.elementType
+            );
+        }
+
+        return sameType(
+            *left.elementType,
+            *right.elementType
+        );
+    }
+
+    if (
         left.valueType ==
         ValueType::Object
     ) {
@@ -2984,9 +3586,11 @@ bool TypeChecker::isAssignable(
         target.valueType ==
             ValueType::Byte &&
         !target.nullable &&
+        !target.isArray &&
         value.type.valueType ==
             ValueType::Int &&
         !value.type.nullable &&
+        !value.type.isArray &&
         value.integerLiteral.has_value()
     ) {
         return (
@@ -3010,6 +3614,28 @@ bool TypeChecker::isByteLiteralInRange(
 std::string TypeChecker::typeName(
     const Type& type
 ) {
+    if (type.isArray) {
+        std::string name;
+
+        if (type.elementType == nullptr) {
+            name = "<?>";
+        }
+        else {
+            name =
+                typeName(
+                    *type.elementType
+                );
+        }
+
+        name += "[]";
+
+        if (type.nullable) {
+            name += '?';
+        }
+
+        return name;
+    }
+
     std::string name;
 
     switch (type.valueType) {
