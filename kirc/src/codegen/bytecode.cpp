@@ -1578,6 +1578,53 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
         }
     }
 
+    Type arrayElementType =
+        expression.elementType;
+
+    for (
+        std::size_t i = 1;
+        i < expression.dimensions.size();
+        ++i
+    ) {
+        Type nestedArrayType;
+
+        nestedArrayType.valueType =
+            arrayElementType.valueType;
+
+        nestedArrayType.nullable = false;
+
+        nestedArrayType.isArray = true;
+
+        nestedArrayType.className =
+            arrayElementType.className;
+
+        nestedArrayType.elementType =
+            std::make_shared<Type>(
+                arrayElementType
+            );
+
+        arrayElementType =
+            std::move(nestedArrayType);
+    }
+
+    if (
+        bytecode.arrayTypes.size() >=
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Array type count limit exceeded"
+        );
+    }
+
+    const std::uint16_t arrayTypeIndex =
+        static_cast<std::uint16_t>(
+            bytecode.arrayTypes.size()
+        );
+
+    bytecode.arrayTypes.push_back({
+        arrayElementType
+    });
+
     if (expression.dimensions.size() == 1) {
         const Type* sizeExpectedType = nullptr;
 
@@ -1595,7 +1642,7 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
             destination,
             sizeRegister,
             0,
-            0
+            arrayTypeIndex
         });
 
         return destination;
@@ -1634,7 +1681,7 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
         outerRegister,
         outerSizeRegister,
         0,
-        0
+        arrayTypeIndex
     });
 
     const std::size_t outerSize =
@@ -1644,7 +1691,9 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
 
     for (std::size_t index = 0; index < outerSize; ++index) {
         NewArrayExpression innerExpression;
-        innerExpression.elementType = expression.elementType;
+
+        innerExpression.elementType =
+            expression.elementType;
 
         for (
             std::size_t dimensionIndex = 1;
@@ -1665,7 +1714,8 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
             auto copiedLiteral =
                 std::make_unique<IntegerLiteral>();
 
-            copiedLiteral->value = literal->value;
+            copiedLiteral->value =
+                literal->value;
 
             innerExpression.dimensions.push_back(
                 std::move(copiedLiteral)
@@ -1673,7 +1723,9 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
         }
 
         const std::uint8_t innerRegister =
-            generateNewArrayExpression(innerExpression);
+            generateNewArrayExpression(
+                innerExpression
+            );
 
         const auto indexConstant =
             bytecode.constantPool.add(
@@ -1752,6 +1804,24 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
         );
     }
 
+    if (
+        bytecode.arrayTypes.size() >=
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Array type count limit exceeded"
+        );
+    }
+
+    const std::uint16_t arrayTypeIndex =
+        static_cast<std::uint16_t>(
+            bytecode.arrayTypes.size()
+        );
+
+    bytecode.arrayTypes.push_back({
+        elementType
+    });
+
     const std::uint16_t sizeConstant =
         bytecode.constantPool.add(
             static_cast<std::int64_t>(
@@ -1778,7 +1848,7 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
         arrayRegister,
         sizeRegister,
         0,
-        0
+        arrayTypeIndex
     });
 
     for (
@@ -1820,10 +1890,6 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
                 &elementType
             );
 
-        // SET_INDEX:
-        // dst  = value
-        // src1 = array
-        // src2 = index
         bytecode.instructions.push_back({
             OpCode::SET_INDEX,
             valueRegister,

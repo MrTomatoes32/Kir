@@ -106,6 +106,25 @@ struct ClassInfo {
     > fieldIndices;
 };
 
+/*
+ * Type information for an array used by bytecode.
+ *
+ * The compiler-side Type already supports recursive array types:
+ *
+ *     Int[]
+ *     Object[]
+ *     SomeClass[]
+ *     SomeClass[][]
+ *     Int[][][]
+ *
+ * We keep the complete Type here instead of converting it to the
+ * KVM ValueType enum. kirc and kvm have different ValueType enums,
+ * so they must not be mixed directly.
+ */
+struct ArrayTypeInfo {
+    Type type;
+};
+
 struct Bytecode {
     ConstantPool constantPool;
 
@@ -114,6 +133,15 @@ struct Bytecode {
     std::vector<FunctionInfo> functions;
 
     std::vector<ClassInfo> classes;
+
+    /*
+     * Each NEW_ARRAY instruction stores an index into this table
+     * in Instruction::operand.
+     *
+     * This allows the bytecode to preserve the complete array type
+     * instead of losing information and making every array an Int[].
+     */
+    std::vector<ArrayTypeInfo> arrayTypes;
 };
 
 class BytecodeGenerator {
