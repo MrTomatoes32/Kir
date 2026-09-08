@@ -342,6 +342,36 @@ std::vector<Token> Lexer::tokenize() {
                 continue;
             }
 
+            if (current == '<' &&
+                next == '<') {
+
+                tokens.push_back({
+                    TokenKind::ShiftLeft,
+                    "<<",
+                    line,
+                    column
+                });
+
+                position += 2;
+                column += 2;
+                continue;
+            }
+
+            if (current == '>' &&
+                next == '>') {
+
+                tokens.push_back({
+                    TokenKind::ShiftRight,
+                    ">>",
+                    line,
+                    column
+                });
+
+                position += 2;
+                column += 2;
+                continue;
+            }
+
             if (current == '+' &&
                 next == '=') {
 
@@ -630,6 +660,42 @@ std::vector<Token> Lexer::tokenize() {
                 tokens.push_back({
                     TokenKind::Percent,
                     "%",
+                    line,
+                    column
+                });
+                break;
+
+            case '&':
+                tokens.push_back({
+                    TokenKind::Ampersand,
+                    "&",
+                    line,
+                    column
+                });
+                break;
+
+            case '^':
+                tokens.push_back({
+                    TokenKind::Caret,
+                    "^",
+                    line,
+                    column
+                });
+                break;
+
+            case '|':
+                tokens.push_back({
+                    TokenKind::Pipe,
+                    "|",
+                    line,
+                    column
+                });
+                break;
+
+            case '~':
+                tokens.push_back({
+                    TokenKind::Tilde,
+                    "~",
                     line,
                     column
                 });

@@ -2490,6 +2490,18 @@ TypeChecker::ExpressionInfo
 TypeChecker::checkBinaryExpression(
     const BinaryExpression& expression
 ) {
+    if (expression.left == nullptr) {
+        error(
+            "Binary expression requires a left operand"
+        );
+    }
+
+    if (expression.right == nullptr) {
+        error(
+            "Binary expression requires a right operand"
+        );
+    }
+
     const ExpressionInfo left =
         checkExpression(
             *expression.left
@@ -2505,16 +2517,73 @@ TypeChecker::checkBinaryExpression(
         right.isNullLiteral
     ) {
         error(
-            "null cannot be used in arithmetic expressions"
+            "null cannot be used in binary expressions"
         );
+    }
+
+    if (
+        left.type.nullable ||
+        right.type.nullable
+    ) {
+        error(
+            "Binary operands must be non-nullable"
+        );
+    }
+
+    const bool bitwise =
+        expression.operatorType ==
+            BinaryOperator::BitAnd ||
+        expression.operatorType ==
+            BinaryOperator::BitOr ||
+        expression.operatorType ==
+            BinaryOperator::BitXor;
+
+    const bool shift =
+        expression.operatorType ==
+            BinaryOperator::ShiftLeft ||
+        expression.operatorType ==
+            BinaryOperator::ShiftRight;
+
+    if (
+        bitwise ||
+        shift
+    ) {
+        if (
+            !sameType(
+                left.type,
+                right.type
+            )
+        ) {
+            error(
+                "Bitwise operands must have the same type; got " +
+                typeName(left.type) +
+                " and " +
+                typeName(right.type)
+            );
+        }
+
+        if (
+            left.type.valueType != ValueType::Int &&
+            left.type.valueType != ValueType::Byte
+        ) {
+            error(
+                "Bitwise operators require int or byte operands, got " +
+                typeName(left.type)
+            );
+        }
+
+        return {
+            left.type,
+            false,
+            std::nullopt
+        };
     }
 
     if (
         !sameType(
             left.type,
             right.type
-        ) ||
-        left.type.nullable
+        )
     ) {
         error(
             "Binary operands must have the same "
@@ -2700,39 +2769,70 @@ TypeChecker::ExpressionInfo
 TypeChecker::checkUnaryExpression(
     const UnaryExpression& expression
 ) {
+    if (expression.operand == nullptr) {
+        error(
+            "Unary expression requires an operand"
+        );
+    }
+
     const ExpressionInfo operand =
         checkExpression(
             *expression.operand
         );
 
     if (
-        expression.operatorType !=
+        expression.operatorType ==
         UnaryOperator::Not
     ) {
-        error(
-            "Unknown unary operator"
-        );
+        if (
+            operand.isNullLiteral ||
+            operand.type.valueType != ValueType::Bool ||
+            operand.type.nullable ||
+            operand.type.isArray
+        ) {
+            error(
+                "! requires a non-nullable bool"
+            );
+        }
+
+        return {
+            Type{
+                ValueType::Bool,
+                false
+            },
+            false,
+            std::nullopt
+        };
     }
 
     if (
-        operand.isNullLiteral ||
-        operand.type.valueType != ValueType::Bool ||
-        operand.type.nullable ||
-        operand.type.isArray
+        expression.operatorType ==
+        UnaryOperator::Tilde
     ) {
-        error(
-            "! requires a non-nullable bool"
-        );
+        if (
+            operand.isNullLiteral ||
+            operand.type.nullable ||
+            operand.type.isArray ||
+            (
+                operand.type.valueType != ValueType::Int &&
+                operand.type.valueType != ValueType::Byte
+            )
+        ) {
+            error(
+                "~ requires a non-nullable int or byte"
+            );
+        }
+
+        return {
+            operand.type,
+            false,
+            std::nullopt
+        };
     }
 
-    return {
-        Type{
-            ValueType::Bool,
-            false
-        },
-        false,
-        std::nullopt
-    };
+    error(
+        "Unknown unary operator"
+    );
 }
 
 TypeChecker::ExpressionInfo

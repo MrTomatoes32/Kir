@@ -420,14 +420,14 @@ std::unique_ptr<Expression>
 Parser::parseLogicalAnd() {
 
     auto expression =
-        parseComparison();
+        parseBitwiseOr();
 
     while (check(TokenKind::AndAnd)) {
 
         advance();
 
         auto right =
-            parseComparison();
+            parseBitwiseOr();
 
         auto logical =
             std::make_unique<LogicalExpression>();
@@ -449,10 +449,106 @@ Parser::parseLogicalAnd() {
 }
 
 std::unique_ptr<Expression>
+Parser::parseBitwiseOr() {
+
+    auto expression =
+        parseBitwiseXor();
+
+    while (check(TokenKind::Pipe)) {
+
+        advance();
+
+        auto right =
+            parseBitwiseXor();
+
+        auto binary =
+            std::make_unique<BinaryExpression>();
+
+        binary->operatorType =
+            BinaryOperator::BitOr;
+
+        binary->left =
+            std::move(expression);
+
+        binary->right =
+            std::move(right);
+
+        expression =
+            std::move(binary);
+    }
+
+    return expression;
+}
+
+std::unique_ptr<Expression>
+Parser::parseBitwiseXor() {
+
+    auto expression =
+        parseBitwiseAnd();
+
+    while (check(TokenKind::Caret)) {
+
+        advance();
+
+        auto right =
+            parseBitwiseAnd();
+
+        auto binary =
+            std::make_unique<BinaryExpression>();
+
+        binary->operatorType =
+            BinaryOperator::BitXor;
+
+        binary->left =
+            std::move(expression);
+
+        binary->right =
+            std::move(right);
+
+        expression =
+            std::move(binary);
+    }
+
+    return expression;
+}
+
+std::unique_ptr<Expression>
+Parser::parseBitwiseAnd() {
+
+    auto expression =
+        parseComparison();
+
+    while (check(TokenKind::Ampersand)) {
+
+        advance();
+
+        auto right =
+            parseComparison();
+
+        auto binary =
+            std::make_unique<BinaryExpression>();
+
+        binary->operatorType =
+            BinaryOperator::BitAnd;
+
+        binary->left =
+            std::move(expression);
+
+        binary->right =
+            std::move(right);
+
+        expression =
+            std::move(binary);
+    }
+
+    return expression;
+}
+
+std::unique_ptr<Expression>
 Parser::parseComparison() {
 
     auto expression =
-        parseAddition();
+        parseShift();
 
     while (
         check(TokenKind::EqEq) ||
@@ -490,7 +586,7 @@ Parser::parseComparison() {
         }
 
         auto right =
-            parseAddition();
+            parseShift();
 
         auto comparison =
             std::make_unique<ComparisonExpression>();
@@ -541,6 +637,53 @@ Parser::parseComparison() {
 
         expression =
             std::move(comparison);
+    }
+
+    return expression;
+}
+
+std::unique_ptr<Expression>
+Parser::parseShift() {
+
+    auto expression =
+        parseAddition();
+
+    while (
+        check(TokenKind::ShiftLeft) ||
+        check(TokenKind::ShiftRight)
+    ) {
+
+        TokenKind operatorKind =
+            current().kind;
+
+        advance();
+
+        auto right =
+            parseAddition();
+
+        auto binary =
+            std::make_unique<BinaryExpression>();
+
+        if (operatorKind == TokenKind::ShiftLeft) {
+
+            binary->operatorType =
+                BinaryOperator::ShiftLeft;
+
+        }
+        else {
+
+            binary->operatorType =
+                BinaryOperator::ShiftRight;
+        }
+
+        binary->left =
+            std::move(expression);
+
+        binary->right =
+            std::move(right);
+
+        expression =
+            std::move(binary);
     }
 
     return expression;
@@ -664,6 +807,22 @@ Parser::parseUnary() {
 
         unary->operatorType =
             UnaryOperator::Not;
+
+        unary->operand =
+            parseUnary();
+
+        return unary;
+    }
+
+    if (check(TokenKind::Tilde)) {
+
+        advance();
+
+        auto unary =
+            std::make_unique<UnaryExpression>();
+
+        unary->operatorType =
+            UnaryOperator::Tilde;
 
         unary->operand =
             parseUnary();

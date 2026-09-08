@@ -8,77 +8,85 @@ enum class TokenKind {
     Pub,              // pub
 
     Fun,              // fun
-    Return,           // return
+    Return,            // return
 
-    Class,            // class
-    New,              // new
-    This,             // this
+    Class,             // class
+    New,               // new
+    This,              // this
 
-    Int,              // int
-    Float,            // float
-    Byte,             // byte
-    String,            // string
-    Bool,              // bool
-    Char,              // char
+    Int,               // int
+    Float,             // float
+    Byte,              // byte
+    String,             // string
+    Bool,               // bool
+    Char,               // char
 
-    Null,             // null
+    Null,               // null
 
-    True,              // true
-    False,             // false
+    True,                // true
+    False,               // false
 
-    If,                // if
-    Else,              // else
-    While,             // while
-    For,               // for
-    Is,                // is
-    In,                // in
-    Break,             // break
-    Continue,          // continue
+    If,                  // if
+    Else,                // else
+    While,               // while
+    For,                 // for
+    Is,                  // is
+    In,                  // in
+    Break,               // break
+    Continue,            // continue
 
-    Identifier,        // variable, function, or other name
+    Identifier,          // variable, function, or other name
 
-    LParen,            // (
-    RParen,            // )
-    LBracket,          // [
-    RBracket,          // ]
-    LBrace,            // {
-    RBrace,            // }
+    LParen,              // (
+    RParen,              // )
+    LBracket,            // [
+    RBracket,            // ]
+    LBrace,              // {
+    RBrace,              // }
 
-    Comma,             // ,
-    Dot,               // .
-    Colon,             // :
-    Question,          // ?
-    Range,             // ..
-    Eq,                // =
+    Comma,               // ,
+    Dot,                 // .
+    Colon,               // :
+    Question,            // ?
+    Range,               // ..
+    Eq,                  // =
 
-    EqEq,              // ==
-    Not,               // !
-    NotEq,             // !=
+    EqEq,                // ==
+    Not,                 // !
+    NotEq,               // !=
 
-    Less,              // <
-    Greater,           // >
-    LessEq,            // <=
-    GreaterEq,         // >=
+    Less,                // <
+    Greater,             // >
+    LessEq,              // <=
+    GreaterEq,            // >=
 
-    Plus,              // +
-    Minus,             // -
-    Star,              // *
-    Slash,             // /
-    Percent,           // %
+    Plus,                // +
+    Minus,               // -
+    Star,                // *
+    Slash,               // /
+    Percent,             // %
 
-    PlusEq,            // +=
-    MinusEq,           // -=
-    StarEq,            // *=
-    SlashEq,           // /=
-    PercentEq,         // %=
+    PlusEq,              // +=
+    MinusEq,             // -=
+    StarEq,              // *=
+    SlashEq,             // /=
+    PercentEq,           // %=
 
-    AndAnd,            // &&
-    OrOr,              // ||
+    Ampersand,           // &
+    Caret,               // ^
+    Pipe,                // |
+    Tilde,               // ~
 
-    Println,           // println
+    ShiftLeft,           // <<
+    ShiftRight,          // >>
 
-    IntegerLiteral,    // integer value: 123
-    FloatLiteral,      // float value: 5.0f
-    StringLiteral,     // string value: "Hello"
-    CharLiteral        // char value: 'A'
+    AndAnd,              // &&
+    OrOr,                // ||
+
+    Println,             // println
+
+    IntegerLiteral,      // integer value: 123
+    FloatLiteral,        // float value: 5.0f
+    StringLiteral,       // string value: "Hello"
+    CharLiteral          // char value: 'A'
 };

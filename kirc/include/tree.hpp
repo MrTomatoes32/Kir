@@ -33,7 +33,13 @@ enum class BinaryOperator {
     Subtract,
     Multiply,
     Divide,
-    Modulo
+    Modulo,
+
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight
 };
 
 enum class ComparisonOperator {
@@ -51,7 +57,8 @@ enum class LogicalOperator {
 };
 
 enum class UnaryOperator {
-    Not
+    Not,
+    Tilde
 };
 
 struct TreeNode {

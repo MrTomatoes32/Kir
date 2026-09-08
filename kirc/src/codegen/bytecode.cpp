@@ -43,6 +43,13 @@ OpCode compoundOpcode(
 
         case BinaryOperator::Modulo:
             return OpCode::MOD;
+
+        case BinaryOperator::BitAnd:
+        case BinaryOperator::BitOr:
+        case BinaryOperator::BitXor:
+        case BinaryOperator::ShiftLeft:
+        case BinaryOperator::ShiftRight:
+            break;
     }
 
     throw std::runtime_error(
@@ -1940,6 +1947,26 @@ std::uint8_t BytecodeGenerator::generateBinaryExpression(
         case BinaryOperator::Modulo:
             opcode = OpCode::MOD;
             break;
+
+        case BinaryOperator::BitAnd:
+            opcode = OpCode::BIT_AND;
+            break;
+
+        case BinaryOperator::BitOr:
+            opcode = OpCode::BIT_OR;
+            break;
+
+        case BinaryOperator::BitXor:
+            opcode = OpCode::BIT_XOR;
+            break;
+
+        case BinaryOperator::ShiftLeft:
+            opcode = OpCode::SHIFT_LEFT;
+            break;
+
+        case BinaryOperator::ShiftRight:
+            opcode = OpCode::SHIFT_RIGHT;
+            break;
     }
 
     bytecode.instructions.push_back({
@@ -2059,6 +2086,14 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
         case UnaryOperator::Not:
             bytecode.instructions.push_back({
                 OpCode::NOT,
+                destination,
+                operandRegister
+            });
+            break;
+
+        case UnaryOperator::Tilde:
+            bytecode.instructions.push_back({
+                OpCode::BIT_NOT,
                 destination,
                 operandRegister
             });

@@ -1,16 +1,6 @@
-class Test {
-}
-
 fun main() {
-    let arr: Test[][] = new Test[2][2]
+let a: byte = 12
 
-    arr[0][0] = new Test()
-    arr[0][1] = new Test()
-    arr[1][0] = new Test()
-    arr[1][1] = new Test()
-
-    println(arr[0][0])
-    println(arr[0][1])
-    println(arr[1][0])
-    println(arr[1][1])
+println(a << 2)
+println(a >> 2)
 }

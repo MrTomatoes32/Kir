@@ -1448,6 +1448,527 @@ void VM::execute(
             break;
         }
 
+        case OpCode::BIT_AND: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "BIT_AND destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "BIT_AND left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "BIT_AND right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "BIT_AND requires matching integer types"
+                    );
+                }
+
+                frame.registers[
+                    instruction.dst
+                ] =
+                    *left & *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "BIT_AND requires matching integer types"
+                    );
+                }
+
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::uint8_t>(
+                        *left & *right
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "BIT_AND requires integer registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::BIT_OR: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "BIT_OR destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "BIT_OR left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "BIT_OR right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "BIT_OR requires matching integer types"
+                    );
+                }
+
+                frame.registers[
+                    instruction.dst
+                ] =
+                    *left | *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "BIT_OR requires matching integer types"
+                    );
+                }
+
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::uint8_t>(
+                        *left | *right
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "BIT_OR requires integer registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::BIT_XOR: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "BIT_XOR destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "BIT_XOR left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "BIT_XOR right operand"
+            );
+
+            if (
+                auto* left =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "BIT_XOR requires matching integer types"
+                    );
+                }
+
+                frame.registers[
+                    instruction.dst
+                ] =
+                    *left ^ *right;
+            }
+            else if (
+                auto* left =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                auto* right =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    );
+
+                if (!right) {
+                    throw std::runtime_error(
+                        "BIT_XOR requires matching integer types"
+                    );
+                }
+
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::uint8_t>(
+                        *left ^ *right
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "BIT_XOR requires integer registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::BIT_NOT: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "BIT_NOT destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "BIT_NOT operand"
+            );
+
+            if (
+                auto* value =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    ~*value;
+            }
+            else if (
+                auto* value =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::uint8_t>(
+                        ~*value
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "BIT_NOT requires an integer register"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::SHIFT_LEFT: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "SHIFT_LEFT destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "SHIFT_LEFT left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "SHIFT_LEFT right operand"
+            );
+
+            std::uint64_t shift = 0;
+
+            if (
+                const auto* value =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    )
+            ) {
+                if (
+                    *value < 0 ||
+                    *value > 63
+                ) {
+                    throw std::runtime_error(
+                        "SHIFT_LEFT shift count out of range"
+                    );
+                }
+
+                shift =
+                    static_cast<std::uint64_t>(
+                        *value
+                    );
+            }
+            else if (
+                const auto* value =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    )
+            ) {
+                if (*value > 63) {
+                    throw std::runtime_error(
+                        "SHIFT_LEFT shift count out of range"
+                    );
+                }
+
+                shift =
+                    static_cast<std::uint64_t>(
+                        *value
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "SHIFT_LEFT requires integer shift count"
+                );
+            }
+
+            if (
+                auto* value =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::int64_t>(
+                        static_cast<std::uint64_t>(
+                            *value
+                        ) << shift
+                    );
+            }
+            else if (
+                auto* value =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                const std::uint64_t result =
+                    static_cast<std::uint64_t>(
+                        *value
+                    ) << shift;
+
+                if (result > 255) {
+                    throw std::runtime_error(
+                        "SHIFT_LEFT byte overflow"
+                    );
+                }
+
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::uint8_t>(
+                        result
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "SHIFT_LEFT requires integer registers"
+                );
+            }
+
+            break;
+        }
+
+        case OpCode::SHIFT_RIGHT: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "SHIFT_RIGHT destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "SHIFT_RIGHT left operand"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src2,
+                "SHIFT_RIGHT right operand"
+            );
+
+            std::uint64_t shift = 0;
+
+            if (
+                const auto* value =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    )
+            ) {
+                if (
+                    *value < 0 ||
+                    *value > 63
+                ) {
+                    throw std::runtime_error(
+                        "SHIFT_RIGHT shift count out of range"
+                    );
+                }
+
+                shift =
+                    static_cast<std::uint64_t>(
+                        *value
+                    );
+            }
+            else if (
+                const auto* value =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src2
+                        ]
+                    )
+            ) {
+                if (*value > 63) {
+                    throw std::runtime_error(
+                        "SHIFT_RIGHT shift count out of range"
+                    );
+                }
+
+                shift =
+                    static_cast<std::uint64_t>(
+                        *value
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "SHIFT_RIGHT requires integer shift count"
+                );
+            }
+
+            if (
+                auto* value =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    *value >> shift;
+            }
+            else if (
+                auto* value =
+                    std::get_if<std::uint8_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::uint8_t>(
+                        *value >> shift
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "SHIFT_RIGHT requires integer registers"
+                );
+            }
+
+            break;
+        }
+
         case OpCode::EQ: {
             checkRegister(
                 frame,

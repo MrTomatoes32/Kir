@@ -44,5 +44,12 @@ enum class OpCode : std::uint8_t {
     SET_INDEX  = 0x2A,
     ARRAY_LENGTH = 0x2B,
 
-    RETURN     = 0x30
+    RETURN     = 0x30,
+
+    BIT_AND    = 0x31,
+    BIT_OR     = 0x32,
+    BIT_XOR    = 0x33,
+    BIT_NOT    = 0x34,
+    SHIFT_LEFT = 0x35,
+    SHIFT_RIGHT = 0x36
 };
