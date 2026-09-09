@@ -132,6 +132,12 @@ Parser::parseStatement() {
             );
         }
 
+        if (check(TokenKind::Enum)) {
+            return parseEnum(
+                Visibility::Public
+            );
+        }
+
         throw std::runtime_error(
             "Expected declaration after pub"
         );
@@ -147,6 +153,10 @@ Parser::parseStatement() {
 
     if (check(TokenKind::Class)) {
         return parseClass();
+    }
+
+    if (check(TokenKind::Enum)) {
+        return parseEnum();
     }
 
     if (check(TokenKind::Return)) {
@@ -427,6 +437,297 @@ Parser::parseClass(
     expect(TokenKind::RBrace);
 
     return classDeclaration;
+}
+
+EnumConstant Parser::parseEnumConstant() {
+
+    EnumConstant constant;
+
+    const Token& name =
+        expect(TokenKind::Identifier);
+
+    constant.name =
+        name.text;
+
+    if (check(TokenKind::LParen)) {
+
+        advance();
+
+        if (!check(TokenKind::RParen)) {
+
+            while (true) {
+
+                constant.arguments.push_back(
+                    parseExpression()
+                );
+
+                if (!check(TokenKind::Comma)) {
+                    break;
+                }
+
+                advance();
+            }
+        }
+
+        expect(TokenKind::RParen);
+    }
+
+    return constant;
+}
+
+std::unique_ptr<Statement>
+Parser::parseEnum(
+    Visibility visibility
+) {
+
+    expect(TokenKind::Enum);
+
+    const Token& name =
+        expect(TokenKind::Identifier);
+
+    auto enumDeclaration =
+        std::make_unique<EnumDeclaration>();
+
+    enumDeclaration->visibility =
+        visibility;
+
+    enumDeclaration->name =
+        name.text;
+
+    expect(TokenKind::LBrace);
+
+    bool hasConstants = false;
+
+    while (
+        check(TokenKind::Identifier)
+    ) {
+
+        if (
+            current().text == enumDeclaration->name &&
+            position + 1 < tokens.size() &&
+            tokens[position + 1].kind == TokenKind::LParen
+        ) {
+            break;
+        }
+
+        enumDeclaration->constants.push_back(
+            parseEnumConstant()
+        );
+
+        hasConstants = true;
+
+        if (check(TokenKind::Comma)) {
+
+            advance();
+
+            if (check(TokenKind::RBrace) ||
+                check(TokenKind::Let) ||
+                check(TokenKind::Fun) ||
+                check(TokenKind::Pub)) {
+
+                break;
+            }
+
+            continue;
+        }
+
+        if (
+            check(TokenKind::Let) ||
+            check(TokenKind::Fun) ||
+            check(TokenKind::Pub) ||
+            check(TokenKind::RBrace)
+        ) {
+            break;
+        }
+
+        if (
+            check(TokenKind::Identifier) &&
+            current().text == enumDeclaration->name &&
+            position + 1 < tokens.size() &&
+            tokens[position + 1].kind == TokenKind::LParen
+        ) {
+            break;
+        }
+
+        throw std::runtime_error(
+            "Expected comma or declaration after enum constant"
+        );
+    }
+
+    while (
+        !check(TokenKind::RBrace) &&
+        !isAtEnd()
+    ) {
+
+        if (check(TokenKind::Pub)) {
+
+            advance();
+
+            if (check(TokenKind::Let)) {
+
+                advance();
+
+                const Token& fieldName =
+                    expect(TokenKind::Identifier);
+
+                expect(TokenKind::Colon);
+
+                auto field =
+                    std::make_unique<VariableDeclaration>();
+
+                field->visibility =
+                    Visibility::Public;
+
+                field->name =
+                    fieldName.text;
+
+                field->hasExplicitType = true;
+
+                field->type =
+                    parseType();
+
+                enumDeclaration->fields.push_back(
+                    std::move(field)
+                );
+
+                continue;
+            }
+
+            if (check(TokenKind::Fun)) {
+
+                auto method =
+                    parseFunction(
+                        Visibility::Public
+                    );
+
+                enumDeclaration->methods.push_back(
+                    std::unique_ptr<FunctionDeclaration>(
+                        static_cast<FunctionDeclaration*>(
+                            method.release()
+                        )
+                    )
+                );
+
+                continue;
+            }
+
+            throw std::runtime_error(
+                "Expected field or method after pub in enum"
+            );
+        }
+
+        if (check(TokenKind::Let)) {
+
+            advance();
+
+            const Token& fieldName =
+                expect(TokenKind::Identifier);
+
+            expect(TokenKind::Colon);
+
+            auto field =
+                std::make_unique<VariableDeclaration>();
+
+            field->visibility =
+                Visibility::Private;
+
+            field->name =
+                fieldName.text;
+
+            field->hasExplicitType = true;
+
+            field->type =
+                parseType();
+
+            enumDeclaration->fields.push_back(
+                std::move(field)
+            );
+
+            continue;
+        }
+
+        if (check(TokenKind::Identifier) &&
+            current().text == enumDeclaration->name &&
+            position + 1 < tokens.size() &&
+            tokens[position + 1].kind == TokenKind::LParen) {
+
+            advance();
+
+            auto constructor =
+                std::make_unique<FunctionDeclaration>();
+
+            constructor->visibility =
+                Visibility::Private;
+
+            constructor->name =
+                enumDeclaration->name;
+
+            expect(TokenKind::LParen);
+
+            if (!check(TokenKind::RParen)) {
+
+                while (true) {
+
+                    const Token& parameterName =
+                        expect(TokenKind::Identifier);
+
+                    expect(TokenKind::Colon);
+
+                    FunctionParameter parameter;
+
+                    parameter.name =
+                        parameterName.text;
+
+                    parameter.type =
+                        parseType();
+
+                    constructor->parameters.push_back(
+                        parameter
+                    );
+
+                    if (!check(TokenKind::Comma)) {
+                        break;
+                    }
+
+                    advance();
+                }
+            }
+
+            expect(TokenKind::RParen);
+
+            constructor->body =
+                parseBlock();
+
+            enumDeclaration->constructor =
+                std::move(constructor);
+
+            continue;
+        }
+
+        if (check(TokenKind::Fun)) {
+
+            auto method =
+                parseFunction();
+
+            enumDeclaration->methods.push_back(
+                std::unique_ptr<FunctionDeclaration>(
+                    static_cast<FunctionDeclaration*>(
+                        method.release()
+                    )
+                )
+            );
+
+            continue;
+        }
+
+        throw std::runtime_error(
+            "Expected field, constructor, or method in enum"
+        );
+    }
+
+    expect(TokenKind::RBrace);
+
+    return enumDeclaration;
 }
 
 std::unique_ptr<Expression>

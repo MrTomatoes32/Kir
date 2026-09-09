@@ -106,21 +106,34 @@ struct ClassInfo {
     > fieldIndices;
 };
 
-/*
- * Type information for an array used by bytecode.
- *
- * The compiler-side Type already supports recursive array types:
- *
- *     Int[]
- *     Object[]
- *     SomeClass[]
- *     SomeClass[][]
- *     Int[][][]
- *
- * We keep the complete Type here instead of converting it to the
- * KVM ValueType enum. kirc and kvm have different ValueType enums,
- * so they must not be mixed directly.
- */
+struct EnumConstantInfo {
+    std::string name;
+
+    std::uint16_t index = 0;
+};
+
+struct EnumInfo {
+    std::string name;
+
+    std::uint16_t id = 0;
+
+    std::vector<FieldInfo> fields;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > fieldIndices;
+
+    std::vector<EnumConstantInfo> constants;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > constantIndices;
+
+    std::uint16_t constructorFunctionIndex = 0;
+};
+
 struct ArrayTypeInfo {
     Type type;
 };
@@ -134,13 +147,8 @@ struct Bytecode {
 
     std::vector<ClassInfo> classes;
 
-    /*
-     * Each NEW_ARRAY instruction stores an index into this table
-     * in Instruction::operand.
-     *
-     * This allows the bytecode to preserve the complete array type
-     * instead of losing information and making every array an Int[].
-     */
+    std::vector<EnumInfo> enums;
+
     std::vector<ArrayTypeInfo> arrayTypes;
 };
 
@@ -241,6 +249,26 @@ private:
         std::uint16_t
     > classIndices;
 
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > enums;
+
+    std::unordered_map<
+        std::string,
+        const EnumDeclaration*
+    > enumDeclarations;
+
+    std::unordered_map<
+        const EnumDeclaration*,
+        DeclarationLocation
+    > enumLocations;
+
+    std::unordered_map<
+        const EnumDeclaration*,
+        std::uint16_t
+    > enumIndices;
+
     std::vector<LoopContext> loopStack;
 
     bool insideFunction = false;
@@ -251,6 +279,9 @@ private:
         nullptr;
 
     const ClassDeclaration* currentClass =
+        nullptr;
+
+    const EnumDeclaration* currentEnum =
         nullptr;
 
     std::uint8_t thisRegister = 0;
@@ -278,6 +309,11 @@ private:
     );
 
     void collectClasses(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectEnums(
         const Program& program,
         const std::string& moduleName
     );
@@ -410,11 +446,16 @@ private:
     void generateFunction(
         const FunctionDeclaration& statement,
         std::uint16_t functionIndex,
-        const ClassDeclaration* classDeclaration
+        const ClassDeclaration* classDeclaration,
+        const EnumDeclaration* enumDeclaration = nullptr
     );
 
     void generateClass(
         const ClassDeclaration& classDeclaration
+    );
+
+    void generateEnum(
+        const EnumDeclaration& enumDeclaration
     );
 
     void generateBreak();
@@ -436,7 +477,17 @@ private:
         const std::vector<ExpressionInfo>& arguments
     ) const;
 
+    const FunctionDeclaration& resolveEnumMethod(
+        const EnumDeclaration& enumDeclaration,
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
     const ClassDeclaration& lookupClass(
+        const std::string& name
+    ) const;
+
+    const EnumDeclaration& lookupEnum(
         const std::string& name
     ) const;
 
@@ -449,8 +500,26 @@ private:
         const std::string& name
     ) const;
 
+    const EnumInfo& getEnumInfo(
+        const std::string& name
+    ) const;
+
+    const FieldInfo& getEnumFieldInfo(
+        const EnumInfo& enumInfo,
+        const std::string& name
+    ) const;
+
+    const EnumConstantInfo& getEnumConstantInfo(
+        const EnumInfo& enumInfo,
+        const std::string& name
+    ) const;
+
     std::uint16_t registerClass(
         const ClassDeclaration& classDeclaration
+    );
+
+    std::uint16_t registerEnum(
+        const EnumDeclaration& enumDeclaration
     );
 
     void registerFunction(
@@ -464,11 +533,24 @@ private:
         std::uint16_t index
     );
 
+    void registerEnumMethod(
+        const EnumDeclaration& enumDeclaration,
+        const FunctionDeclaration& function,
+        std::uint16_t index
+    );
+
     bool canAccess(
         Visibility visibility,
         const std::string& declarationPackage,
         const std::string& declarationModule,
         const ClassDeclaration* declarationClass
+    ) const;
+
+    bool canAccessEnum(
+        Visibility visibility,
+        const std::string& declarationPackage,
+        const std::string& declarationModule,
+        const EnumDeclaration* declarationEnum
     ) const;
 
     static std::string moduleImportName(
@@ -487,6 +569,12 @@ private:
 
     static std::string methodKey(
         const std::string& className,
+        const std::string& name,
+        const std::vector<Type>& parameters
+    );
+
+    static std::string enumMethodKey(
+        const std::string& enumName,
         const std::string& name,
         const std::vector<Type>& parameters
     );

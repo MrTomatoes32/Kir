@@ -44,6 +44,11 @@ private:
         DeclarationLocation location;
     };
 
+    struct EnumInfo {
+        const EnumDeclaration* declaration = nullptr;
+        DeclarationLocation location;
+    };
+
     struct FunctionInfo {
         const FunctionDeclaration* declaration = nullptr;
         DeclarationLocation location;
@@ -69,6 +74,11 @@ private:
 
     std::unordered_map<
         std::string,
+        std::vector<EnumInfo>
+    > enums;
+
+    std::unordered_map<
+        std::string,
         std::vector<GlobalVariableInfo>
     > globalVariables;
 
@@ -83,6 +93,11 @@ private:
     > classLocations;
 
     std::unordered_map<
+        const EnumDeclaration*,
+        DeclarationLocation
+    > enumLocations;
+
+    std::unordered_map<
         const VariableDeclaration*,
         DeclarationLocation
     > variableLocations;
@@ -91,6 +106,7 @@ private:
 
     const FunctionDeclaration* currentFunction = nullptr;
     const ClassDeclaration* currentClass = nullptr;
+    const EnumDeclaration* currentEnum = nullptr;
     const Program* currentProgram = nullptr;
 
     std::string currentPackageName;
@@ -120,6 +136,11 @@ private:
     );
 
     void collectClasses(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectEnums(
         const Program& program,
         const std::string& moduleName
     );
@@ -192,6 +213,15 @@ private:
 
     void checkClass(
         const ClassDeclaration& statement
+    );
+
+    void checkEnum(
+        const EnumDeclaration& statement
+    );
+
+    void checkEnumConstant(
+        const EnumDeclaration& enumDeclaration,
+        const EnumConstant& constant
     );
 
     ExpressionInfo checkIntegerLiteral(
@@ -286,12 +316,32 @@ private:
         const std::vector<ExpressionInfo>& arguments
     ) const;
 
+    const FunctionDeclaration& resolveEnumMethod(
+        const EnumDeclaration& enumDeclaration,
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
     const VariableDeclaration& lookupField(
         const ClassDeclaration& classDeclaration,
         const std::string& name
     ) const;
 
+    const VariableDeclaration& lookupEnumField(
+        const EnumDeclaration& enumDeclaration,
+        const std::string& name
+    ) const;
+
+    const EnumConstant& lookupEnumConstant(
+        const EnumDeclaration& enumDeclaration,
+        const std::string& name
+    ) const;
+
     const ClassDeclaration& lookupClass(
+        const std::string& name
+    ) const;
+
+    const EnumDeclaration& lookupEnum(
         const std::string& name
     ) const;
 
@@ -313,6 +363,13 @@ private:
         const std::string& declarationPackage,
         const std::string& declarationModule,
         const ClassDeclaration* declarationClass
+    ) const;
+
+    bool canAccessEnum(
+        Visibility visibility,
+        const std::string& declarationPackage,
+        const std::string& declarationModule,
+        const EnumDeclaration* declarationEnum
     ) const;
 
     static std::string moduleNameFromPath(

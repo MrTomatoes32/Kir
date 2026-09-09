@@ -30,6 +30,12 @@ private:
         Visibility visibility = Visibility::Private
     );
 
+    std::unique_ptr<Statement> parseEnum(
+        Visibility visibility = Visibility::Private
+    );
+
+    EnumConstant parseEnumConstant();
+
     std::unique_ptr<Statement> parsePackage();
     std::unique_ptr<Statement> parseImport();
 

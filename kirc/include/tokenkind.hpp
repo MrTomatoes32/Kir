@@ -11,6 +11,7 @@ enum class TokenKind {
     Return,            // return
 
     Class,             // class
+    Enum,              // enum
     New,               // new
     This,              // this
 

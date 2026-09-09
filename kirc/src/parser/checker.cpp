@@ -11,16 +11,19 @@ void TypeChecker::check(
 ) {
     functions.clear();
     classes.clear();
+    enums.clear();
     globalVariables.clear();
 
     functionLocations.clear();
     classLocations.clear();
+    enumLocations.clear();
     variableLocations.clear();
 
     scopes.clear();
 
     currentFunction = nullptr;
     currentClass = nullptr;
+    currentEnum = nullptr;
     currentProgram = nullptr;
 
     currentPackageName.clear();
@@ -30,6 +33,11 @@ void TypeChecker::check(
     moduleGraph = nullptr;
 
     collectClasses(
+        program,
+        ""
+    );
+
+    collectEnums(
         program,
         ""
     );
@@ -74,16 +82,19 @@ void TypeChecker::check(
 ) {
     functions.clear();
     classes.clear();
+    enums.clear();
     globalVariables.clear();
 
     functionLocations.clear();
     classLocations.clear();
+    enumLocations.clear();
     variableLocations.clear();
 
     scopes.clear();
 
     currentFunction = nullptr;
     currentClass = nullptr;
+    currentEnum = nullptr;
     currentProgram = nullptr;
 
     currentPackageName.clear();
@@ -239,6 +250,11 @@ void TypeChecker::prepareModules(
             moduleName
         );
 
+        collectEnums(
+            *module,
+            moduleName
+        );
+
         collectFunctions(
             *module,
             moduleName
@@ -266,6 +282,17 @@ void TypeChecker::collectClasses(
 
         if (classDeclaration == nullptr) {
             continue;
+        }
+
+        if (
+            enums.find(
+                classDeclaration->name
+            ) != enums.end()
+        ) {
+            error(
+                "Class and enum cannot have the same name: " +
+                classDeclaration->name
+            );
         }
 
         const DeclarationLocation location{
@@ -300,6 +327,71 @@ void TypeChecker::collectClasses(
 
         classLocations.emplace(
             classDeclaration,
+            location
+        );
+    }
+}
+
+void TypeChecker::collectEnums(
+    const Program& program,
+    const std::string& moduleName
+) {
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        const auto* enumDeclaration =
+            dynamic_cast<const EnumDeclaration*>(
+                statement.get()
+            );
+
+        if (enumDeclaration == nullptr) {
+            continue;
+        }
+
+        if (
+            classes.find(
+                enumDeclaration->name
+            ) != classes.end()
+        ) {
+            error(
+                "Class and enum cannot have the same name: " +
+                enumDeclaration->name
+            );
+        }
+
+        const DeclarationLocation location{
+            program.packageName,
+            moduleName
+        };
+
+        std::vector<EnumInfo>& entries =
+            enums[enumDeclaration->name];
+
+        for (
+            const EnumInfo& existing :
+            entries
+        ) {
+            if (
+                existing.location.packageName ==
+                location.packageName
+            ) {
+                error(
+                    "Duplicate enum declaration: " +
+                    enumDeclaration->name
+                );
+            }
+        }
+
+        entries.push_back(
+            EnumInfo{
+                enumDeclaration,
+                location
+            }
+        );
+
+        enumLocations.emplace(
+            enumDeclaration,
             location
         );
     }
@@ -594,6 +686,16 @@ void TypeChecker::checkStatement(
             )
     ) {
         checkClass(*value);
+        return;
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const EnumDeclaration*>(
+                &statement
+            )
+    ) {
+        checkEnum(*value);
         return;
     }
 
@@ -993,6 +1095,36 @@ void TypeChecker::checkExpressionStatement(
             );
         }
 
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    memberAccess->object.get()
+                )
+        ) {
+            const auto enumIt =
+                enums.find(
+                    identifier->name
+                );
+
+            if (enumIt != enums.end()) {
+                const EnumDeclaration& enumDeclaration =
+                    lookupEnum(
+                        identifier->name
+                    );
+
+                const FunctionDeclaration& method =
+                    resolveEnumMethod(
+                        enumDeclaration,
+                        memberAccess->member,
+                        arguments
+                    );
+
+                (void)method;
+
+                return;
+            }
+        }
+
         const ExpressionInfo object =
             checkExpression(
                 *memberAccess->object
@@ -1024,6 +1156,25 @@ void TypeChecker::checkExpressionStatement(
                 "' on nullable object type " +
                 typeName(object.type)
             );
+        }
+
+        if (
+            enums.find(
+                object.type.className
+            ) != enums.end()
+        ) {
+            const EnumDeclaration& enumDeclaration =
+                lookupEnum(
+                    object.type.className
+                );
+
+            resolveEnumMethod(
+                enumDeclaration,
+                memberAccess->member,
+                arguments
+            );
+
+            return;
         }
 
         const ClassDeclaration& classDeclaration =
@@ -1089,9 +1240,20 @@ void TypeChecker::checkVariableDeclaration(
             currentType.valueType ==
             ValueType::Object
         ) {
-            lookupClass(
-                currentType.className
-            );
+            if (
+                classes.find(
+                    currentType.className
+                ) != classes.end()
+            ) {
+                lookupClass(
+                    currentType.className
+                );
+            }
+            else {
+                lookupEnum(
+                    currentType.className
+                );
+            }
         }
 
         if (
@@ -1215,24 +1377,50 @@ void TypeChecker::checkAssignment(
             );
         }
 
-        const ClassDeclaration& classDeclaration =
-            lookupClass(
+        if (
+            enums.find(
                 object.type.className
-            );
+            ) != enums.end()
+        ) {
+            const EnumDeclaration& enumDeclaration =
+                lookupEnum(
+                    object.type.className
+                );
 
-        const VariableDeclaration& field =
-            lookupField(
-                classDeclaration,
-                memberAccess->member
-            );
+            const VariableDeclaration& field =
+                lookupEnumField(
+                    enumDeclaration,
+                    memberAccess->member
+                );
 
-        targetType =
-            field.type;
+            targetType =
+                field.type;
 
-        targetName =
-            typeName(object.type) +
-            "." +
-            memberAccess->member;
+            targetName =
+                typeName(object.type) +
+                "." +
+                memberAccess->member;
+        }
+        else {
+            const ClassDeclaration& classDeclaration =
+                lookupClass(
+                    object.type.className
+                );
+
+            const VariableDeclaration& field =
+                lookupField(
+                    classDeclaration,
+                    memberAccess->member
+                );
+
+            targetType =
+                field.type;
+
+            targetName =
+                typeName(object.type) +
+                "." +
+                memberAccess->member;
+        }
     }
     else if (
         const auto* index =
@@ -1639,9 +1827,20 @@ void TypeChecker::checkFunction(
             currentType.valueType ==
             ValueType::Object
         ) {
-            lookupClass(
-                currentType.className
-            );
+            if (
+                classes.find(
+                    currentType.className
+                ) != classes.end()
+            ) {
+                lookupClass(
+                    currentType.className
+                );
+            }
+            else {
+                lookupEnum(
+                    currentType.className
+                );
+            }
         }
 
         declareVariable(
@@ -1669,9 +1868,20 @@ void TypeChecker::checkFunction(
             currentType.valueType ==
             ValueType::Object
         ) {
-            lookupClass(
-                currentType.className
-            );
+            if (
+                classes.find(
+                    currentType.className
+                ) != classes.end()
+            ) {
+                lookupClass(
+                    currentType.className
+                );
+            }
+            else {
+                lookupEnum(
+                    currentType.className
+                );
+            }
         }
     }
 
@@ -1749,9 +1959,20 @@ void TypeChecker::checkClass(
             currentType.valueType ==
             ValueType::Object
         ) {
-            lookupClass(
-                currentType.className
-            );
+            if (
+                classes.find(
+                    currentType.className
+                ) != classes.end()
+            ) {
+                lookupClass(
+                    currentType.className
+                );
+            }
+            else {
+                lookupEnum(
+                    currentType.className
+                );
+            }
         }
 
         if (field->initializer == nullptr) {
@@ -1887,6 +2108,366 @@ void TypeChecker::checkClass(
         previousClass;
 }
 
+void TypeChecker::checkEnum(
+    const EnumDeclaration& statement
+) {
+    const EnumDeclaration* previousEnum =
+        currentEnum;
+
+    const ClassDeclaration* previousClass =
+        currentClass;
+
+    currentEnum =
+        &statement;
+
+    currentClass = nullptr;
+
+    std::unordered_map<
+        std::string,
+        const VariableDeclaration*
+    > fields;
+
+    for (
+        const std::unique_ptr<VariableDeclaration>& field :
+        statement.fields
+    ) {
+        if (field == nullptr) {
+            error(
+                "Enum '" +
+                statement.name +
+                "' contains an invalid field"
+            );
+        }
+
+        if (
+            fields.find(field->name) !=
+            fields.end()
+        ) {
+            error(
+                "Duplicate field '" +
+                field->name +
+                "' in enum '" +
+                statement.name +
+                "'"
+            );
+        }
+
+        if (!field->hasExplicitType) {
+            error(
+                "Enum field '" +
+                statement.name +
+                "." +
+                field->name +
+                "' requires an explicit type"
+            );
+        }
+
+        if (field->initializer != nullptr) {
+            error(
+                "Enum field '" +
+                statement.name +
+                "." +
+                field->name +
+                "' cannot have an initializer"
+            );
+        }
+
+        Type currentType =
+            field->type;
+
+        while (currentType.isArray) {
+            if (currentType.elementType == nullptr) {
+                error(
+                    "Invalid array field type"
+                );
+            }
+
+            currentType =
+                *currentType.elementType;
+        }
+
+        if (
+            currentType.valueType ==
+            ValueType::Object
+        ) {
+            if (
+                classes.find(
+                    currentType.className
+                ) != classes.end()
+            ) {
+                lookupClass(
+                    currentType.className
+                );
+            }
+            else {
+                lookupEnum(
+                    currentType.className
+                );
+            }
+        }
+
+        fields.emplace(
+            field->name,
+            field.get()
+        );
+    }
+
+    for (
+        const EnumConstant& constant :
+        statement.constants
+    ) {
+        checkEnumConstant(
+            statement,
+            constant
+        );
+    }
+
+    if (
+        statement.constructor != nullptr
+    ) {
+        if (
+            statement.constructor->name !=
+            statement.name
+        ) {
+            error(
+                "Enum constructor must have the same name as enum '" +
+                statement.name +
+                "'"
+            );
+        }
+
+        if (
+            statement.constructor->hasReturnType
+        ) {
+            error(
+                "Enum constructor cannot have a return type"
+            );
+        }
+
+        checkFunction(
+            *statement.constructor
+        );
+    }
+
+    for (
+        const std::unique_ptr<FunctionDeclaration>& method :
+        statement.methods
+    ) {
+        if (method == nullptr) {
+            error(
+                "Enum '" +
+                statement.name +
+                "' contains an invalid method"
+            );
+        }
+
+        for (
+            const std::unique_ptr<FunctionDeclaration>& existingMethod :
+            statement.methods
+        ) {
+            if (
+                method.get() ==
+                existingMethod.get()
+            ) {
+                continue;
+            }
+
+            if (
+                method->name !=
+                existingMethod->name
+            ) {
+                continue;
+            }
+
+            if (
+                method->parameters.size() !=
+                existingMethod->parameters.size()
+            ) {
+                continue;
+            }
+
+            bool sameMethodSignature = true;
+
+            for (
+                std::size_t i = 0;
+                i < method->parameters.size();
+                ++i
+            ) {
+                if (
+                    !sameType(
+                        method->parameters[i].type,
+                        existingMethod->parameters[i].type
+                    )
+                ) {
+                    sameMethodSignature = false;
+                    break;
+                }
+            }
+
+            if (sameMethodSignature) {
+                std::vector<Type> types;
+
+                types.reserve(
+                    method->parameters.size()
+                );
+
+                for (
+                    const FunctionParameter& parameter :
+                    method->parameters
+                ) {
+                    types.push_back(
+                        parameter.type
+                    );
+                }
+
+                error(
+                    "Duplicate method signature in enum '" +
+                    statement.name +
+                    "': " +
+                    signatureName(
+                        method->name,
+                        types
+                    )
+                );
+            }
+        }
+    }
+
+    for (
+        const std::unique_ptr<FunctionDeclaration>& method :
+        statement.methods
+    ) {
+        checkFunction(
+            *method
+        );
+    }
+
+    currentClass =
+        previousClass;
+
+    currentEnum =
+        previousEnum;
+}
+
+void TypeChecker::checkEnumConstant(
+    const EnumDeclaration& enumDeclaration,
+    const EnumConstant& constant
+) {
+    if (
+        constant.name == enumDeclaration.name
+    ) {
+        error(
+            "Enum constant cannot have the same name as enum '" +
+            enumDeclaration.name +
+            "'"
+        );
+    }
+
+    if (
+        enumDeclaration.constructor == nullptr
+    ) {
+        if (!constant.arguments.empty()) {
+            error(
+                "Enum constant '" +
+                enumDeclaration.name +
+                "." +
+                constant.name +
+                "' has arguments but enum has no constructor"
+            );
+        }
+
+        for (
+            const std::unique_ptr<Expression>& argument :
+            constant.arguments
+        ) {
+            if (argument == nullptr) {
+                error(
+                    "Enum constant contains an invalid argument"
+                );
+            }
+
+            checkExpression(
+                *argument
+            );
+        }
+
+        return;
+    }
+
+    const FunctionDeclaration& constructor =
+        *enumDeclaration.constructor;
+
+    if (
+        constructor.parameters.size() !=
+        constant.arguments.size()
+    ) {
+        error(
+            "Enum constant '" +
+            enumDeclaration.name +
+            "." +
+            constant.name +
+            "' expects " +
+            std::to_string(
+                constructor.parameters.size()
+            ) +
+            " constructor argument(s), got " +
+            std::to_string(
+                constant.arguments.size()
+            )
+        );
+    }
+
+    for (
+        std::size_t i = 0;
+        i < constant.arguments.size();
+        ++i
+    ) {
+        if (
+            constant.arguments[i] == nullptr
+        ) {
+            error(
+                "Enum constant '" +
+                enumDeclaration.name +
+                "." +
+                constant.name +
+                "' contains an invalid argument"
+            );
+        }
+
+        const ExpressionInfo argument =
+            checkExpression(
+                *constant.arguments[i],
+                &constructor.parameters[i].type
+            );
+
+        if (
+            !isAssignable(
+                constructor.parameters[i].type,
+                argument
+            )
+        ) {
+            error(
+                "Enum constant '" +
+                enumDeclaration.name +
+                "." +
+                constant.name +
+                "' argument " +
+                std::to_string(i + 1) +
+                " cannot use " +
+                (
+                    argument.isNullLiteral
+                        ? std::string("null")
+                        : typeName(argument.type)
+                ) +
+                "; expected " +
+                typeName(
+                    constructor.parameters[i].type
+                )
+            );
+        }
+    }
+}
+
 TypeChecker::ExpressionInfo
 TypeChecker::checkIntegerLiteral(
     const IntegerLiteral& expression
@@ -2006,6 +2587,29 @@ TypeChecker::checkIdentifier(
         }
     }
 
+    if (currentEnum != nullptr) {
+        for (
+            const EnumConstant& constant :
+            currentEnum->constants
+        ) {
+            if (
+                constant.name ==
+                expression.name
+            ) {
+                return {
+                    Type{
+                        ValueType::Object,
+                        false,
+                        false,
+                        currentEnum->name
+                    },
+                    false,
+                    std::nullopt
+                };
+            }
+        }
+    }
+
     const VariableDeclaration& global =
         lookupGlobalVariable(
             expression.name
@@ -2026,6 +2630,43 @@ TypeChecker::checkMemberAccessExpression(
         error(
             "Member access requires an object"
         );
+    }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                expression.object.get()
+            )
+    ) {
+        if (
+            enums.find(
+                identifier->name
+            ) != enums.end()
+        ) {
+            const EnumDeclaration& enumDeclaration =
+                lookupEnum(
+                    identifier->name
+                );
+
+            const EnumConstant& constant =
+                lookupEnumConstant(
+                    enumDeclaration,
+                    expression.member
+                );
+
+            (void)constant;
+
+            return {
+                Type{
+                    ValueType::Object,
+                    false,
+                    false,
+                    enumDeclaration.name
+                },
+                false,
+                std::nullopt
+            };
+        }
     }
 
     const ExpressionInfo object =
@@ -2086,6 +2727,29 @@ TypeChecker::checkMemberAccessExpression(
             "' on nullable object type " +
             typeName(object.type)
         );
+    }
+
+    if (
+        enums.find(
+            object.type.className
+        ) != enums.end()
+    ) {
+        const EnumDeclaration& enumDeclaration =
+            lookupEnum(
+                object.type.className
+            );
+
+        const VariableDeclaration& field =
+            lookupEnumField(
+                enumDeclaration,
+                expression.member
+            );
+
+        return {
+            field.type,
+            false,
+            std::nullopt
+        };
     }
 
     const ClassDeclaration& classDeclaration =
@@ -2182,22 +2846,35 @@ TypeChecker::checkThisExpression(
 ) {
     (void)expression;
 
-    if (currentClass == nullptr) {
-        error(
-            "this is only allowed inside a class method"
-        );
+    if (currentClass != nullptr) {
+        return {
+            Type{
+                ValueType::Object,
+                false,
+                false,
+                currentClass->name
+            },
+            false,
+            std::nullopt
+        };
     }
 
-    return {
-        Type{
-            ValueType::Object,
+    if (currentEnum != nullptr) {
+        return {
+            Type{
+                ValueType::Object,
+                false,
+                false,
+                currentEnum->name
+            },
             false,
-            false,
-            currentClass->name
-        },
-        false,
-        std::nullopt
-    };
+            std::nullopt
+        };
+    }
+
+    error(
+        "this is only allowed inside a class or enum method"
+    );
 }
 
 TypeChecker::ExpressionInfo
@@ -2262,9 +2939,20 @@ TypeChecker::checkNewArrayExpression(
         currentType.valueType ==
         ValueType::Object
     ) {
-        lookupClass(
-            currentType.className
-        );
+        if (
+            classes.find(
+                currentType.className
+            ) != classes.end()
+        ) {
+            lookupClass(
+                currentType.className
+            );
+        }
+        else {
+            lookupEnum(
+                currentType.className
+            );
+        }
     }
 
     for (
@@ -2949,9 +3637,20 @@ TypeChecker::checkIsExpression(
         currentType.valueType ==
         ValueType::Object
     ) {
-        lookupClass(
-            currentType.className
-        );
+        if (
+            classes.find(
+                currentType.className
+            ) != classes.end()
+        ) {
+            lookupClass(
+                currentType.className
+            );
+        }
+        else {
+            lookupEnum(
+                currentType.className
+            );
+        }
     }
 
     return {
@@ -3070,6 +3769,48 @@ TypeChecker::checkCallExpression(
             );
         }
 
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    memberAccess->object.get()
+                )
+        ) {
+            if (
+                enums.find(
+                    identifier->name
+                ) != enums.end()
+            ) {
+                const EnumDeclaration& enumDeclaration =
+                    lookupEnum(
+                        identifier->name
+                    );
+
+                const FunctionDeclaration& method =
+                    resolveEnumMethod(
+                        enumDeclaration,
+                        memberAccess->member,
+                        arguments
+                    );
+
+                if (!method.hasReturnType) {
+                    error(
+                        "Enum method '" +
+                        enumDeclaration.name +
+                        "." +
+                        method.name +
+                        "' has no return type and "
+                        "cannot be used as an expression"
+                    );
+                }
+
+                return {
+                    method.returnType,
+                    false,
+                    std::nullopt
+                };
+            }
+        }
+
         const ExpressionInfo object =
             checkExpression(
                 *memberAccess->object
@@ -3103,6 +3844,41 @@ TypeChecker::checkCallExpression(
             );
         }
 
+        if (
+            enums.find(
+                object.type.className
+            ) != enums.end()
+        ) {
+            const EnumDeclaration& enumDeclaration =
+                lookupEnum(
+                    object.type.className
+                );
+
+            const FunctionDeclaration& method =
+                resolveEnumMethod(
+                    enumDeclaration,
+                    memberAccess->member,
+                    arguments
+                );
+
+            if (!method.hasReturnType) {
+                error(
+                    "Enum method '" +
+                    enumDeclaration.name +
+                    "." +
+                    method.name +
+                    "' has no return type and "
+                    "cannot be used as an expression"
+                );
+            }
+
+            return {
+                method.returnType,
+                false,
+                std::nullopt
+            };
+        }
+
         const ClassDeclaration& classDeclaration =
             lookupClass(
                 object.type.className
@@ -3116,14 +3892,14 @@ TypeChecker::checkCallExpression(
             );
 
         if (!method.hasReturnType) {
-            return {
-                Type{
-                    ValueType::Int,
-                    false
-                },
-                false,
-                std::nullopt
-            };
+            error(
+                "Method '" +
+                classDeclaration.name +
+                "." +
+                method.name +
+                "' has no return type and "
+                "cannot be used as an expression"
+            );
         }
 
         return {
@@ -3423,6 +4199,155 @@ TypeChecker::resolveMethod(
     return *selected;
 }
 
+const FunctionDeclaration&
+TypeChecker::resolveEnumMethod(
+    const EnumDeclaration& enumDeclaration,
+    const std::string& name,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    std::vector<const FunctionDeclaration*> methods;
+
+    for (
+        const std::unique_ptr<FunctionDeclaration>& method :
+        enumDeclaration.methods
+    ) {
+        if (
+            method->name == name
+        ) {
+            methods.push_back(
+                method.get()
+            );
+        }
+    }
+
+    if (methods.empty()) {
+        error(
+            "Unknown method '" +
+            enumDeclaration.name +
+            "." +
+            name +
+            "'"
+        );
+    }
+
+    const FunctionDeclaration* selected =
+        nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const FunctionDeclaration* method :
+        methods
+    ) {
+        if (
+            !canAccessEnum(
+                method->visibility,
+                currentPackageName,
+                currentModuleName,
+                &enumDeclaration
+            )
+        ) {
+            continue;
+        }
+
+        if (
+            method->parameters.size() !=
+            arguments.size()
+        ) {
+            continue;
+        }
+
+        int score = 0;
+        bool matches = true;
+
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& parameterType =
+                method->parameters[i].type;
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (
+                !isAssignable(
+                    parameterType,
+                    argument
+                )
+            ) {
+                matches = false;
+                break;
+            }
+
+            if (
+                sameType(
+                    parameterType,
+                    argument.type
+                )
+            ) {
+                continue;
+            }
+
+            if (argument.isNullLiteral) {
+                ++score;
+                continue;
+            }
+
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                !parameterType.isArray &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                !argument.type.isArray &&
+                argument.integerLiteral.has_value()
+            ) {
+                ++score;
+                continue;
+            }
+
+            ++score;
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (score < bestScore) {
+            bestScore = score;
+            selected = method;
+            continue;
+        }
+
+        if (score == bestScore) {
+            error(
+                "Ambiguous call to overloaded enum method '" +
+                enumDeclaration.name +
+                "." +
+                name +
+                "'"
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        error(
+            "No accessible matching overload for enum method '" +
+            enumDeclaration.name +
+            "." +
+            name +
+            "'"
+        );
+    }
+
+    return *selected;
+}
+
 const VariableDeclaration&
 TypeChecker::lookupField(
     const ClassDeclaration& classDeclaration,
@@ -3461,6 +4386,76 @@ TypeChecker::lookupField(
     error(
         "Unknown field '" +
         classDeclaration.name +
+        "." +
+        name +
+        "'"
+    );
+}
+
+const VariableDeclaration&
+TypeChecker::lookupEnumField(
+    const EnumDeclaration& enumDeclaration,
+    const std::string& name
+) const {
+    for (
+        const std::unique_ptr<VariableDeclaration>& field :
+        enumDeclaration.fields
+    ) {
+        if (
+            field->name != name
+        ) {
+            continue;
+        }
+
+        if (
+            !canAccessEnum(
+                field->visibility,
+                currentPackageName,
+                currentModuleName,
+                &enumDeclaration
+            )
+        ) {
+            error(
+                "Field '" +
+                enumDeclaration.name +
+                "." +
+                name +
+                "' is not accessible"
+            );
+        }
+
+        return *field;
+    }
+
+    error(
+        "Unknown field '" +
+        enumDeclaration.name +
+        "." +
+        name +
+        "'"
+    );
+}
+
+const EnumConstant&
+TypeChecker::lookupEnumConstant(
+    const EnumDeclaration& enumDeclaration,
+    const std::string& name
+) const {
+    for (
+        const EnumConstant& constant :
+        enumDeclaration.constants
+    ) {
+        if (
+            constant.name ==
+            name
+        ) {
+            return constant;
+        }
+    }
+
+    error(
+        "Unknown enum constant '" +
+        enumDeclaration.name +
         "." +
         name +
         "'"
@@ -3517,6 +4512,63 @@ TypeChecker::lookupClass(
     if (selected == nullptr) {
         error(
             "No accessible class: " +
+            name
+        );
+    }
+
+    return *selected;
+}
+
+const EnumDeclaration&
+TypeChecker::lookupEnum(
+    const std::string& name
+) const {
+    const auto it =
+        enums.find(name);
+
+    if (it == enums.end()) {
+        error(
+            "Unknown enum: " +
+            name
+        );
+    }
+
+    const EnumDeclaration* selected =
+        nullptr;
+
+    for (
+        const EnumInfo& info :
+        it->second
+    ) {
+        if (info.declaration == nullptr) {
+            continue;
+        }
+
+        if (
+            !canAccessEnum(
+                info.declaration->visibility,
+                info.location.packageName,
+                info.location.moduleName,
+                nullptr
+            )
+        ) {
+            continue;
+        }
+
+        if (selected != nullptr) {
+            error(
+                "Ambiguous enum reference: " +
+                name
+            );
+        }
+
+        selected =
+            info.declaration;
+    }
+
+    if (selected == nullptr) {
+        error(
+            "No accessible enum: " +
             name
         );
     }
@@ -3622,6 +4674,47 @@ bool TypeChecker::canAccess(
     );
 }
 
+bool TypeChecker::canAccessEnum(
+    Visibility visibility,
+    const std::string& declarationPackage,
+    const std::string& declarationModule,
+    const EnumDeclaration* declarationEnum
+) const {
+    if (declarationEnum != nullptr) {
+        if (
+            visibility ==
+            Visibility::Public
+        ) {
+            return true;
+        }
+
+        return (
+            currentEnum ==
+            declarationEnum
+        );
+    }
+
+    if (
+        declarationPackage ==
+        currentPackageName
+    ) {
+        return true;
+    }
+
+    if (
+        visibility != Visibility::Public
+    ) {
+        return false;
+    }
+
+    return (
+        !declarationModule.empty() &&
+        currentImports.find(
+            declarationModule
+        ) != currentImports.end()
+    );
+}
+
 void TypeChecker::declareVariable(
     const std::string& name,
     const Type& type
@@ -3666,6 +4759,25 @@ Type TypeChecker::lookupVariable(
             variable != it->end()
         ) {
             return variable->second;
+        }
+    }
+
+    if (currentEnum != nullptr) {
+        for (
+            const EnumConstant& constant :
+            currentEnum->constants
+        ) {
+            if (
+                constant.name ==
+                name
+            ) {
+                return Type{
+                    ValueType::Object,
+                    false,
+                    false,
+                    currentEnum->name
+                };
+            }
         }
     }
 

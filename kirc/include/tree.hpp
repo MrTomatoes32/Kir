@@ -34,7 +34,6 @@ enum class BinaryOperator {
     Multiply,
     Divide,
     Modulo,
-
     BitAnd,
     BitOr,
     BitXor,
@@ -67,11 +66,8 @@ struct TreeNode {
     virtual ~TreeNode() = default;
 };
 
-struct Expression : TreeNode {
-};
-
-struct Statement : TreeNode {
-};
+struct Expression : TreeNode {};
+struct Statement : TreeNode {};
 
 struct ImportDeclaration : Statement {
     std::string path;
@@ -101,8 +97,7 @@ struct BoolLiteral : Expression {
     bool value;
 };
 
-struct NullLiteral : Expression {
-};
+struct NullLiteral : Expression {};
 
 struct Identifier : Expression {
     std::string name;
@@ -118,8 +113,7 @@ struct IndexExpression : Expression {
     std::unique_ptr<Expression> index;
 };
 
-struct ThisExpression : Expression {
-};
+struct ThisExpression : Expression {};
 
 struct NewExpression : Expression {
     std::string className;
@@ -210,11 +204,9 @@ struct ForStatement : Statement {
     std::vector<std::unique_ptr<Statement>> body;
 };
 
-struct BreakStatement : Statement {
-};
+struct BreakStatement : Statement {};
 
-struct ContinueStatement : Statement {
-};
+struct ContinueStatement : Statement {};
 
 struct ReturnStatement : Statement {
     std::unique_ptr<Expression> value;
@@ -238,6 +230,20 @@ struct ClassDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
     std::vector<std::unique_ptr<VariableDeclaration>> fields;
+    std::vector<std::unique_ptr<FunctionDeclaration>> methods;
+};
+
+struct EnumConstant {
+    std::string name;
+    std::vector<std::unique_ptr<Expression>> arguments;
+};
+
+struct EnumDeclaration : Statement {
+    Visibility visibility = Visibility::Private;
+    std::string name;
+    std::vector<EnumConstant> constants;
+    std::vector<std::unique_ptr<VariableDeclaration>> fields;
+    std::unique_ptr<FunctionDeclaration> constructor;
     std::vector<std::unique_ptr<FunctionDeclaration>> methods;
 };
 

@@ -1,12 +1,115 @@
-fun test() : bool {
-    println(123)
-    return true
+enum Direction {
+    UP,
+    DOWN(),
+    LEFT,
+    RIGHT()
+}
+
+enum Color {
+    RED(255, 0, 0),
+    GREEN(0, 255, 0),
+    BLUE(0, 0, 255)
+
+    pub let r: int
+    pub let g: int
+    pub let b: int
+
+    Color(r: int, g: int, b: int) {
+        this.r = r
+        this.g = g
+        this.b = b
+    }
+
+    pub fun brightness(): int {
+        return this.r + this.g + this.b
+    }
+
+    pub fun add(x: int): int {
+        return this.r + this.g + this.b + x
+    }
+}
+
+enum User {
+    ADMIN("Admin", 100),
+    GUEST("Guest", 10),
+    BANNED("Banned", 0)
+
+    pub let name: string
+    pub let level: int
+
+    User(name: string, level: int) {
+        this.name = name
+        this.level = level
+    }
+
+    pub fun isAdmin(): int {
+        return this.level
+    }
+}
+
+enum Number {
+    VALUE(10 + 20)
+
+    pub let value: int
+
+    Number(value: int) {
+        this.value = value
+    }
+
+    pub fun add(x: int): int {
+        return this.value + x
+    }
+}
+
+enum Size {
+    SMALL,
+    MEDIUM,
+    LARGE
+}
+
+enum Role {
+    ADMIN("admin"),
+    USER("user")
+
+    pub let name: string
+
+    Role(name: string) {
+        this.name = name
+    }
 }
 
 fun main() {
-    let a = false && test()
-    let b = true || test()
+    let direction = Direction.UP
 
-    println(a)
-    println(b)
+    let red = Color.RED
+    let green = Color.GREEN
+    let blue = Color.BLUE
+
+    println(red.r)
+    println(green.g)
+    println(blue.b)
+
+    println(red.brightness())
+    println(red.add(10))
+
+    let user = User.ADMIN
+
+    println(user.name)
+    println(user.level)
+    println(user.isAdmin())
+
+    let number = Number.VALUE
+
+    println(number.value)
+    println(number.add(12))
+
+    let size = Size.LARGE
+
+    let role = Role.ADMIN
+
+    println(role.name)
+
+    println(Color.RED.r)
+    println(Color.RED.g)
+    println(Color.RED.b)
 }
