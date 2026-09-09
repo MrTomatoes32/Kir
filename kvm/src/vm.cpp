@@ -1743,6 +1743,61 @@ void VM::execute(
 
             break;
         }
+        
+        case OpCode::NEGATE: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "NEGATE destination"
+            );
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "NEGATE operand"
+            );
+
+            if (
+                auto* value =
+                    std::get_if<std::int64_t>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    static_cast<std::int64_t>(
+                        static_cast<std::uint64_t>(
+                            0
+                        ) -
+                        static_cast<std::uint64_t>(
+                            *value
+                        )
+                    );
+            }
+            else if (
+                auto* value =
+                    std::get_if<double>(
+                        &frame.registers[
+                            instruction.src1
+                        ]
+                    )
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    -*value;
+            }
+            else {
+                throw std::runtime_error(
+                    "NEGATE requires a numeric register"
+                );
+            }
+
+            break;
+        }
 
         case OpCode::SHIFT_LEFT: {
             checkRegister(

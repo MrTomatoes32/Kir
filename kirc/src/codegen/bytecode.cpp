@@ -2079,6 +2079,13 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             *expression.operand
         );
 
+    if (
+        expression.operatorType ==
+        UnaryOperator::Plus
+    ) {
+        return operandRegister;
+    }
+
     const std::uint8_t destination =
         allocateRegister();
 
@@ -2097,6 +2104,17 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
                 destination,
                 operandRegister
             });
+            break;
+
+        case UnaryOperator::Minus:
+            bytecode.instructions.push_back({
+                OpCode::NEGATE,
+                destination,
+                operandRegister
+            });
+            break;
+
+        case UnaryOperator::Plus:
             break;
     }
 

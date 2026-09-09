@@ -278,6 +278,46 @@ std::vector<Token> Lexer::tokenize() {
             continue;
         }
 
+        if (position + 2 < source.size()) {
+            const char next =
+                source[position + 1];
+
+            const char nextNext =
+                source[position + 2];
+
+            if (current == '<' &&
+                next == '<' &&
+                nextNext == '=') {
+
+                tokens.push_back({
+                    TokenKind::ShiftLeftEq,
+                    "<<=",
+                    line,
+                    column
+                });
+
+                position += 3;
+                column += 3;
+                continue;
+            }
+
+            if (current == '>' &&
+                next == '>' &&
+                nextNext == '=') {
+
+                tokens.push_back({
+                    TokenKind::ShiftRightEq,
+                    ">>=",
+                    line,
+                    column
+                });
+
+                position += 3;
+                column += 3;
+                continue;
+            }
+        }
+
         if (position + 1 < source.size()) {
             const char next =
                 source[position + 1];
@@ -438,6 +478,51 @@ std::vector<Token> Lexer::tokenize() {
                 tokens.push_back({
                     TokenKind::PercentEq,
                     "%=",
+                    line,
+                    column
+                });
+
+                position += 2;
+                column += 2;
+                continue;
+            }
+
+            if (current == '&' &&
+                next == '=') {
+
+                tokens.push_back({
+                    TokenKind::BitAndEq,
+                    "&=",
+                    line,
+                    column
+                });
+
+                position += 2;
+                column += 2;
+                continue;
+            }
+
+            if (current == '^' &&
+                next == '=') {
+
+                tokens.push_back({
+                    TokenKind::BitXorEq,
+                    "^=",
+                    line,
+                    column
+                });
+
+                position += 2;
+                column += 2;
+                continue;
+            }
+
+            if (current == '|' &&
+                next == '=') {
+
+                tokens.push_back({
+                    TokenKind::BitOrEq,
+                    "|=",
                     line,
                     column
                 });

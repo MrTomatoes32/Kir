@@ -58,7 +58,9 @@ enum class LogicalOperator {
 
 enum class UnaryOperator {
     Not,
-    Tilde
+    Tilde,
+    Plus,
+    Minus
 };
 
 struct TreeNode {

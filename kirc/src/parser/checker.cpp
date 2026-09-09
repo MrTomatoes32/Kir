@@ -1323,6 +1323,34 @@ void TypeChecker::checkAssignment(
         );
     }
 
+    const bool bitwise =
+        statement.operatorType ==
+            BinaryOperator::BitAnd ||
+        statement.operatorType ==
+            BinaryOperator::BitOr ||
+        statement.operatorType ==
+            BinaryOperator::BitXor;
+
+    const bool shift =
+        statement.operatorType ==
+            BinaryOperator::ShiftLeft ||
+        statement.operatorType ==
+            BinaryOperator::ShiftRight;
+
+    if (bitwise || shift) {
+        if (
+            targetType.valueType != ValueType::Int &&
+            targetType.valueType != ValueType::Byte
+        ) {
+            error(
+                "Bitwise operators require int or byte operands, got " +
+                typeName(targetType)
+            );
+        }
+
+        return;
+    }
+
     const ValueType valueType =
         targetType.valueType;
 
@@ -2820,6 +2848,57 @@ TypeChecker::checkUnaryExpression(
         ) {
             error(
                 "~ requires a non-nullable int or byte"
+            );
+        }
+
+        return {
+            operand.type,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        expression.operatorType ==
+        UnaryOperator::Plus
+    ) {
+        if (
+            operand.isNullLiteral ||
+            operand.type.nullable ||
+            operand.type.isArray ||
+            (
+                operand.type.valueType != ValueType::Int &&
+                operand.type.valueType != ValueType::Float &&
+                operand.type.valueType != ValueType::Byte
+            )
+        ) {
+            error(
+                "unary + requires a non-nullable int, float, or byte"
+            );
+        }
+
+        return {
+            operand.type,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        expression.operatorType ==
+        UnaryOperator::Minus
+    ) {
+        if (
+            operand.isNullLiteral ||
+            operand.type.nullable ||
+            operand.type.isArray ||
+            (
+                operand.type.valueType != ValueType::Int &&
+                operand.type.valueType != ValueType::Float
+            )
+        ) {
+            error(
+                "unary - requires a non-nullable int or float"
             );
         }
 

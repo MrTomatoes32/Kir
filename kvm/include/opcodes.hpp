@@ -51,5 +51,6 @@ enum class OpCode : std::uint8_t {
     BIT_XOR    = 0x33,
     BIT_NOT    = 0x34,
     SHIFT_LEFT = 0x35,
-    SHIFT_RIGHT = 0x36
+    SHIFT_RIGHT = 0x36,
+    NEGATE     = 0x37
 };

@@ -17,53 +17,53 @@ enum class TokenKind {
     Int,               // int
     Float,             // float
     Byte,              // byte
-    String,             // string
-    Bool,               // bool
-    Char,               // char
+    String,            // string
+    Bool,              // bool
+    Char,              // char
 
-    Null,               // null
+    Null,              // null
 
-    True,                // true
-    False,               // false
+    True,              // true
+    False,             // false
 
-    If,                  // if
-    Else,                // else
-    While,               // while
-    For,                 // for
-    Is,                  // is
-    In,                  // in
-    Break,               // break
-    Continue,            // continue
+    If,                // if
+    Else,              // else
+    While,             // while
+    For,               // for
+    Is,                // is
+    In,                // in
+    Break,             // break
+    Continue,          // continue
 
-    Identifier,          // variable, function, or other name
+    Identifier,        // variable, function, or other name
 
-    LParen,              // (
-    RParen,              // )
-    LBracket,            // [
-    RBracket,            // ]
-    LBrace,              // {
-    RBrace,              // }
+    LParen,            // (
+    RParen,            // )
+    LBracket,          // [
+    RBracket,          // ]
+    LBrace,            // {
+    RBrace,            // }
 
-    Comma,               // ,
-    Dot,                 // .
-    Colon,               // :
-    Question,            // ?
-    Range,               // ..
-    Eq,                  // =
+    Comma,              // ,
+    Dot,                // .
+    Colon,              // :
+    Question,           // ?
+    Range,              // ..
+    Eq,                 // =
 
-    EqEq,                // ==
-    Not,                 // !
-    NotEq,               // !=
+    EqEq,               // ==
+    Not,                // !
+    NotEq,              // !=
 
-    Less,                // <
-    Greater,             // >
-    LessEq,              // <=
-    GreaterEq,            // >=
+    Less,               // <
+    Greater,            // >
+    LessEq,             // <=
+    GreaterEq,           // >=
 
-    Plus,                // +
-    Minus,               // -
-    Star,                // *
-    Slash,               // /
+    Plus,               // +
+    Minus,              // -
+    Star,               // *
+    Slash,              // /
     Percent,             // %
 
     PlusEq,              // +=
@@ -72,18 +72,24 @@ enum class TokenKind {
     SlashEq,             // /=
     PercentEq,           // %=
 
+    BitAndEq,            // &=
+    BitOrEq,             // |=
+    BitXorEq,            // ^=
+    ShiftLeftEq,         // <<=
+    ShiftRightEq,        // >>=
+
     Ampersand,           // &
-    Caret,               // ^
-    Pipe,                // |
-    Tilde,               // ~
+    Caret,                // ^
+    Pipe,                 // |
+    Tilde,                // ~
 
-    ShiftLeft,           // <<
-    ShiftRight,          // >>
+    ShiftLeft,            // <<
+    ShiftRight,           // >>
 
-    AndAnd,              // &&
-    OrOr,                // ||
+    AndAnd,               // &&
+    OrOr,                 // ||
 
-    Println,             // println
+    Println,              // println
 
     IntegerLiteral,      // integer value: 123
     FloatLiteral,        // float value: 5.0f

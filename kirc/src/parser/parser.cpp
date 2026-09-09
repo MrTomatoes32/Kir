@@ -188,7 +188,12 @@ Parser::parseStatement() {
             check(TokenKind::MinusEq) ||
             check(TokenKind::StarEq) ||
             check(TokenKind::SlashEq) ||
-            check(TokenKind::PercentEq)) {
+            check(TokenKind::PercentEq) ||
+            check(TokenKind::BitAndEq) ||
+            check(TokenKind::BitOrEq) ||
+            check(TokenKind::BitXorEq) ||
+            check(TokenKind::ShiftLeftEq) ||
+            check(TokenKind::ShiftRightEq)) {
 
             auto assignment =
                 std::make_unique<Assignment>();
@@ -242,6 +247,51 @@ Parser::parseStatement() {
                 assignment->compound = true;
                 assignment->operatorType =
                     BinaryOperator::Modulo;
+
+                advance();
+
+            }
+            else if (check(TokenKind::BitAndEq)) {
+
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::BitAnd;
+
+                advance();
+
+            }
+            else if (check(TokenKind::BitOrEq)) {
+
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::BitOr;
+
+                advance();
+
+            }
+            else if (check(TokenKind::BitXorEq)) {
+
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::BitXor;
+
+                advance();
+
+            }
+            else if (check(TokenKind::ShiftLeftEq)) {
+
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::ShiftLeft;
+
+                advance();
+
+            }
+            else if (check(TokenKind::ShiftRightEq)) {
+
+                assignment->compound = true;
+                assignment->operatorType =
+                    BinaryOperator::ShiftRight;
 
                 advance();
             }
@@ -823,6 +873,38 @@ Parser::parseUnary() {
 
         unary->operatorType =
             UnaryOperator::Tilde;
+
+        unary->operand =
+            parseUnary();
+
+        return unary;
+    }
+
+    if (check(TokenKind::Plus)) {
+
+        advance();
+
+        auto unary =
+            std::make_unique<UnaryExpression>();
+
+        unary->operatorType =
+            UnaryOperator::Plus;
+
+        unary->operand =
+            parseUnary();
+
+        return unary;
+    }
+
+    if (check(TokenKind::Minus)) {
+
+        advance();
+
+        auto unary =
+            std::make_unique<UnaryExpression>();
+
+        unary->operatorType =
+            UnaryOperator::Minus;
 
         unary->operand =
             parseUnary();
@@ -1660,6 +1742,51 @@ Parser::parseAssignment() {
         statement->compound = true;
         statement->operatorType =
             BinaryOperator::Modulo;
+
+        advance();
+
+    }
+    else if (check(TokenKind::BitAndEq)) {
+
+        statement->compound = true;
+        statement->operatorType =
+            BinaryOperator::BitAnd;
+
+        advance();
+
+    }
+    else if (check(TokenKind::BitOrEq)) {
+
+        statement->compound = true;
+        statement->operatorType =
+            BinaryOperator::BitOr;
+
+        advance();
+
+    }
+    else if (check(TokenKind::BitXorEq)) {
+
+        statement->compound = true;
+        statement->operatorType =
+            BinaryOperator::BitXor;
+
+        advance();
+
+    }
+    else if (check(TokenKind::ShiftLeftEq)) {
+
+        statement->compound = true;
+        statement->operatorType =
+            BinaryOperator::ShiftLeft;
+
+        advance();
+
+    }
+    else if (check(TokenKind::ShiftRightEq)) {
+
+        statement->compound = true;
+        statement->operatorType =
+            BinaryOperator::ShiftRight;
 
         advance();
 
