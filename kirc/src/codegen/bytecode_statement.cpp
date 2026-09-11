@@ -1,0 +1,1319 @@
+#include "bytecode.hpp"
+
+#include <limits>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+
+std::uint16_t instructionAddress(
+    std::size_t value
+) {
+    if (
+        value >
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Instruction address limit exceeded"
+        );
+    }
+
+    return static_cast<std::uint16_t>(
+        value
+    );
+}
+
+OpCode compoundOpcode(
+    BinaryOperator operatorType
+) {
+    switch (operatorType) {
+        case BinaryOperator::Add:
+            return OpCode::ADD;
+
+        case BinaryOperator::Subtract:
+            return OpCode::SUB;
+
+        case BinaryOperator::Multiply:
+            return OpCode::MUL;
+
+        case BinaryOperator::Divide:
+            return OpCode::DIV;
+
+        case BinaryOperator::Modulo:
+            return OpCode::MOD;
+
+        case BinaryOperator::BitAnd:
+            return OpCode::BIT_AND;
+
+        case BinaryOperator::BitOr:
+            return OpCode::BIT_OR;
+
+        case BinaryOperator::BitXor:
+            return OpCode::BIT_XOR;
+
+        case BinaryOperator::ShiftLeft:
+            return OpCode::SHIFT_LEFT;
+
+        case BinaryOperator::ShiftRight:
+            return OpCode::SHIFT_RIGHT;
+    }
+
+    throw std::runtime_error(
+        "Unsupported compound assignment operator"
+    );
+}
+
+}
+
+void BytecodeGenerator::generateStatement(
+    const Statement& statement
+) {
+    if (
+        const auto* variable =
+            dynamic_cast<
+                const VariableDeclaration*
+            >(&statement)
+    ) {
+        generateVariableDeclaration(
+            *variable
+        );
+
+        return;
+    }
+
+    if (
+        const auto* assignment =
+            dynamic_cast<
+                const Assignment*
+            >(&statement)
+    ) {
+        generateAssignment(
+            *assignment
+        );
+
+        return;
+    }
+
+    if (
+        const auto* println =
+            dynamic_cast<const Println*>(
+                &statement
+            )
+    ) {
+        for (
+            const auto& argument :
+            println->arguments
+        ) {
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "Println argument cannot be null"
+                );
+            }
+
+            const std::uint8_t valueRegister =
+                generateExpression(
+                    *argument
+                );
+
+            bytecode.instructions.push_back({
+                OpCode::PRINTLN,
+                valueRegister
+            });
+        }
+
+        return;
+    }
+
+    if (
+        const auto* expression =
+            dynamic_cast<
+                const ExpressionStatement*
+            >(&statement)
+    ) {
+        generateExpressionStatement(
+            *expression
+        );
+
+        return;
+    }
+
+    if (
+        const auto* ifStatement =
+            dynamic_cast<
+                const IfStatement*
+            >(&statement)
+    ) {
+        generateIf(
+            *ifStatement
+        );
+
+        return;
+    }
+
+    if (
+        const auto* whileStatement =
+            dynamic_cast<
+                const WhileStatement*
+            >(&statement)
+    ) {
+        generateWhile(
+            *whileStatement
+        );
+
+        return;
+    }
+
+    if (
+        const auto* forStatement =
+            dynamic_cast<
+                const ForStatement*
+            >(&statement)
+    ) {
+        generateFor(
+            *forStatement
+        );
+
+        return;
+    }
+
+    if (
+        const auto* returnStatement =
+            dynamic_cast<
+                const ReturnStatement*
+            >(&statement)
+    ) {
+        generateReturn(
+            *returnStatement
+        );
+
+        return;
+    }
+
+    if (
+        dynamic_cast<
+            const BreakStatement*
+        >(&statement) != nullptr
+    ) {
+        generateBreak();
+        return;
+    }
+
+    if (
+        dynamic_cast<
+            const ContinueStatement*
+        >(&statement) != nullptr
+    ) {
+        generateContinue();
+        return;
+    }
+
+    if (
+        dynamic_cast<
+            const FunctionDeclaration*
+        >(&statement) != nullptr
+    ) {
+        throw std::runtime_error(
+            "Nested functions are not supported"
+        );
+    }
+
+    if (
+        dynamic_cast<
+            const ClassDeclaration*
+        >(&statement) != nullptr
+    ) {
+        return;
+    }
+
+    if (
+        dynamic_cast<
+            const EnumDeclaration*
+        >(&statement) != nullptr
+    ) {
+        return;
+    }
+
+    throw std::runtime_error(
+        "Unsupported statement in bytecode generator"
+    );
+}
+
+void BytecodeGenerator::generateExpressionStatement(
+    const ExpressionStatement& statement
+) {
+    if (statement.expression == nullptr) {
+        throw std::runtime_error(
+            "Expression statement requires an expression"
+        );
+    }
+
+    if (
+        const auto* call =
+            dynamic_cast<
+                const CallExpression*
+            >(
+                statement.expression.get()
+            )
+    ) {
+        generateCallExpression(
+            *call,
+            true
+        );
+
+        return;
+    }
+
+    generateExpression(
+        *statement.expression
+    );
+}
+
+void BytecodeGenerator::generateVariableDeclaration(
+    const VariableDeclaration& statement
+) {
+    if (
+        variables.contains(
+            statement.name
+        )
+    ) {
+        throw std::runtime_error(
+            "Variable '" +
+            statement.name +
+            "' already declared"
+        );
+    }
+
+    if (statement.initializer == nullptr) {
+        throw std::runtime_error(
+            "Variable '" +
+            statement.name +
+            "' requires an initializer"
+        );
+    }
+
+    const ExpressionInfo info =
+        expressionInfo(
+            *statement.initializer
+        );
+
+    const Type variableType =
+        statement.hasExplicitType
+            ? statement.type
+            : info.type;
+
+    if (
+        statement.hasExplicitType &&
+        !isAssignable(
+            statement.type,
+            info
+        )
+    ) {
+        throw std::runtime_error(
+            "Initializer type '" +
+            typeName(info.type) +
+            "' is not assignable to variable '" +
+            statement.name +
+            "' of type '" +
+            typeName(statement.type) +
+            "'"
+        );
+    }
+
+    const std::uint8_t valueRegister =
+        generateExpression(
+            *statement.initializer,
+            statement.hasExplicitType
+                ? &statement.type
+                : nullptr
+        );
+
+    variables.emplace(
+        statement.name,
+        VariableInfo{
+            valueRegister,
+            variableType
+        }
+    );
+}
+
+void BytecodeGenerator::generateAssignment(
+    const Assignment& statement
+) {
+    if (statement.target == nullptr) {
+        throw std::runtime_error(
+            "Assignment requires a target"
+        );
+    }
+
+    if (statement.value == nullptr) {
+        throw std::runtime_error(
+            "Assignment requires a value"
+        );
+    }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<
+                const Identifier*
+            >(
+                statement.target.get()
+            )
+    ) {
+        const auto it =
+            variables.find(
+                identifier->name
+            );
+
+        if (it == variables.end()) {
+            throw std::runtime_error(
+                "Undefined variable '" +
+                identifier->name +
+                "'"
+            );
+        }
+
+        const VariableInfo& variable =
+            it->second;
+
+        if (!statement.compound) {
+            const ExpressionInfo valueInfo =
+                expressionInfo(
+                    *statement.value
+                );
+
+            if (
+                !isAssignable(
+                    variable.type,
+                    valueInfo
+                )
+            ) {
+                throw std::runtime_error(
+                    "Cannot assign value of type '" +
+                    typeName(valueInfo.type) +
+                    "' to variable '" +
+                    identifier->name +
+                    "' of type '" +
+                    typeName(variable.type) +
+                    "'"
+                );
+            }
+
+            const std::uint8_t valueRegister =
+                generateExpression(
+                    *statement.value,
+                    &variable.type
+                );
+
+            if (
+                valueRegister !=
+                variable.reg
+            ) {
+                bytecode.instructions.push_back({
+                    OpCode::MOVE,
+                    variable.reg,
+                    valueRegister
+                });
+            }
+
+            return;
+        }
+
+        const std::uint8_t rightRegister =
+            generateExpression(
+                *statement.value,
+                &variable.type
+            );
+
+        const std::uint8_t destination =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            compoundOpcode(
+                statement.operatorType
+            ),
+            destination,
+            variable.reg,
+            rightRegister
+        });
+
+        bytecode.instructions.push_back({
+            OpCode::MOVE,
+            variable.reg,
+            destination
+        });
+
+        return;
+    }
+
+    if (
+        const auto* indexExpression =
+            dynamic_cast<
+                const IndexExpression*
+            >(
+                statement.target.get()
+            )
+    ) {
+        if (
+            indexExpression->object == nullptr ||
+            indexExpression->index == nullptr
+        ) {
+            throw std::runtime_error(
+                "Invalid index assignment"
+            );
+        }
+
+        const ExpressionInfo objectInfo =
+            expressionInfo(
+                *indexExpression->object
+            );
+
+        if (!objectInfo.type.isArray) {
+            throw std::runtime_error(
+                "Index assignment requires an array"
+            );
+        }
+
+        if (
+            objectInfo.type.elementType ==
+            nullptr
+        ) {
+            throw std::runtime_error(
+                "Invalid array type"
+            );
+        }
+
+        const Type elementType =
+            *objectInfo.type.elementType;
+
+        const ExpressionInfo indexInfo =
+            expressionInfo(
+                *indexExpression->index
+            );
+
+        if (
+            indexInfo.type.valueType !=
+                ValueType::Int ||
+            indexInfo.type.nullable ||
+            indexInfo.type.isArray
+        ) {
+            throw std::runtime_error(
+                "Array index must be a non-nullable int"
+            );
+        }
+
+        const std::uint8_t objectRegister =
+            generateExpression(
+                *indexExpression->object
+            );
+
+        const std::uint8_t indexRegister =
+            generateExpression(
+                *indexExpression->index
+            );
+
+        if (!statement.compound) {
+            const ExpressionInfo valueInfo =
+                expressionInfo(
+                    *statement.value
+                );
+
+            if (
+                !isAssignable(
+                    elementType,
+                    valueInfo
+                )
+            ) {
+                throw std::runtime_error(
+                    "Array element assignment type mismatch"
+                );
+            }
+
+            const std::uint8_t valueRegister =
+                generateExpression(
+                    *statement.value,
+                    &elementType
+                );
+
+            bytecode.instructions.push_back({
+                OpCode::SET_INDEX,
+                valueRegister,
+                objectRegister,
+                indexRegister,
+                0
+            });
+
+            return;
+        }
+
+        const std::uint8_t currentValueRegister =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::GET_INDEX,
+            currentValueRegister,
+            objectRegister,
+            indexRegister
+        });
+
+        const std::uint8_t rightRegister =
+            generateExpression(
+                *statement.value,
+                &elementType
+            );
+
+        const std::uint8_t destination =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            compoundOpcode(
+                statement.operatorType
+            ),
+            destination,
+            currentValueRegister,
+            rightRegister
+        });
+
+        bytecode.instructions.push_back({
+            OpCode::SET_INDEX,
+            destination,
+            objectRegister,
+            indexRegister,
+            0
+        });
+
+        return;
+    }
+
+    const auto* memberAccess =
+        dynamic_cast<
+            const MemberAccessExpression*
+        >(
+            statement.target.get()
+        );
+
+    if (memberAccess == nullptr) {
+        throw std::runtime_error(
+            "Assignment target must be a variable, object field, or array element"
+        );
+    }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<
+                const Identifier*
+            >(
+                memberAccess->object.get()
+            )
+    ) {
+        if (
+            enums.contains(
+                identifier->name
+            )
+        ) {
+            const EnumInfo& enumInfo =
+                getEnumInfo(
+                    identifier->name
+                );
+
+            if (
+                enumInfo.constantIndices.contains(
+                    memberAccess->member
+                )
+            ) {
+                throw std::runtime_error(
+                    "Enum constants are read-only"
+                );
+            }
+        }
+    }
+
+    const ExpressionInfo objectInfo =
+        expressionInfo(
+            *memberAccess->object
+        );
+
+    if (
+        objectInfo.type.valueType !=
+            ValueType::Object ||
+        objectInfo.type.isArray
+    ) {
+        throw std::runtime_error(
+            "Member assignment requires an object"
+        );
+    }
+
+    if (objectInfo.type.nullable) {
+        throw std::runtime_error(
+            "Cannot assign a member on nullable object"
+        );
+    }
+
+    if (memberAccess->member == "length") {
+        throw std::runtime_error(
+            "Array length is read-only"
+        );
+    }
+
+    const FieldInfo* field =
+        nullptr;
+
+    if (
+        enums.contains(
+            objectInfo.type.className
+        )
+    ) {
+        const EnumInfo& enumInfo =
+            getEnumInfo(
+                objectInfo.type.className
+            );
+
+        field =
+            &getEnumFieldInfo(
+                enumInfo,
+                memberAccess->member
+            );
+    }
+    else {
+        const ClassInfo& classInfo =
+            getClassInfo(
+                objectInfo.type.className
+            );
+
+        field =
+            &getFieldInfo(
+                classInfo,
+                memberAccess->member
+            );
+    }
+
+    const std::uint8_t objectRegister =
+        generateExpression(
+            *memberAccess->object
+        );
+
+    if (!statement.compound) {
+        const ExpressionInfo valueInfo =
+            expressionInfo(
+                *statement.value
+            );
+
+        if (
+            !isAssignable(
+                field->type,
+                valueInfo
+            )
+        ) {
+            throw std::runtime_error(
+                "Member assignment type mismatch"
+            );
+        }
+
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *statement.value,
+                &field->type
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::SET_FIELD,
+            0,
+            objectRegister,
+            valueRegister,
+            field->index
+        });
+
+        return;
+    }
+
+    const std::uint8_t currentValueRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::GET_FIELD,
+        currentValueRegister,
+        objectRegister,
+        0,
+        field->index
+    });
+
+    const std::uint8_t rightRegister =
+        generateExpression(
+            *statement.value,
+            &field->type
+        );
+
+    const std::uint8_t destination =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        compoundOpcode(
+            statement.operatorType
+        ),
+        destination,
+        currentValueRegister,
+        rightRegister
+    });
+
+    bytecode.instructions.push_back({
+        OpCode::SET_FIELD,
+        0,
+        objectRegister,
+        destination,
+        field->index
+    });
+}
+
+void BytecodeGenerator::generateIf(
+    const IfStatement& statement
+) {
+    if (statement.condition == nullptr) {
+        throw std::runtime_error(
+            "If condition cannot be null"
+        );
+    }
+
+    std::vector<std::size_t> endJumps;
+
+    const std::uint8_t conditionRegister =
+        generateExpression(
+            *statement.condition
+        );
+
+    const std::size_t jumpIfFalse =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP_IF_FALSE,
+        0,
+        conditionRegister,
+        0,
+        0
+    });
+
+    for (
+        const auto& branch :
+        statement.thenBranch
+    ) {
+        generateStatement(
+            *branch
+        );
+    }
+
+    const std::size_t jumpToEnd =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        0
+    });
+
+    endJumps.push_back(
+        jumpToEnd
+    );
+
+    bytecode.instructions[
+        jumpIfFalse
+    ].operand =
+        instructionAddress(
+            bytecode.instructions.size()
+        );
+
+    for (
+        const auto& elseIf :
+        statement.elseIfBranches
+    ) {
+        if (elseIf == nullptr) {
+            throw std::runtime_error(
+                "Invalid else-if branch"
+            );
+        }
+
+        const std::uint8_t condition =
+            generateExpression(
+                *elseIf->condition
+            );
+
+        const std::size_t branchJump =
+            bytecode.instructions.size();
+
+        bytecode.instructions.push_back({
+            OpCode::JUMP_IF_FALSE,
+            0,
+            condition,
+            0,
+            0
+        });
+
+        for (
+            const auto& branch :
+            elseIf->thenBranch
+        ) {
+            generateStatement(
+                *branch
+            );
+        }
+
+        const std::size_t branchEnd =
+            bytecode.instructions.size();
+
+        bytecode.instructions.push_back({
+            OpCode::JUMP,
+            0,
+            0,
+            0,
+            0
+        });
+
+        endJumps.push_back(
+            branchEnd
+        );
+
+        bytecode.instructions[
+            branchJump
+        ].operand =
+            instructionAddress(
+                bytecode.instructions.size()
+            );
+    }
+
+    for (
+        const auto& branch :
+        statement.elseBranch
+    ) {
+        generateStatement(
+            *branch
+        );
+    }
+
+    const std::size_t end =
+        bytecode.instructions.size();
+
+    for (
+        const std::size_t jump :
+        endJumps
+    ) {
+        bytecode.instructions[jump].operand =
+            instructionAddress(
+                end
+            );
+    }
+}
+
+void BytecodeGenerator::generateWhile(
+    const WhileStatement& statement
+) {
+    if (statement.condition == nullptr) {
+        throw std::runtime_error(
+            "While condition cannot be null"
+        );
+    }
+
+    const std::size_t condition =
+        bytecode.instructions.size();
+
+    const std::uint8_t conditionRegister =
+        generateExpression(
+            *statement.condition
+        );
+
+    const std::size_t jumpIfFalse =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP_IF_FALSE,
+        0,
+        conditionRegister,
+        0,
+        0
+    });
+
+    loopStack.push_back({});
+
+    for (
+        const auto& body :
+        statement.body
+    ) {
+        generateStatement(
+            *body
+        );
+    }
+
+    const std::size_t continueTarget =
+        bytecode.instructions.size();
+
+    for (
+        const std::size_t jump :
+        loopStack.back().continueJumps
+    ) {
+        bytecode.instructions[jump].operand =
+            instructionAddress(
+                continueTarget
+            );
+    }
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        instructionAddress(
+            condition
+        )
+    });
+
+    const std::size_t end =
+        bytecode.instructions.size();
+
+    bytecode.instructions[
+        jumpIfFalse
+    ].operand =
+        instructionAddress(
+            end
+        );
+
+    for (
+        const std::size_t jump :
+        loopStack.back().breakJumps
+    ) {
+        bytecode.instructions[jump].operand =
+            instructionAddress(
+                end
+            );
+    }
+
+    loopStack.pop_back();
+}
+
+void BytecodeGenerator::generateFor(
+    const ForStatement& statement
+) {
+    if (
+        statement.range == nullptr
+    ) {
+        throw std::runtime_error(
+            "For loop requires a range expression"
+        );
+    }
+
+    if (
+        variables.contains(
+            statement.variable
+        )
+    ) {
+        throw std::runtime_error(
+            "Variable '" +
+            statement.variable +
+            "' already declared"
+        );
+    }
+
+    const auto* range =
+        dynamic_cast<
+            const RangeExpression*
+        >(
+            statement.range.get()
+        );
+
+    if (range == nullptr) {
+        throw std::runtime_error(
+            "For loop requires a range expression"
+        );
+    }
+
+    const Type startType =
+        expressionInfo(
+            *range->start
+        ).type;
+
+    const Type endType =
+        expressionInfo(
+            *range->end
+        ).type;
+
+    if (
+        !sameType(
+            startType,
+            endType
+        ) ||
+        startType.nullable
+    ) {
+        throw std::runtime_error(
+            "For range endpoints must have the same non-nullable type"
+        );
+    }
+
+    if (
+        startType.valueType !=
+            ValueType::Int &&
+        startType.valueType !=
+            ValueType::Byte
+    ) {
+        throw std::runtime_error(
+            "For range endpoints must have type int or byte"
+        );
+    }
+
+    const std::uint8_t startRegister =
+        generateExpression(
+            *range->start,
+            &startType
+        );
+
+    const std::uint8_t endRegister =
+        generateExpression(
+            *range->end,
+            &endType
+        );
+
+    variables.emplace(
+        statement.variable,
+        VariableInfo{
+            startRegister,
+            startType
+        }
+    );
+
+    const std::uint8_t oneRegister =
+        allocateRegister();
+
+    if (
+        startType.valueType ==
+        ValueType::Byte
+    ) {
+        const std::uint16_t constant =
+            bytecode.constantPool.add(
+                static_cast<std::uint8_t>(1)
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            oneRegister,
+            0,
+            0,
+            constant
+        });
+    }
+    else {
+        const std::uint16_t constant =
+            bytecode.constantPool.add(
+                static_cast<std::int64_t>(1)
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            oneRegister,
+            0,
+            0,
+            constant
+        });
+    }
+
+    const std::size_t condition =
+        bytecode.instructions.size();
+
+    const std::uint8_t conditionRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::LE,
+        conditionRegister,
+        startRegister,
+        endRegister
+    });
+
+    const std::size_t jumpIfFalse =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP_IF_FALSE,
+        0,
+        conditionRegister,
+        0,
+        0
+    });
+
+    loopStack.push_back({});
+
+    for (
+        const auto& body :
+        statement.body
+    ) {
+        generateStatement(
+            *body
+        );
+    }
+
+    const std::size_t continueTarget =
+        bytecode.instructions.size();
+
+    for (
+        const std::size_t jump :
+        loopStack.back().continueJumps
+    ) {
+        bytecode.instructions[jump].operand =
+            instructionAddress(
+                continueTarget
+            );
+    }
+
+    bytecode.instructions.push_back({
+        OpCode::ADD,
+        startRegister,
+        startRegister,
+        oneRegister
+    });
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        instructionAddress(
+            condition
+        )
+    });
+
+    const std::size_t end =
+        bytecode.instructions.size();
+
+    bytecode.instructions[
+        jumpIfFalse
+    ].operand =
+        instructionAddress(
+            end
+        );
+
+    for (
+        const std::size_t jump :
+        loopStack.back().breakJumps
+    ) {
+        bytecode.instructions[jump].operand =
+            instructionAddress(
+                end
+            );
+    }
+
+    loopStack.pop_back();
+
+    variables.erase(
+        statement.variable
+    );
+}
+
+void BytecodeGenerator::generateReturn(
+    const ReturnStatement& statement
+) {
+    if (!insideFunction) {
+        throw std::runtime_error(
+            "'return' used outside of a function"
+        );
+    }
+
+    if (currentConstructor != nullptr) {
+        if (statement.value != nullptr) {
+            throw std::runtime_error(
+                "Constructor cannot return a value"
+            );
+        }
+
+        const std::uint8_t nullRegister =
+            generateNullLiteral(
+                NullLiteral{}
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::RETURN,
+            0,
+            nullRegister
+        });
+
+        return;
+    }
+
+    if (statement.value != nullptr) {
+        const Type* expectedType =
+            nullptr;
+
+        if (
+            currentFunction != nullptr &&
+            currentFunction->hasReturnType
+        ) {
+            expectedType =
+                &currentFunction->returnType;
+        }
+
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *statement.value,
+                expectedType
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::RETURN,
+            0,
+            valueRegister
+        });
+
+        return;
+    }
+
+    const std::uint8_t nullRegister =
+        generateNullLiteral(
+            NullLiteral{}
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::RETURN,
+        0,
+        nullRegister
+    });
+}
+
+void BytecodeGenerator::generateBreak() {
+    if (loopStack.empty()) {
+        throw std::runtime_error(
+            "'break' used outside of a loop"
+        );
+    }
+
+    const std::size_t jump =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        0
+    });
+
+    loopStack.back().breakJumps.push_back(
+        jump
+    );
+}
+
+void BytecodeGenerator::generateContinue() {
+    if (loopStack.empty()) {
+        throw std::runtime_error(
+            "'continue' used outside of a loop"
+        );
+    }
+
+    const std::size_t jump =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        0
+    });
+
+    loopStack.back().continueJumps.push_back(
+        jump
+    );
+}

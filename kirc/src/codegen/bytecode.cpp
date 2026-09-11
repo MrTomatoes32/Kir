@@ -141,6 +141,100 @@ Bytecode BytecodeGenerator::generate(
                 );
             }
         };
+        
+    auto registerConstructorsFromProgram =
+    [this](
+        const Program& module,
+        const std::string& moduleName
+    ) {
+        for (
+            const auto& statement :
+            module.statements
+        ) {
+            const auto* classDeclaration =
+                dynamic_cast<
+                    const ClassDeclaration*
+                >(statement.get());
+
+            if (
+                classDeclaration == nullptr
+            ) {
+                continue;
+            }
+
+            for (
+                const auto& constructor :
+                classDeclaration->constructors
+            ) {
+                if (
+                    constructorIndices.contains(
+                        constructor.get()
+                    )
+                ) {
+                    continue;
+                }
+
+                if (
+                    bytecode.functions.size() >=
+                    std::numeric_limits<
+                        std::uint16_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Function count limit exceeded"
+                    );
+                }
+
+                if (
+                    constructor->parameters.size() >=
+                    std::numeric_limits<
+                        std::uint8_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Too many constructor parameters"
+                    );
+                }
+
+                const std::uint16_t index =
+                    static_cast<std::uint16_t>(
+                        bytecode.functions.size()
+                    );
+
+                registerConstructor(
+                    *classDeclaration,
+                    *constructor,
+                    index
+                );
+
+                FunctionInfo info;
+
+                info.name =
+                    constructor->name;
+
+                info.address = 0;
+
+                info.parameterCount =
+                    static_cast<std::uint8_t>(
+                        constructor->parameters.size() + 1
+                    );
+
+                info.registerCount = 0;
+
+                bytecode.functions.push_back(
+                    std::move(info)
+                );
+
+                constructorLocations.emplace(
+                    constructor.get(),
+                    DeclarationLocation{
+                        module.packageName,
+                        moduleName
+                    }
+                );
+            }
+        }
+    };
 
     auto registerEnumsFromProgram =
         [this](const Program& module) {
@@ -2194,29 +2288,13 @@ std::uint8_t BytecodeGenerator::generateThisExpression(
 std::uint8_t BytecodeGenerator::generateNewExpression(
     const NewExpression& expression
 ) {
-    if (
-        enums.contains(
-            expression.className
-        )
-    ) {
-        throw std::runtime_error(
-            "Enum '" +
-            expression.className +
-            "' cannot be instantiated with 'new'"
-        );
-    }
-
     const ClassDeclaration& classDeclaration =
         lookupClass(
             expression.className
         );
 
-    const ClassInfo& classInfo =
-        getClassInfo(
-            expression.className
-        );
-
-    std::vector<ExpressionInfo> argumentInfo;
+    std::vector<ExpressionInfo>
+        argumentInfo;
 
     argumentInfo.reserve(
         expression.arguments.size()
@@ -2226,12 +2304,6 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         const auto& argument :
         expression.arguments
     ) {
-        if (argument == nullptr) {
-            throw std::runtime_error(
-                "Constructor argument cannot be null"
-            );
-        }
-
         argumentInfo.push_back(
             expressionInfo(
                 *argument
@@ -2239,93 +2311,44 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
-    const ConstructorDeclaration* constructor =
-        nullptr;
-
-    if (
-        classDeclaration.constructors.empty()
-    ) {
-        if (
-            !expression.arguments.empty()
-        ) {
-            throw std::runtime_error(
-                "No matching constructor for class '" +
-                expression.className +
-                "'"
-            );
-        }
-    }
-    else {
+    const ConstructorDeclaration&
         constructor =
-            &resolveConstructor(
+            resolveConstructor(
                 classDeclaration,
                 argumentInfo
             );
+
+    const auto classIt =
+        classes.find(
+            classDeclaration.name
+        );
+
+    if (
+        classIt == classes.end()
+    ) {
+        throw std::runtime_error(
+            "Internal error: class not registered"
+        );
     }
 
-    const std::uint8_t objectRegister =
-        allocateRegister();
+    const std::uint8_t
+        objectRegister =
+            allocateRegister();
 
     bytecode.instructions.push_back({
         OpCode::NEW_OBJECT,
         objectRegister,
         0,
         0,
-        classInfo.id
+        classIt->second
     });
 
-    for (
-        const FieldInfo& field :
-        classInfo.fields
-    ) {
-        if (
-            field.index >=
-            classDeclaration.fields.size()
-        ) {
-            throw std::runtime_error(
-                "Internal error: field index out of range"
-            );
-        }
-
-        const VariableDeclaration& declaration =
-            *classDeclaration.fields[
-                field.index
-            ];
-
-        if (
-            declaration.initializer ==
-            nullptr
-        ) {
-            continue;
-        }
-
-        const std::uint8_t valueRegister =
-            generateExpression(
-                *declaration.initializer,
-                &field.type
-            );
-
-        bytecode.instructions.push_back({
-            OpCode::SET_FIELD,
-            0,
-            objectRegister,
-            valueRegister,
-            field.index
-        });
-    }
-
-    if (constructor == nullptr) {
-        return objectRegister;
-    }
-
-    std::vector<std::uint8_t> argumentRegisters;
+    std::vector<
+        std::uint8_t
+    > argumentRegisters;
 
     argumentRegisters.reserve(
-        expression.arguments.size() + 1
-    );
-
-    argumentRegisters.push_back(
-        objectRegister
+        expression.arguments.size()
     );
 
     for (
@@ -2336,13 +2359,17 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         argumentRegisters.push_back(
             generateExpression(
                 *expression.arguments[i],
-                &constructor->parameters[i].type
+                &constructor.parameters[i].type
             )
         );
     }
 
+    const std::size_t
+        totalArguments =
+            argumentRegisters.size() + 1;
+
     if (
-        argumentRegisters.size() >
+        totalArguments >
         std::numeric_limits<std::uint8_t>::max()
     ) {
         throw std::runtime_error(
@@ -2350,52 +2377,35 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
-    const auto constructorIt =
-        constructorIndices.find(
-            constructor
-        );
+    const std::uint8_t
+        firstArgumentRegister =
+            allocateRegister();
 
     if (
-        constructorIt ==
-        constructorIndices.end()
+        firstArgumentRegister !=
+        objectRegister
     ) {
-        throw std::runtime_error(
-            "Internal error: constructor is not registered"
-        );
+        bytecode.instructions.push_back({
+            OpCode::MOVE,
+            firstArgumentRegister,
+            objectRegister
+        });
     }
-
-    if (argumentRegisters.empty()) {
-        throw std::runtime_error(
-            "Internal error: constructor argument list is empty"
-        );
-    }
-
-    const std::uint8_t firstArgumentRegister =
-        allocateRegister();
 
     for (
         std::size_t i = 0;
         i < argumentRegisters.size();
         ++i
     ) {
-        const std::size_t destinationIndex =
-            static_cast<std::size_t>(
-                firstArgumentRegister
-            ) + i;
+        allocateRegister();
 
-        if (
-            destinationIndex >
-            std::numeric_limits<std::uint8_t>::max()
-        ) {
-            throw std::runtime_error(
-                "Register limit exceeded"
-            );
-        }
-
-        const std::uint8_t destination =
-            static_cast<std::uint8_t>(
-                destinationIndex
-            );
+        const std::uint8_t
+            destination =
+                static_cast<std::uint8_t>(
+                    firstArgumentRegister +
+                    i +
+                    1
+                );
 
         if (
             destination !=
@@ -2407,24 +2417,32 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 argumentRegisters[i]
             });
         }
-
-        if (
-            i + 1 <
-            argumentRegisters.size()
-        ) {
-            allocateRegister();
-        }
     }
 
-    const std::uint8_t callDestination =
-        allocateRegister();
+    const auto constructorIt =
+        constructorIndices.find(
+            &constructor
+        );
+
+    if (
+        constructorIt ==
+        constructorIndices.end()
+    ) {
+        throw std::runtime_error(
+            "Internal error: constructor not registered"
+        );
+    }
+
+    const std::uint8_t
+        callDestination =
+            allocateRegister();
 
     bytecode.instructions.push_back({
         OpCode::CALL,
         callDestination,
         firstArgumentRegister,
         static_cast<std::uint8_t>(
-            argumentRegisters.size()
+            totalArguments
         ),
         constructorIt->second
     });
@@ -4840,16 +4858,24 @@ void BytecodeGenerator::generateConstructor(
     std::uint16_t functionIndex,
     const ClassDeclaration& classDeclaration
 ) {
+    const std::size_t address =
+        bytecode.instructions.size();
+
     bytecode.functions[
         functionIndex
     ].address =
         instructionAddress(
-            bytecode.instructions.size()
+            address
         );
 
     auto previousVariables =
         std::move(
             variables
+        );
+
+    auto previousVariableTypes =
+        std::move(
+            variableTypes
         );
 
     auto previousLoopStack =
@@ -4866,22 +4892,20 @@ void BytecodeGenerator::generateConstructor(
     const std::uint16_t previousFunctionIndex =
         currentFunctionIndex;
 
-    const FunctionDeclaration* previousFunction =
-        currentFunction;
+    const FunctionDeclaration*
+        previousFunction =
+            currentFunction;
 
-    const ConstructorDeclaration* previousConstructor =
-        currentConstructor;
+    const ConstructorDeclaration*
+        previousConstructor =
+            currentConstructor;
 
-    const ClassDeclaration* previousClass =
-        currentClass;
-
-    const EnumDeclaration* previousEnum =
-        currentEnum;
-
-    const std::uint8_t previousThisRegister =
-        thisRegister;
+    const ClassDeclaration*
+        previousClass =
+            currentClass;
 
     variables.clear();
+    variableTypes.clear();
     loopStack.clear();
 
     nextRegister = 0;
@@ -4891,7 +4915,8 @@ void BytecodeGenerator::generateConstructor(
     currentFunctionIndex =
         functionIndex;
 
-    currentFunction = nullptr;
+    currentFunction =
+        nullptr;
 
     currentConstructor =
         &statement;
@@ -4899,33 +4924,12 @@ void BytecodeGenerator::generateConstructor(
     currentClass =
         &classDeclaration;
 
-    currentEnum =
-        nullptr;
+    const std::uint8_t
+        thisRegister =
+            allocateRegister();
 
-    thisRegister =
-        allocateRegister();
-
-    Type thisType;
-
-    thisType.valueType =
-        ValueType::Object;
-
-    thisType.nullable =
-        false;
-
-    thisType.isArray =
-        false;
-
-    thisType.className =
-        classDeclaration.name;
-
-    variables.emplace(
-        "this",
-        VariableInfo{
-            thisRegister,
-            thisType
-        }
-    );
+    variables["this"] =
+        thisRegister;
 
     for (
         const auto& parameter :
@@ -4945,43 +4949,53 @@ void BytecodeGenerator::generateConstructor(
             );
         }
 
-        const std::uint8_t parameterRegister =
-            allocateRegister();
+        const std::uint8_t
+            parameterRegister =
+                allocateRegister();
 
-        variables.emplace(
-            parameter.name,
-            VariableInfo{
-                parameterRegister,
-                parameter.type
-            }
-        );
+        variables[
+            parameter.name
+        ] =
+            parameterRegister;
+
+        variableTypes[
+            parameter.name
+        ] =
+            parameter.type;
     }
 
     for (
-        const auto& body :
+        const auto& bodyStatement :
         statement.body
     ) {
-        if (body == nullptr) {
-            throw std::runtime_error(
-                "Null statement in constructor"
-            );
-        }
-
         generateStatement(
-            *body
+            *bodyStatement
         );
     }
 
-    const std::uint8_t nullRegister =
-        generateNullLiteral(
-            NullLiteral{}
-        );
+    const bool endsWithReturn =
+        !statement.body.empty() &&
+        dynamic_cast<
+            const ReturnStatement*
+        >(
+            statement.body.back().get()
+        ) != nullptr;
 
-    bytecode.instructions.push_back({
-        OpCode::RETURN,
-        0,
-        nullRegister
-    });
+    if (
+        !endsWithReturn
+    ) {
+        const std::uint8_t
+            nullRegister =
+                generateNullLiteral(
+                    NullLiteral{}
+                );
+
+        bytecode.instructions.push_back({
+            OpCode::RETURN,
+            0,
+            nullRegister
+        });
+    }
 
     bytecode.functions[
         functionIndex
@@ -4991,6 +5005,11 @@ void BytecodeGenerator::generateConstructor(
     variables =
         std::move(
             previousVariables
+        );
+
+    variableTypes =
+        std::move(
+            previousVariableTypes
         );
 
     loopStack =
@@ -5015,12 +5034,6 @@ void BytecodeGenerator::generateConstructor(
 
     currentClass =
         previousClass;
-
-    currentEnum =
-        previousEnum;
-
-    thisRegister =
-        previousThisRegister;
 }
 
 void BytecodeGenerator::generateClass(
@@ -5967,14 +5980,14 @@ BytecodeGenerator::resolveConstructor(
         classDeclaration.constructors
     ) {
         if (
-            constructor == nullptr ||
             constructor->parameters.size() !=
-                arguments.size()
+            arguments.size()
         ) {
             continue;
         }
 
         int score = 0;
+
         bool matches = true;
 
         for (
@@ -5988,8 +6001,12 @@ BytecodeGenerator::resolveConstructor(
             const ExpressionInfo& argument =
                 arguments[i];
 
-            if (argument.isNullLiteral) {
-                if (!target.nullable) {
+            if (
+                argument.isNullLiteral
+            ) {
+                if (
+                    !target.nullable
+                ) {
                     matches = false;
                     break;
                 }
@@ -6011,11 +6028,9 @@ BytecodeGenerator::resolveConstructor(
                 target.valueType ==
                     ValueType::Byte &&
                 !target.nullable &&
-                !target.isArray &&
                 argument.type.valueType ==
                     ValueType::Int &&
                 !argument.type.nullable &&
-                !argument.type.isArray &&
                 argument.integerLiteral.has_value() &&
                 *argument.integerLiteral >= 0 &&
                 *argument.integerLiteral <= 255
@@ -6032,27 +6047,43 @@ BytecodeGenerator::resolveConstructor(
             continue;
         }
 
-        if (score < bestScore) {
+        if (
+            score < bestScore
+        ) {
             selected =
                 constructor.get();
 
             bestScore =
                 score;
+
+            continue;
         }
-        else if (score == bestScore) {
+
+        if (
+            score == bestScore
+        ) {
             throw std::runtime_error(
-                "Ambiguous call to overloaded constructor '" +
+                "Ambiguous constructor call for class '" +
                 classDeclaration.name +
                 "'"
             );
         }
     }
 
-    if (selected == nullptr) {
+    if (
+        selected == nullptr
+    ) {
+        std::ostringstream message;
+
+        message
+            << "No matching constructor for class '"
+            << classDeclaration.name
+            << "' with "
+            << arguments.size()
+            << " arguments";
+
         throw std::runtime_error(
-            "No matching overload for constructor '" +
-            classDeclaration.name +
-            "'"
+            message.str()
         );
     }
 
@@ -6840,6 +6871,98 @@ void BytecodeGenerator::registerFunction(
         key,
         &function
     );
+}
+
+std::uint16_t BytecodeGenerator::registerConstructor(
+    const ClassDeclaration& classDeclaration,
+    const ConstructorDeclaration& constructor,
+    std::uint16_t index
+) {
+    if (
+        constructorIndices.contains(
+            &constructor
+        )
+    ) {
+        throw std::runtime_error(
+            "Constructor already registered"
+        );
+    }
+
+    std::vector<Type> parameterTypes;
+
+    parameterTypes.reserve(
+        constructor.parameters.size()
+    );
+
+    for (
+        const auto& parameter :
+        constructor.parameters
+    ) {
+        parameterTypes.push_back(
+            parameter.type
+        );
+    }
+
+    const std::string key =
+        constructorKey(
+            classDeclaration.name,
+            parameterTypes
+        );
+
+    for (
+        const auto& existingConstructor :
+        classDeclaration.constructors
+    ) {
+        if (
+            existingConstructor.get() ==
+            &constructor
+        ) {
+            continue;
+        }
+
+        if (
+            !constructorIndices.contains(
+                existingConstructor.get()
+            )
+        ) {
+            continue;
+        }
+
+        std::vector<Type> existingParameterTypes;
+
+        existingParameterTypes.reserve(
+            existingConstructor->parameters.size()
+        );
+
+        for (
+            const auto& parameter :
+            existingConstructor->parameters
+        ) {
+            existingParameterTypes.push_back(
+                parameter.type
+            );
+        }
+
+        if (
+            constructorKey(
+                classDeclaration.name,
+                existingParameterTypes
+            ) ==
+            key
+        ) {
+            throw std::runtime_error(
+                "Duplicate constructor: " +
+                key
+            );
+        }
+    }
+
+    constructorIndices.emplace(
+        &constructor,
+        index
+    );
+
+    return index;
 }
 
 void BytecodeGenerator::registerMethod(

@@ -1,0 +1,1529 @@
+#include "bytecode.hpp"
+
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+namespace {
+
+std::uint16_t instructionAddress(
+    std::size_t value
+) {
+    if (
+        value >
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Instruction address limit exceeded"
+        );
+    }
+
+    return static_cast<std::uint16_t>(
+        value
+    );
+}
+
+}
+
+std::uint8_t BytecodeGenerator::generateExpression(
+    const Expression& expression,
+    const Type* expectedType
+) {
+    if (
+        const auto* value =
+            dynamic_cast<
+                const IntegerLiteral*
+            >(&expression)
+    ) {
+        return generateIntegerLiteral(
+            *value,
+            expectedType
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const FloatLiteral*
+            >(&expression)
+    ) {
+        return generateFloatLiteral(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const StringLiteral*
+            >(&expression)
+    ) {
+        return generateStringLiteral(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const CharLiteral*
+            >(&expression)
+    ) {
+        return generateCharLiteral(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const BoolLiteral*
+            >(&expression)
+    ) {
+        return generateBoolLiteral(
+            *value
+        );
+    }
+
+    if (
+        dynamic_cast<
+            const NullLiteral*
+        >(&expression) != nullptr
+    ) {
+        return generateNullLiteral(
+            NullLiteral{}
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const Identifier*
+            >(&expression)
+    ) {
+        return generateIdentifier(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const MemberAccessExpression*
+            >(&expression)
+    ) {
+        return generateMemberAccessExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const IndexExpression*
+            >(&expression)
+    ) {
+        return generateIndexExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const ThisExpression*
+            >(&expression)
+    ) {
+        return generateThisExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const NewExpression*
+            >(&expression)
+    ) {
+        return generateNewExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const NewArrayExpression*
+            >(&expression)
+    ) {
+        return generateNewArrayExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const ArrayLiteralExpression*
+            >(&expression)
+    ) {
+        return generateArrayLiteralExpression(
+            *value,
+            expectedType
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const BinaryExpression*
+            >(&expression)
+    ) {
+        return generateBinaryExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const ComparisonExpression*
+            >(&expression)
+    ) {
+        return generateComparisonExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const LogicalExpression*
+            >(&expression)
+    ) {
+        return generateLogicalExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const UnaryExpression*
+            >(&expression)
+    ) {
+        return generateUnaryExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const IsExpression*
+            >(&expression)
+    ) {
+        return generateIsExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const RangeExpression*
+            >(&expression)
+    ) {
+        return generateRangeExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
+                const CallExpression*
+            >(&expression)
+    ) {
+        return generateCallExpression(
+            *value
+        );
+    }
+
+    throw std::runtime_error(
+        "Unsupported expression in bytecode generator"
+    );
+}
+
+std::uint8_t BytecodeGenerator::generateIntegerLiteral(
+    const IntegerLiteral& expression,
+    const Type* expectedType
+) {
+    const std::uint8_t result =
+        allocateRegister();
+
+    if (
+        expectedType != nullptr &&
+        expectedType->valueType ==
+            ValueType::Byte &&
+        !expectedType->isArray
+    ) {
+        if (
+            expression.value < 0 ||
+            expression.value > 255
+        ) {
+            throw std::runtime_error(
+                "Integer literal is outside byte range"
+            );
+        }
+
+        const std::uint16_t constant =
+            bytecode.constantPool.add(
+                static_cast<std::uint8_t>(
+                    expression.value
+                )
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            result,
+            0,
+            0,
+            constant
+        });
+
+        return result;
+    }
+
+    const std::uint16_t constant =
+        bytecode.constantPool.add(
+            static_cast<std::int64_t>(
+                expression.value
+            )
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        result,
+        0,
+        0,
+        constant
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateFloatLiteral(
+    const FloatLiteral& expression
+) {
+    const std::uint8_t result =
+        allocateRegister();
+
+    const std::uint16_t constant =
+        bytecode.constantPool.add(
+            expression.value
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        result,
+        0,
+        0,
+        constant
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateStringLiteral(
+    const StringLiteral& expression
+) {
+    const std::uint8_t result =
+        allocateRegister();
+
+    const std::uint16_t constant =
+        bytecode.constantPool.add(
+            expression.value
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        result,
+        0,
+        0,
+        constant
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateCharLiteral(
+    const CharLiteral& expression
+) {
+    const std::uint8_t result =
+        allocateRegister();
+
+    const std::uint16_t constant =
+        bytecode.constantPool.add(
+            expression.value
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        result,
+        0,
+        0,
+        constant
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateBoolLiteral(
+    const BoolLiteral& expression
+) {
+    const std::uint8_t result =
+        allocateRegister();
+
+    const std::uint16_t constant =
+        bytecode.constantPool.add(
+            expression.value
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        result,
+        0,
+        0,
+        constant
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateNullLiteral(
+    const NullLiteral&
+) {
+    const std::uint8_t result =
+        allocateRegister();
+
+    const std::uint16_t constant =
+        bytecode.constantPool.add(
+            NullValue{}
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        result,
+        0,
+        0,
+        constant
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateIdentifier(
+    const Identifier& expression
+) {
+    const auto it =
+        variables.find(
+            expression.name
+        );
+
+    if (
+        it == variables.end()
+    ) {
+        throw std::runtime_error(
+            "Undefined variable '" +
+            expression.name +
+            "'"
+        );
+    }
+
+    return it->second.reg;
+}
+
+std::uint8_t BytecodeGenerator::generateThisExpression(
+    const ThisExpression&
+) {
+    if (
+        currentClass == nullptr &&
+        currentEnum == nullptr
+    ) {
+        throw std::runtime_error(
+            "'this' is only available inside a class or enum"
+        );
+    }
+
+    return thisRegister;
+}
+
+std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
+    const MemberAccessExpression& expression
+) {
+    if (expression.object == nullptr) {
+        throw std::runtime_error(
+            "Member access requires an object"
+        );
+    }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<
+                const Identifier*
+            >(
+                expression.object.get()
+            )
+    ) {
+        if (
+            enums.contains(
+                identifier->name
+            )
+        ) {
+            const EnumInfo& enumInfo =
+                getEnumInfo(
+                    identifier->name
+                );
+
+            if (
+                enumInfo.constantIndices.contains(
+                    expression.member
+                )
+            ) {
+                const std::uint8_t result =
+                    allocateRegister();
+
+                const std::uint16_t constant =
+                    bytecode.constantPool.add(
+                        static_cast<std::int64_t>(
+                            enumInfo.constantIndices.at(
+                                expression.member
+                            )
+                        )
+                    );
+
+                bytecode.instructions.push_back({
+                    OpCode::LOAD_CONST,
+                    result,
+                    0,
+                    0,
+                    constant
+                });
+
+                return result;
+            }
+        }
+    }
+
+    const ExpressionInfo objectInfo =
+        expressionInfo(
+            *expression.object
+        );
+
+    if (
+        expression.member == "length"
+    ) {
+        if (!objectInfo.type.isArray) {
+            throw std::runtime_error(
+                "Property 'length' requires an array"
+            );
+        }
+
+        const std::uint8_t objectRegister =
+            generateExpression(
+                *expression.object
+            );
+
+        const std::uint8_t result =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::ARRAY_LENGTH,
+            result,
+            objectRegister
+        });
+
+        return result;
+    }
+
+    if (
+        objectInfo.type.valueType !=
+        ValueType::Object
+    ) {
+        throw std::runtime_error(
+            "Member access requires an object"
+        );
+    }
+
+    if (objectInfo.type.nullable) {
+        throw std::runtime_error(
+            "Cannot access member on nullable object"
+        );
+    }
+
+    const ClassInfo& classInfo =
+        getClassInfo(
+            objectInfo.type.className
+        );
+
+    const FieldInfo& field =
+        getFieldInfo(
+            classInfo,
+            expression.member
+        );
+
+    const std::uint8_t objectRegister =
+        generateExpression(
+            *expression.object
+        );
+
+    const std::uint8_t result =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::GET_FIELD,
+        result,
+        objectRegister,
+        0,
+        field.index
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateIndexExpression(
+    const IndexExpression& expression
+) {
+    if (
+        expression.object == nullptr ||
+        expression.index == nullptr
+    ) {
+        throw std::runtime_error(
+            "Invalid index expression"
+        );
+    }
+
+    const ExpressionInfo objectInfo =
+        expressionInfo(
+            *expression.object
+        );
+
+    if (!objectInfo.type.isArray) {
+        throw std::runtime_error(
+            "Indexing requires an array"
+        );
+    }
+
+    const std::uint8_t objectRegister =
+        generateExpression(
+            *expression.object
+        );
+
+    const std::uint8_t indexRegister =
+        generateExpression(
+            *expression.index
+        );
+
+    const std::uint8_t result =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::GET_INDEX,
+        result,
+        objectRegister,
+        indexRegister
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateNewExpression(
+    const NewExpression& expression
+) {
+    const ClassDeclaration& classDeclaration =
+        lookupClass(
+            expression.className
+        );
+
+    if (
+        enums.contains(
+            expression.className
+        )
+    ) {
+        throw std::runtime_error(
+            "Enum '" +
+            expression.className +
+            "' cannot be instantiated"
+        );
+    }
+
+    std::vector<
+        ExpressionInfo
+    > arguments;
+
+    arguments.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        const auto& argument :
+        expression.arguments
+    ) {
+        if (argument == nullptr) {
+            throw std::runtime_error(
+                "Constructor argument cannot be null"
+            );
+        }
+
+        arguments.push_back(
+            expressionInfo(
+                *argument
+            )
+        );
+    }
+
+    const ConstructorDeclaration& constructor =
+        resolveConstructor(
+            classDeclaration,
+            arguments
+        );
+
+    const std::uint8_t objectRegister =
+        allocateRegister();
+
+    const ClassInfo& classInfo =
+        getClassInfo(
+            expression.className
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::NEW_OBJECT,
+        objectRegister,
+        0,
+        0,
+        classInfo.id
+    });
+
+    std::vector<
+        std::uint8_t
+    > argumentRegisters;
+
+    argumentRegisters.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        std::size_t i = 0;
+        i < expression.arguments.size();
+        ++i
+    ) {
+        argumentRegisters.push_back(
+            generateExpression(
+                *expression.arguments[i],
+                &constructor.parameters[i].type
+            )
+        );
+    }
+
+    const auto constructorIt =
+        constructorIndices.find(
+            &constructor
+        );
+
+    if (
+        constructorIt ==
+        constructorIndices.end()
+    ) {
+        throw std::runtime_error(
+            "Internal error: constructor not registered"
+        );
+    }
+
+    const std::uint8_t argumentBase =
+        argumentRegisters.empty()
+            ? 0
+            : argumentRegisters.front();
+
+    bytecode.instructions.push_back({
+        OpCode::CALL,
+        objectRegister,
+        argumentBase,
+        static_cast<std::uint8_t>(
+            argumentRegisters.size()
+        ),
+        constructorIt->second
+    });
+
+    return objectRegister;
+}
+
+std::uint8_t BytecodeGenerator::generateNewArrayExpression(
+    const NewArrayExpression& expression
+) {
+    if (expression.dimensions.empty()) {
+        throw std::runtime_error(
+            "Array creation requires at least one dimension"
+        );
+    }
+
+    const std::uint8_t result =
+        allocateRegister();
+
+    for (
+        const auto& dimension :
+        expression.dimensions
+    ) {
+        if (dimension == nullptr) {
+            throw std::runtime_error(
+                "Array dimension cannot be null"
+            );
+        }
+
+        const ExpressionInfo dimensionInfo =
+            expressionInfo(
+                *dimension
+            );
+
+        if (
+            dimensionInfo.type.valueType !=
+                ValueType::Int ||
+            dimensionInfo.type.nullable ||
+            dimensionInfo.type.isArray
+        ) {
+            throw std::runtime_error(
+                "Array dimension must be a non-nullable int"
+            );
+        }
+    }
+
+    const std::uint8_t dimensionRegister =
+        generateExpression(
+            *expression.dimensions.front()
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::NEW_ARRAY,
+        result,
+        dimensionRegister,
+        0,
+        0
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
+    const ArrayLiteralExpression& expression,
+    const Type* expectedType
+) {
+    if (expression.elements.empty()) {
+        throw std::runtime_error(
+            "Cannot generate empty array literal"
+        );
+    }
+
+    Type elementType;
+
+    if (
+        expectedType != nullptr &&
+        expectedType->isArray &&
+        expectedType->elementType != nullptr
+    ) {
+        elementType =
+            *expectedType->elementType;
+    }
+    else {
+        elementType =
+            expressionInfo(
+                *expression.elements.front()
+            ).type;
+    }
+
+    const std::uint8_t lengthRegister =
+        allocateRegister();
+
+    const std::uint16_t lengthConstant =
+        bytecode.constantPool.add(
+            static_cast<std::int64_t>(
+                expression.elements.size()
+            )
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        lengthRegister,
+        0,
+        0,
+        lengthConstant
+    });
+
+    const std::uint8_t arrayRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::NEW_ARRAY,
+        arrayRegister,
+        lengthRegister
+    });
+
+    for (
+        std::size_t i = 0;
+        i < expression.elements.size();
+        ++i
+    ) {
+        const std::uint8_t indexRegister =
+            allocateRegister();
+
+        const std::uint16_t indexConstant =
+            bytecode.constantPool.add(
+                static_cast<std::int64_t>(
+                    i
+                )
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            indexRegister,
+            0,
+            0,
+            indexConstant
+        });
+
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *expression.elements[i],
+                &elementType
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::SET_INDEX,
+            valueRegister,
+            arrayRegister,
+            indexRegister,
+            0
+        });
+    }
+
+    return arrayRegister;
+}
+
+std::uint8_t BytecodeGenerator::generateBinaryExpression(
+    const BinaryExpression& expression
+) {
+    if (
+        expression.left == nullptr ||
+        expression.right == nullptr
+    ) {
+        throw std::runtime_error(
+            "Binary expression requires two operands"
+        );
+    }
+
+    const std::uint8_t left =
+        generateExpression(
+            *expression.left
+        );
+
+    const std::uint8_t right =
+        generateExpression(
+            *expression.right
+        );
+
+    const std::uint8_t result =
+        allocateRegister();
+
+    OpCode opcode;
+
+    switch (expression.operatorType) {
+        case BinaryOperator::Add:
+            opcode = OpCode::ADD;
+            break;
+
+        case BinaryOperator::Subtract:
+            opcode = OpCode::SUB;
+            break;
+
+        case BinaryOperator::Multiply:
+            opcode = OpCode::MUL;
+            break;
+
+        case BinaryOperator::Divide:
+            opcode = OpCode::DIV;
+            break;
+
+        case BinaryOperator::Modulo:
+            opcode = OpCode::MOD;
+            break;
+
+        case BinaryOperator::BitAnd:
+            opcode = OpCode::BIT_AND;
+            break;
+
+        case BinaryOperator::BitOr:
+            opcode = OpCode::BIT_OR;
+            break;
+
+        case BinaryOperator::BitXor:
+            opcode = OpCode::BIT_XOR;
+            break;
+
+        case BinaryOperator::ShiftLeft:
+            opcode = OpCode::SHIFT_LEFT;
+            break;
+
+        case BinaryOperator::ShiftRight:
+            opcode = OpCode::SHIFT_RIGHT;
+            break;
+    }
+
+    bytecode.instructions.push_back({
+        opcode,
+        result,
+        left,
+        right
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateComparisonExpression(
+    const ComparisonExpression& expression
+) {
+    if (
+        expression.left == nullptr ||
+        expression.right == nullptr
+    ) {
+        throw std::runtime_error(
+            "Comparison requires two operands"
+        );
+    }
+
+    const std::uint8_t left =
+        generateExpression(
+            *expression.left
+        );
+
+    const std::uint8_t right =
+        generateExpression(
+            *expression.right
+        );
+
+    const std::uint8_t result =
+        allocateRegister();
+
+    OpCode opcode;
+
+    switch (expression.operatorType) {
+        case ComparisonOperator::Equal:
+            opcode = OpCode::EQ;
+            break;
+
+        case ComparisonOperator::NotEqual:
+            opcode = OpCode::NE;
+            break;
+
+        case ComparisonOperator::Less:
+            opcode = OpCode::LT;
+            break;
+
+        case ComparisonOperator::Greater:
+            opcode = OpCode::GT;
+            break;
+
+        case ComparisonOperator::LessEqual:
+            opcode = OpCode::LE;
+            break;
+
+        case ComparisonOperator::GreaterEqual:
+            opcode = OpCode::GE;
+            break;
+    }
+
+    bytecode.instructions.push_back({
+        opcode,
+        result,
+        left,
+        right
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateLogicalExpression(
+    const LogicalExpression& expression
+) {
+    if (
+        expression.left == nullptr ||
+        expression.right == nullptr
+    ) {
+        throw std::runtime_error(
+            "Logical expression requires two operands"
+        );
+    }
+
+    const std::uint8_t left =
+        generateExpression(
+            *expression.left
+        );
+
+    const std::uint8_t right =
+        generateExpression(
+            *expression.right
+        );
+
+    const std::uint8_t result =
+        allocateRegister();
+
+    OpCode opcode;
+
+    switch (expression.operatorType) {
+        case LogicalOperator::And:
+            opcode = OpCode::AND;
+            break;
+
+        case LogicalOperator::Or:
+            opcode = OpCode::OR;
+            break;
+    }
+
+    bytecode.instructions.push_back({
+        opcode,
+        result,
+        left,
+        right
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateUnaryExpression(
+    const UnaryExpression& expression
+) {
+    if (expression.operand == nullptr) {
+        throw std::runtime_error(
+            "Unary expression requires an operand"
+        );
+    }
+
+    const std::uint8_t operand =
+        generateExpression(
+            *expression.operand
+        );
+
+    switch (expression.operatorType) {
+        case UnaryOperator::Plus:
+            return operand;
+
+        case UnaryOperator::Not: {
+            const std::uint8_t result =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                OpCode::NOT,
+                result,
+                operand
+            });
+
+            return result;
+        }
+
+        case UnaryOperator::Tilde: {
+            const std::uint8_t result =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                OpCode::BIT_NOT,
+                result,
+                operand
+            });
+
+            return result;
+        }
+
+        case UnaryOperator::Minus: {
+            const std::uint8_t result =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                OpCode::NEGATE,
+                result,
+                operand
+            });
+
+            return result;
+        }
+    }
+
+    throw std::runtime_error(
+        "Unsupported unary operator"
+    );
+}
+
+std::uint8_t BytecodeGenerator::generateIsExpression(
+    const IsExpression& expression
+) {
+    if (expression.value == nullptr) {
+        throw std::runtime_error(
+            "'is' expression requires a value"
+        );
+    }
+
+    const std::uint8_t value =
+        generateExpression(
+            *expression.value
+        );
+
+    const std::uint8_t result =
+        allocateRegister();
+
+    const auto classIt =
+        classes.find(
+            expression.type.className
+        );
+
+    if (
+        classIt == classes.end()
+    ) {
+        throw std::runtime_error(
+            "Unknown type in 'is' expression: " +
+            expression.type.className
+        );
+    }
+
+    bytecode.instructions.push_back({
+        OpCode::IS,
+        result,
+        value,
+        0,
+        classIt->second
+    });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateRangeExpression(
+    const RangeExpression& expression
+) {
+    if (
+        expression.start == nullptr ||
+        expression.end == nullptr
+    ) {
+        throw std::runtime_error(
+            "Range expression requires two operands"
+        );
+    }
+
+    return generateExpression(
+        *expression.start
+    );
+}
+
+std::uint8_t BytecodeGenerator::generateCallExpression(
+    const CallExpression& expression,
+    bool allowNoReturn
+) {
+    if (expression.callee == nullptr) {
+        throw std::runtime_error(
+            "Call expression requires a callee"
+        );
+    }
+
+    std::vector<
+        ExpressionInfo
+    > arguments;
+
+    arguments.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        const auto& argument :
+        expression.arguments
+    ) {
+        if (argument == nullptr) {
+            throw std::runtime_error(
+                "Function argument cannot be null"
+            );
+        }
+
+        arguments.push_back(
+            expressionInfo(
+                *argument
+            )
+        );
+    }
+
+    const FunctionDeclaration*
+        functionDeclaration =
+            nullptr;
+
+    const std::uint8_t objectRegister =
+        dynamic_cast<
+            const MemberAccessExpression*
+        >(
+            expression.callee.get()
+        ) != nullptr
+            ? generateExpression(
+                *static_cast<
+                    const MemberAccessExpression*
+                >(
+                    expression.callee.get()
+                )->object
+            )
+            : 0;
+
+    if (
+        const auto* identifier =
+            dynamic_cast<
+                const Identifier*
+            >(
+                expression.callee.get()
+            )
+    ) {
+        const FunctionDeclaration& function =
+            resolveFunction(
+                identifier->name,
+                arguments
+            );
+
+        functionDeclaration =
+            &function;
+    }
+    else if (
+        const auto* member =
+            dynamic_cast<
+                const MemberAccessExpression*
+            >(
+                expression.callee.get()
+            )
+    ) {
+        const ExpressionInfo objectInfo =
+            expressionInfo(
+                *member->object
+            );
+
+        if (
+            objectInfo.type.valueType !=
+                ValueType::Object ||
+            objectInfo.type.isArray
+        ) {
+            throw std::runtime_error(
+                "Method call requires an object"
+            );
+        }
+
+        if (objectInfo.type.nullable) {
+            throw std::runtime_error(
+                "Cannot call a method on nullable object"
+            );
+        }
+
+        if (
+            enums.contains(
+                objectInfo.type.className
+            )
+        ) {
+            const EnumDeclaration& enumDeclaration =
+                lookupEnum(
+                    objectInfo.type.className
+                );
+
+            functionDeclaration =
+                &resolveEnumMethod(
+                    enumDeclaration,
+                    member->member,
+                    arguments
+                );
+        }
+        else {
+            const ClassDeclaration& classDeclaration =
+                lookupClass(
+                    objectInfo.type.className
+                );
+
+            functionDeclaration =
+                &resolveMethod(
+                    classDeclaration,
+                    member->member,
+                    arguments
+                );
+        }
+    }
+    else {
+        throw std::runtime_error(
+            "Unsupported call target"
+        );
+    }
+
+    const FunctionDeclaration& function =
+        *functionDeclaration;
+
+    if (
+        !function.hasReturnType &&
+        !allowNoReturn
+    ) {
+        throw std::runtime_error(
+            "Function '" +
+            function.name +
+            "' has no return type"
+        );
+    }
+
+    std::vector<
+        std::uint8_t
+    > argumentRegisters;
+
+    argumentRegisters.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        std::size_t i = 0;
+        i < expression.arguments.size();
+        ++i
+    ) {
+        argumentRegisters.push_back(
+            generateExpression(
+                *expression.arguments[i],
+                &function.parameters[i].type
+            )
+        );
+    }
+
+    const std::uint16_t functionIndex =
+        [&]() -> std::uint16_t {
+            if (
+                const auto* identifier =
+                    dynamic_cast<
+                        const Identifier*
+                    >(
+                        expression.callee.get()
+                    )
+            ) {
+                const FunctionDeclaration& resolved =
+                    resolveFunction(
+                        identifier->name,
+                        arguments
+                    );
+
+                const auto it =
+                    functionIndices.find(
+                        &resolved
+                    );
+
+                if (
+                    it == functionIndices.end()
+                ) {
+                    throw std::runtime_error(
+                        "Internal error: function not registered"
+                    );
+                }
+
+                return it->second;
+            }
+
+            const auto* member =
+                dynamic_cast<
+                    const MemberAccessExpression*
+                >(
+                    expression.callee.get()
+                );
+
+            if (member == nullptr) {
+                throw std::runtime_error(
+                    "Unsupported call target"
+                );
+            }
+
+            const ExpressionInfo objectInfo =
+                expressionInfo(
+                    *member->object
+                );
+
+            if (
+                enums.contains(
+                    objectInfo.type.className
+                )
+            ) {
+                const EnumDeclaration& enumDeclaration =
+                    lookupEnum(
+                        objectInfo.type.className
+                    );
+
+                const FunctionDeclaration& resolved =
+                    resolveEnumMethod(
+                        enumDeclaration,
+                        member->member,
+                        arguments
+                    );
+
+                const auto it =
+                    methodIndices.find(
+                        &resolved
+                    );
+
+                if (
+                    it == methodIndices.end()
+                ) {
+                    throw std::runtime_error(
+                        "Internal error: enum method not registered"
+                    );
+                }
+
+                return it->second;
+            }
+
+            const ClassDeclaration& classDeclaration =
+                lookupClass(
+                    objectInfo.type.className
+                );
+
+            const FunctionDeclaration& resolved =
+                resolveMethod(
+                    classDeclaration,
+                    member->member,
+                    arguments
+                );
+
+            const auto it =
+                methodIndices.find(
+                    &resolved
+                );
+
+            if (
+                it == methodIndices.end()
+            ) {
+                throw std::runtime_error(
+                    "Internal error: method not registered"
+                );
+            }
+
+            return it->second;
+        }();
+
+    const std::uint8_t result =
+        allowNoReturn &&
+        !function.hasReturnType
+            ? 0
+            : allocateRegister();
+
+    const std::uint8_t argumentBase =
+        argumentRegisters.empty()
+            ? 0
+            : argumentRegisters.front();
+
+    bytecode.instructions.push_back({
+        OpCode::CALL,
+        result,
+        argumentBase,
+        static_cast<std::uint8_t>(
+            argumentRegisters.size()
+        ),
+        functionIndex
+    });
+
+    return result;
+}
