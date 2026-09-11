@@ -230,6 +230,16 @@ private:
     > methodIndices;
 
     std::unordered_map<
+        const ConstructorDeclaration*,
+        DeclarationLocation
+    > constructorLocations;
+
+    std::unordered_map<
+        const ConstructorDeclaration*,
+        std::uint16_t
+    > constructorIndices;
+
+    std::unordered_map<
         std::string,
         std::uint16_t
     > classes;
@@ -278,6 +288,9 @@ private:
     const FunctionDeclaration* currentFunction =
         nullptr;
 
+    const ConstructorDeclaration* currentConstructor =
+        nullptr;
+
     const ClassDeclaration* currentClass =
         nullptr;
 
@@ -309,6 +322,11 @@ private:
     );
 
     void collectClasses(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectConstructors(
         const Program& program,
         const std::string& moduleName
     );
@@ -450,6 +468,12 @@ private:
         const EnumDeclaration* enumDeclaration = nullptr
     );
 
+    void generateConstructor(
+        const ConstructorDeclaration& statement,
+        std::uint16_t functionIndex,
+        const ClassDeclaration& classDeclaration
+    );
+
     void generateClass(
         const ClassDeclaration& classDeclaration
     );
@@ -474,6 +498,11 @@ private:
     const FunctionDeclaration& resolveMethod(
         const ClassDeclaration& classDeclaration,
         const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
+    const ConstructorDeclaration& resolveConstructor(
+        const ClassDeclaration& classDeclaration,
         const std::vector<ExpressionInfo>& arguments
     ) const;
 
@@ -516,6 +545,12 @@ private:
 
     std::uint16_t registerClass(
         const ClassDeclaration& classDeclaration
+    );
+
+    std::uint16_t registerConstructor(
+        const ClassDeclaration& classDeclaration,
+        const ConstructorDeclaration& constructor,
+        std::uint16_t index
     );
 
     std::uint16_t registerEnum(
@@ -570,6 +605,11 @@ private:
     static std::string methodKey(
         const std::string& className,
         const std::string& name,
+        const std::vector<Type>& parameters
+    );
+
+    static std::string constructorKey(
+        const std::string& className,
         const std::vector<Type>& parameters
     );
 

@@ -11,17 +11,20 @@ void TypeChecker::check(
 ) {
     functions.clear();
     classes.clear();
+    constructors.clear();
     enums.clear();
     globalVariables.clear();
 
     functionLocations.clear();
     classLocations.clear();
+    constructorLocations.clear();
     enumLocations.clear();
     variableLocations.clear();
 
     scopes.clear();
 
     currentFunction = nullptr;
+    currentConstructor = nullptr;
     currentClass = nullptr;
     currentEnum = nullptr;
     currentProgram = nullptr;
@@ -33,6 +36,11 @@ void TypeChecker::check(
     moduleGraph = nullptr;
 
     collectClasses(
+        program,
+        ""
+    );
+
+    collectConstructors(
         program,
         ""
     );
@@ -82,17 +90,20 @@ void TypeChecker::check(
 ) {
     functions.clear();
     classes.clear();
+    constructors.clear();
     enums.clear();
     globalVariables.clear();
 
     functionLocations.clear();
     classLocations.clear();
+    constructorLocations.clear();
     enumLocations.clear();
     variableLocations.clear();
 
     scopes.clear();
 
     currentFunction = nullptr;
+    currentConstructor = nullptr;
     currentClass = nullptr;
     currentEnum = nullptr;
     currentProgram = nullptr;
@@ -250,6 +261,11 @@ void TypeChecker::prepareModules(
             moduleName
         );
 
+        collectConstructors(
+            *module,
+            moduleName
+        );
+
         collectEnums(
             *module,
             moduleName
@@ -329,6 +345,130 @@ void TypeChecker::collectClasses(
             classDeclaration,
             location
         );
+    }
+}
+
+void TypeChecker::collectConstructors(
+    const Program& program,
+    const std::string& moduleName
+) {
+    const DeclarationLocation location{
+        program.packageName,
+        moduleName
+    };
+
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        const auto* classDeclaration =
+            dynamic_cast<const ClassDeclaration*>(
+                statement.get()
+            );
+
+        if (classDeclaration == nullptr) {
+            continue;
+        }
+
+        std::vector<ConstructorInfo>& entries =
+            constructors[classDeclaration->name];
+
+        for (
+            const std::unique_ptr<ConstructorDeclaration>& constructor :
+            classDeclaration->constructors
+        ) {
+            if (constructor == nullptr) {
+                error(
+                    "Class '" +
+                    classDeclaration->name +
+                    "' contains an invalid constructor"
+                );
+            }
+
+            if (
+                constructor->name !=
+                classDeclaration->name
+            ) {
+                error(
+                    "Constructor name must match class name: " +
+                    classDeclaration->name
+                );
+            }
+
+            for (
+                const ConstructorInfo& existing :
+                entries
+            ) {
+                if (
+                    existing.declaration == nullptr
+                ) {
+                    continue;
+                }
+
+                if (
+                    existing.location.packageName !=
+                    location.packageName
+                ) {
+                    continue;
+                }
+
+                if (
+                    existing.location.moduleName !=
+                    location.moduleName
+                ) {
+                    continue;
+                }
+
+                if (
+                    existing.declaration->name !=
+                    constructor->name
+                ) {
+                    continue;
+                }
+
+                if (
+                    sameConstructorSignature(
+                        *existing.declaration,
+                        *constructor
+                    )
+                ) {
+                    std::vector<Type> types;
+
+                    types.reserve(
+                        constructor->parameters.size()
+                    );
+
+                    for (
+                        const FunctionParameter& parameter :
+                        constructor->parameters
+                    ) {
+                        types.push_back(
+                            parameter.type
+                        );
+                    }
+
+                    error(
+                        "Duplicate constructor signature: " +
+                        constructorSignatureName(
+                            classDeclaration->name,
+                            types
+                        )
+                    );
+                }
+            }
+
+            entries.push_back(
+                ConstructorInfo{
+                    constructor.get(),
+                    location
+                }
+            );
+
+            constructorLocations.emplace(
+                constructor.get(),
+                location
+            );
+        }
     }
 }
 
@@ -537,6 +677,35 @@ void TypeChecker::collectGlobalVariables(
 bool TypeChecker::sameSignature(
     const FunctionDeclaration& left,
     const FunctionDeclaration& right
+) {
+    if (
+        left.parameters.size() !=
+        right.parameters.size()
+    ) {
+        return false;
+    }
+
+    for (
+        std::size_t i = 0;
+        i < left.parameters.size();
+        ++i
+    ) {
+        if (
+            !sameType(
+                left.parameters[i].type,
+                right.parameters[i].type
+            )
+        ) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool TypeChecker::sameConstructorSignature(
+    const ConstructorDeclaration& left,
+    const ConstructorDeclaration& right
 ) {
     if (
         left.parameters.size() !=
@@ -1736,6 +1905,12 @@ void TypeChecker::checkContinue(
 void TypeChecker::checkReturn(
     const ReturnStatement& statement
 ) {
+    if (currentConstructor != nullptr) {
+        error(
+            "return is not allowed inside a constructor"
+        );
+    }
+
     if (currentFunction == nullptr) {
         error(
             "return is only allowed inside a function"
@@ -1800,8 +1975,14 @@ void TypeChecker::checkFunction(
     const FunctionDeclaration* previousFunction =
         currentFunction;
 
+    const ConstructorDeclaration* previousConstructor =
+        currentConstructor;
+
     currentFunction =
         &statement;
+
+    currentConstructor =
+        nullptr;
 
     pushScope();
 
@@ -1898,6 +2079,103 @@ void TypeChecker::checkFunction(
 
     currentFunction =
         previousFunction;
+
+    currentConstructor =
+        previousConstructor;
+}
+
+void TypeChecker::checkConstructor(
+    const ConstructorDeclaration& statement
+) {
+    if (currentClass == nullptr) {
+        error(
+            "Constructor is only allowed inside a class"
+        );
+    }
+
+    if (
+        statement.name !=
+        currentClass->name
+    ) {
+        error(
+            "Constructor name must match class name"
+        );
+    }
+
+    const ConstructorDeclaration* previousConstructor =
+        currentConstructor;
+
+    const FunctionDeclaration* previousFunction =
+        currentFunction;
+
+    currentConstructor =
+        &statement;
+
+    currentFunction =
+        nullptr;
+
+    pushScope();
+
+    for (
+        const FunctionParameter& parameter :
+        statement.parameters
+    ) {
+        Type currentType =
+            parameter.type;
+
+        while (currentType.isArray) {
+            if (currentType.elementType == nullptr) {
+                error(
+                    "Invalid array constructor parameter type"
+                );
+            }
+
+            currentType =
+                *currentType.elementType;
+        }
+
+        if (
+            currentType.valueType ==
+            ValueType::Object
+        ) {
+            if (
+                classes.find(
+                    currentType.className
+                ) != classes.end()
+            ) {
+                lookupClass(
+                    currentType.className
+                );
+            }
+            else {
+                lookupEnum(
+                    currentType.className
+                );
+            }
+        }
+
+        declareVariable(
+            parameter.name,
+            parameter.type
+        );
+    }
+
+    for (
+        const std::unique_ptr<Statement>& bodyStatement :
+        statement.body
+    ) {
+        checkStatement(
+            *bodyStatement
+        );
+    }
+
+    popScope();
+
+    currentConstructor =
+        previousConstructor;
+
+    currentFunction =
+        previousFunction;
 }
 
 void TypeChecker::checkClass(
@@ -1906,8 +2184,14 @@ void TypeChecker::checkClass(
     const ClassDeclaration* previousClass =
         currentClass;
 
+    const ConstructorDeclaration* previousConstructor =
+        currentConstructor;
+
     currentClass =
         &statement;
+
+    currentConstructor =
+        nullptr;
 
     std::unordered_map<
         std::string,
@@ -2020,6 +2304,15 @@ void TypeChecker::checkClass(
     }
 
     for (
+        const std::unique_ptr<ConstructorDeclaration>& constructor :
+        statement.constructors
+    ) {
+        checkConstructor(
+            *constructor
+        );
+    }
+
+    for (
         const std::unique_ptr<FunctionDeclaration>& method :
         statement.methods
     ) {
@@ -2103,6 +2396,9 @@ void TypeChecker::checkClass(
             *method
         );
     }
+
+    currentConstructor =
+        previousConstructor;
 
     currentClass =
         previousClass;
@@ -2886,13 +3182,44 @@ TypeChecker::checkNewExpression(
             expression.className
         );
 
-    if (
-        !expression.arguments.empty()
+    std::vector<ExpressionInfo> arguments;
+
+    arguments.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        const std::unique_ptr<Expression>& argument :
+        expression.arguments
     ) {
-        error(
-            "Class '" +
-            classDeclaration.name +
-            "' has no constructor"
+        if (argument == nullptr) {
+            error(
+                "Constructor argument cannot be null expression"
+            );
+        }
+
+        arguments.push_back(
+            checkExpression(
+                *argument
+            )
+        );
+    }
+
+    if (
+        classDeclaration.constructors.empty()
+    ) {
+        if (!arguments.empty()) {
+            error(
+                "Class '" +
+                classDeclaration.name +
+                "' has no constructor accepting arguments"
+            );
+        }
+    }
+    else {
+        resolveConstructor(
+            classDeclaration,
+            arguments
         );
     }
 
@@ -4199,6 +4526,122 @@ TypeChecker::resolveMethod(
     return *selected;
 }
 
+const ConstructorDeclaration&
+TypeChecker::resolveConstructor(
+    const ClassDeclaration& classDeclaration,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    const ConstructorDeclaration* selected =
+        nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const std::unique_ptr<ConstructorDeclaration>& constructor :
+        classDeclaration.constructors
+    ) {
+        if (constructor == nullptr) {
+            continue;
+        }
+
+        if (
+            constructor->parameters.size() !=
+            arguments.size()
+        ) {
+            continue;
+        }
+
+        int score = 0;
+        bool matches = true;
+
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& parameterType =
+                constructor->parameters[i].type;
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (
+                !isAssignable(
+                    parameterType,
+                    argument
+                )
+            ) {
+                matches = false;
+                break;
+            }
+
+            if (
+                sameType(
+                    parameterType,
+                    argument.type
+                )
+            ) {
+                continue;
+            }
+
+            if (argument.isNullLiteral) {
+                ++score;
+                continue;
+            }
+
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                !parameterType.isArray &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                !argument.type.isArray &&
+                argument.integerLiteral.has_value()
+            ) {
+                ++score;
+                continue;
+            }
+
+            ++score;
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (score < bestScore) {
+            bestScore =
+                score;
+
+            selected =
+                constructor.get();
+
+            continue;
+        }
+
+        if (score == bestScore) {
+            error(
+                "Ambiguous constructor call for class '" +
+                classDeclaration.name +
+                "'"
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        error(
+            "No matching constructor for class '" +
+            classDeclaration.name +
+            "'"
+        );
+    }
+
+    return *selected;
+}
+
 const FunctionDeclaration&
 TypeChecker::resolveEnumMethod(
     const EnumDeclaration& enumDeclaration,
@@ -4973,6 +5416,33 @@ std::string TypeChecker::signatureName(
     std::ostringstream output;
 
     output << name << '(';
+
+    for (
+        std::size_t i = 0;
+        i < parameters.size();
+        ++i
+    ) {
+        if (i != 0) {
+            output << ", ";
+        }
+
+        output << typeName(
+            parameters[i]
+        );
+    }
+
+    output << ')';
+
+    return output.str();
+}
+
+std::string TypeChecker::constructorSignatureName(
+    const std::string& className,
+    const std::vector<Type>& parameters
+) {
+    std::ostringstream output;
+
+    output << className << '(';
 
     for (
         std::size_t i = 0;
