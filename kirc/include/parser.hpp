@@ -30,6 +30,10 @@ private:
         Visibility visibility = Visibility::Private
     );
 
+    std::unique_ptr<ConstructorDeclaration> parseConstructor(
+        const std::string& className
+    );
+
     std::unique_ptr<Statement> parseEnum(
         Visibility visibility = Visibility::Private
     );

@@ -326,6 +326,65 @@ Parser::parseStatement() {
     );
 }
 
+std::unique_ptr<ConstructorDeclaration>
+Parser::parseConstructor(
+    const std::string& className
+) {
+
+    const Token& name =
+        expect(TokenKind::Identifier);
+
+    if (name.text != className) {
+        throw std::runtime_error(
+            "Constructor name must match class name"
+        );
+    }
+
+    auto constructor =
+        std::make_unique<ConstructorDeclaration>();
+
+    constructor->name =
+        name.text;
+
+    expect(TokenKind::LParen);
+
+    if (!check(TokenKind::RParen)) {
+
+        while (true) {
+
+            const Token& parameterName =
+                expect(TokenKind::Identifier);
+
+            expect(TokenKind::Colon);
+
+            FunctionParameter parameter;
+
+            parameter.name =
+                parameterName.text;
+
+            parameter.type =
+                parseType();
+
+            constructor->parameters.push_back(
+                parameter
+            );
+
+            if (!check(TokenKind::Comma)) {
+                break;
+            }
+
+            advance();
+        }
+    }
+
+    expect(TokenKind::RParen);
+
+    constructor->body =
+        parseBlock();
+
+    return constructor;
+}
+
 std::unique_ptr<Statement>
 Parser::parseClass(
     Visibility visibility
@@ -351,6 +410,22 @@ Parser::parseClass(
         !check(TokenKind::RBrace) &&
         !isAtEnd()
     ) {
+
+        if (
+            check(TokenKind::Identifier) &&
+            current().text == classDeclaration->name &&
+            position + 1 < tokens.size() &&
+            tokens[position + 1].kind == TokenKind::LParen
+        ) {
+
+            classDeclaration->constructors.push_back(
+                parseConstructor(
+                    classDeclaration->name
+                )
+            );
+
+            continue;
+        }
 
         if (check(TokenKind::Pub)) {
 
@@ -430,7 +505,7 @@ Parser::parseClass(
         }
 
         throw std::runtime_error(
-            "Expected field or method in class"
+            "Expected field, constructor, or method in class"
         );
     }
 

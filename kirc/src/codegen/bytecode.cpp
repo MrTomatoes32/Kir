@@ -1503,7 +1503,7 @@ std::uint8_t BytecodeGenerator::generateExpression(
     ) {
         return generateUnaryExpression(
             *value
-        );
+         );
     }
 
     if (
@@ -5160,20 +5160,79 @@ BytecodeGenerator::expressionInfo(
             *value->left
         );
     }
+    
+    if (
+        const auto* value =
+            dynamic_cast<
+                const UnaryExpression*
+            >(&expression)
+    ) {
+        const ExpressionInfo operand =
+            expressionInfo(
+                *value->operand
+            );
+
+        switch (value->operatorType) {
+            case UnaryOperator::Not:
+                return {
+                    Type{
+                        ValueType::Bool,
+                        false
+                    },
+                    false,
+                    std::nullopt
+                };
+
+            case UnaryOperator::Plus:
+                return {
+                    operand.type,
+                    false,
+                    operand.integerLiteral
+                };
+
+            case UnaryOperator::Minus:
+                if (
+                    operand.integerLiteral.has_value()
+                ) {
+                    if (
+                        *operand.integerLiteral ==
+                        std::numeric_limits<
+                            std::int64_t
+                        >::min()
+                    ) {
+                        return {
+                            operand.type,
+                            false,
+                            std::nullopt
+                        };
+                    }
+
+                    return {
+                        operand.type,
+                        false,
+                        -*operand.integerLiteral
+                    };
+                }
+
+                return {
+                    operand.type,
+                    false,
+                    std::nullopt
+                };
+
+            case UnaryOperator::Tilde:
+                return {
+                    operand.type,
+                    false,
+                    std::nullopt
+                };
+        }
+    }
 
     if (
-        dynamic_cast<
-            const ComparisonExpression*
-        >(&expression) != nullptr ||
-        dynamic_cast<
-            const LogicalExpression*
-        >(&expression) != nullptr ||
-        dynamic_cast<
-            const UnaryExpression*
-        >(&expression) != nullptr ||
-        dynamic_cast<
-            const IsExpression*
-        >(&expression) != nullptr
+        dynamic_cast<const ComparisonExpression*>(&expression) != nullptr ||
+        dynamic_cast<const LogicalExpression*>(&expression) != nullptr ||
+        dynamic_cast<const IsExpression*>(&expression) != nullptr
     ) {
         return {
             Type{

@@ -44,6 +44,11 @@ private:
         DeclarationLocation location;
     };
 
+    struct ConstructorInfo {
+        const ConstructorDeclaration* declaration = nullptr;
+        DeclarationLocation location;
+    };
+
     struct EnumInfo {
         const EnumDeclaration* declaration = nullptr;
         DeclarationLocation location;
@@ -74,6 +79,11 @@ private:
 
     std::unordered_map<
         std::string,
+        std::vector<ConstructorInfo>
+    > constructors;
+
+    std::unordered_map<
+        std::string,
         std::vector<EnumInfo>
     > enums;
 
@@ -93,6 +103,11 @@ private:
     > classLocations;
 
     std::unordered_map<
+        const ConstructorDeclaration*,
+        DeclarationLocation
+    > constructorLocations;
+
+    std::unordered_map<
         const EnumDeclaration*,
         DeclarationLocation
     > enumLocations;
@@ -105,6 +120,7 @@ private:
     std::vector<VariableTable> scopes;
 
     const FunctionDeclaration* currentFunction = nullptr;
+    const ConstructorDeclaration* currentConstructor = nullptr;
     const ClassDeclaration* currentClass = nullptr;
     const EnumDeclaration* currentEnum = nullptr;
     const Program* currentProgram = nullptr;
@@ -136,6 +152,11 @@ private:
     );
 
     void collectClasses(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectConstructors(
         const Program& program,
         const std::string& moduleName
     );
@@ -209,6 +230,10 @@ private:
 
     void checkFunction(
         const FunctionDeclaration& statement
+    );
+
+    void checkConstructor(
+        const ConstructorDeclaration& statement
     );
 
     void checkClass(
@@ -316,6 +341,11 @@ private:
         const std::vector<ExpressionInfo>& arguments
     ) const;
 
+    const ConstructorDeclaration& resolveConstructor(
+        const ClassDeclaration& classDeclaration,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
     const FunctionDeclaration& resolveEnumMethod(
         const EnumDeclaration& enumDeclaration,
         const std::string& name,
@@ -386,6 +416,11 @@ private:
         const FunctionDeclaration& right
     );
 
+    static bool sameConstructorSignature(
+        const ConstructorDeclaration& left,
+        const ConstructorDeclaration& right
+    );
+
     void pushScope();
 
     void popScope();
@@ -410,6 +445,11 @@ private:
 
     static std::string signatureName(
         const std::string& name,
+        const std::vector<Type>& parameters
+    );
+
+    static std::string constructorSignatureName(
+        const std::string& className,
         const std::vector<Type>& parameters
     );
 

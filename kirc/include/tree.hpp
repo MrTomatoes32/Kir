@@ -226,10 +226,17 @@ struct FunctionDeclaration : Statement {
     std::vector<std::unique_ptr<Statement>> body;
 };
 
+struct ConstructorDeclaration : Statement {
+    std::string name;
+    std::vector<FunctionParameter> parameters;
+    std::vector<std::unique_ptr<Statement>> body;
+};
+
 struct ClassDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
     std::vector<std::unique_ptr<VariableDeclaration>> fields;
+    std::vector<std::unique_ptr<ConstructorDeclaration>> constructors;
     std::vector<std::unique_ptr<FunctionDeclaration>> methods;
 };
 
