@@ -1,0 +1,14 @@
+class Player {
+    Player() {
+        println(1)
+    }
+
+    Player(x: int) {
+        println(x)
+    }
+}
+
+fun main() {
+    let a = new Player()
+    let b = new Player(42)
+}

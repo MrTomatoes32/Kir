@@ -1051,7 +1051,6 @@ void BytecodeGenerator::reset() {
     methodDeclarations.clear();
     methodIndices.clear();
 
-    constructors.clear();
     constructorLocations.clear();
     constructorIndices.clear();
 

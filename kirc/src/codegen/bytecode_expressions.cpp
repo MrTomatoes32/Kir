@@ -742,17 +742,24 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
-    const std::uint8_t argumentBase =
-        argumentRegisters.empty()
-            ? 0
-            : argumentRegisters.front();
+    const std::size_t callArgumentCount =
+        argumentRegisters.size() + 1;
+
+    if (
+        callArgumentCount >
+        std::numeric_limits<std::uint8_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many constructor arguments"
+        );
+    }
 
     bytecode.instructions.push_back({
         OpCode::CALL,
         objectRegister,
-        argumentBase,
+        objectRegister,
         static_cast<std::uint8_t>(
-            argumentRegisters.size()
+            callArgumentCount
         ),
         constructorIt->second
     });
