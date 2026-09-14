@@ -1761,9 +1761,9 @@ void BytecodeGenerator::generateFieldInitializers(
 
         bytecode.instructions.push_back({
             OpCode::SET_FIELD,
+            0,
             thisRegister,
             valueRegister,
-            0,
             fieldInfo.index
         });
     }
@@ -3155,18 +3155,10 @@ std::uint16_t BytecodeGenerator::registerClass(
         );
     }
 
-    const std::uint16_t classId =
-        static_cast<std::uint16_t>(
-            bytecode.classes.size()
-        );
-
     ClassInfo info;
 
     info.name =
         classDeclaration.name;
-
-    info.id =
-        classId;
 
     if (
         classDeclaration.hasBaseClass
@@ -3195,19 +3187,6 @@ std::uint16_t BytecodeGenerator::registerClass(
                 classDeclaration.baseClassName
             );
 
-        if (
-            baseInfo.fields.size() >
-            std::numeric_limits<
-                std::uint16_t
-            >::max()
-        ) {
-            throw std::runtime_error(
-                "Too many inherited fields in class '" +
-                classDeclaration.name +
-                "'"
-            );
-        }
-
         for (
             const FieldInfo& baseField :
             baseInfo.fields
@@ -3230,38 +3209,29 @@ std::uint16_t BytecodeGenerator::registerClass(
         }
     }
 
-    if (
-        info.fields.size() +
-        classDeclaration.fields.size() >
-        std::numeric_limits<
-            std::uint16_t
-        >::max()
-    ) {
-        throw std::runtime_error(
-            "Too many fields in class '" +
-            classDeclaration.name +
-            "'"
+    const std::uint16_t classId =
+        static_cast<std::uint16_t>(
+            bytecode.classes.size()
         );
-    }
+
+    info.id =
+        classId;
 
     for (
-        const auto& fieldDeclaration :
+        const auto& field :
         classDeclaration.fields
     ) {
-        const VariableDeclaration& field =
-            *fieldDeclaration;
-
         if (
             info.fieldIndices.contains(
-                field.name
+                field->name
             )
         ) {
             throw std::runtime_error(
                 "Field '" +
+                field->name +
+                "' already declared in class '" +
                 classDeclaration.name +
-                "." +
-                field.name +
-                "' already declared"
+                "'"
             );
         }
 
@@ -3270,14 +3240,23 @@ std::uint16_t BytecodeGenerator::registerClass(
                 info.fields.size()
             );
 
-        info.fields.push_back({
-            field.name,
-            fieldIndex,
-            field.type
-        });
+        FieldInfo fieldInfo;
+
+        fieldInfo.name =
+            field->name;
+
+        fieldInfo.index =
+            fieldIndex;
+
+        fieldInfo.type =
+            field->type;
+
+        info.fields.push_back(
+            fieldInfo
+        );
 
         info.fieldIndices.emplace(
-            field.name,
+            field->name,
             fieldIndex
         );
     }
@@ -3298,9 +3277,7 @@ std::uint16_t BytecodeGenerator::registerClass(
     );
 
     bytecode.classes.push_back(
-        std::move(
-            info
-        )
+        std::move(info)
     );
 
     return classId;

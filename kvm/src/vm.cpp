@@ -550,9 +550,7 @@ void VM::run(
             OpCode::CALL
         ) {
             const FunctionInfo& function =
-                getFunction(
-                    instruction.operand
-                );
+                getFunction(instruction.operand);
 
             if (
                 instruction.src2 !=
