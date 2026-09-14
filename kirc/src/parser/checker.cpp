@@ -4839,6 +4839,18 @@ TypeChecker::lookupField(
         return *field;
     }
 
+    if (classDeclaration.hasBaseClass) {
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                classDeclaration.baseClassName
+            );
+
+        return lookupField(
+            baseClass,
+            name
+        );
+    }
+
     error(
         "Unknown field '" +
         classDeclaration.name +

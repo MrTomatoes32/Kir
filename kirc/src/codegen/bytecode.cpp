@@ -1626,6 +1626,10 @@ void BytecodeGenerator::generateConstructor(
         );
     }
 
+    generateFieldInitializers(
+        classDeclaration
+    );
+
     for (
         const auto& bodyStatement :
         statement.body
@@ -1713,6 +1717,55 @@ void BytecodeGenerator::generateClass(
         );
 
         return;
+    }
+}
+
+void BytecodeGenerator::generateFieldInitializers(
+    const ClassDeclaration& classDeclaration
+) {
+    if (classDeclaration.hasBaseClass) {
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                classDeclaration.baseClassName
+            );
+
+        generateFieldInitializers(
+            baseClass
+        );
+    }
+
+    const ClassInfo& classInfo =
+        getClassInfo(
+            classDeclaration.name
+        );
+
+    for (
+        const auto& field :
+        classDeclaration.fields
+    ) {
+        if (field->initializer == nullptr) {
+            continue;
+        }
+
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *field->initializer,
+                &field->type
+            );
+
+        const FieldInfo& fieldInfo =
+            getFieldInfo(
+                classInfo,
+                field->name
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::SET_FIELD,
+            thisRegister,
+            valueRegister,
+            0,
+            fieldInfo.index
+        });
     }
 }
 
@@ -3066,34 +3119,6 @@ BytecodeGenerator::getEnumFieldInfo(
     ];
 }
 
-const EnumConstantInfo&
-BytecodeGenerator::getEnumConstantInfo(
-    const EnumInfo& enumInfo,
-    const std::string& name
-) const {
-    const auto it =
-        enumInfo.constantIndices.find(
-            name
-        );
-
-    if (
-        it ==
-        enumInfo.constantIndices.end()
-    ) {
-        throw std::runtime_error(
-            "Unknown enum constant '" +
-            enumInfo.name +
-            "." +
-            name +
-            "'"
-        );
-    }
-
-    return enumInfo.constants[
-        it->second
-    ];
-}
-
 std::uint16_t BytecodeGenerator::registerClass(
     const ClassDeclaration& classDeclaration
 ) {
@@ -3144,8 +3169,73 @@ std::uint16_t BytecodeGenerator::registerClass(
         classId;
 
     if (
+        classDeclaration.hasBaseClass
+    ) {
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                classDeclaration.baseClassName
+            );
+
+        const auto baseIndexIt =
+            classIndices.find(
+                &baseClass
+            );
+
+        if (
+            baseIndexIt ==
+            classIndices.end()
+        ) {
+            registerClass(
+                baseClass
+            );
+        }
+
+        const ClassInfo& baseInfo =
+            getClassInfo(
+                classDeclaration.baseClassName
+            );
+
+        if (
+            baseInfo.fields.size() >
+            std::numeric_limits<
+                std::uint16_t
+            >::max()
+        ) {
+            throw std::runtime_error(
+                "Too many inherited fields in class '" +
+                classDeclaration.name +
+                "'"
+            );
+        }
+
+        for (
+            const FieldInfo& baseField :
+            baseInfo.fields
+        ) {
+            const std::uint16_t fieldIndex =
+                static_cast<std::uint16_t>(
+                    info.fields.size()
+                );
+
+            info.fields.push_back({
+                baseField.name,
+                fieldIndex,
+                baseField.type
+            });
+
+            info.fieldIndices.emplace(
+                baseField.name,
+                fieldIndex
+            );
+        }
+    }
+
+    if (
+        info.fields.size() +
         classDeclaration.fields.size() >
-        std::numeric_limits<std::uint16_t>::max()
+        std::numeric_limits<
+            std::uint16_t
+        >::max()
     ) {
         throw std::runtime_error(
             "Too many fields in class '" +
@@ -3155,17 +3245,11 @@ std::uint16_t BytecodeGenerator::registerClass(
     }
 
     for (
-        std::size_t i = 0;
-        i < classDeclaration.fields.size();
-        ++i
+        const auto& fieldDeclaration :
+        classDeclaration.fields
     ) {
         const VariableDeclaration& field =
-            *classDeclaration.fields[i];
-
-        const std::uint16_t fieldIndex =
-            static_cast<std::uint16_t>(
-                i
-            );
+            *fieldDeclaration;
 
         if (
             info.fieldIndices.contains(
@@ -3180,6 +3264,11 @@ std::uint16_t BytecodeGenerator::registerClass(
                 "' already declared"
             );
         }
+
+        const std::uint16_t fieldIndex =
+            static_cast<std::uint16_t>(
+                info.fields.size()
+            );
 
         info.fields.push_back({
             field.name,

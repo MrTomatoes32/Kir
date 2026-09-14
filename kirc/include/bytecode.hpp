@@ -477,6 +477,10 @@ private:
     void generateClass(
         const ClassDeclaration& classDeclaration
     );
+    
+    void generateFieldInitializers(
+        const ClassDeclaration& classDeclaration
+    );
 
     void generateEnum(
         const EnumDeclaration& enumDeclaration
