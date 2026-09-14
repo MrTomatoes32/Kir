@@ -235,6 +235,10 @@ struct ConstructorDeclaration : Statement {
 struct ClassDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
+
+    bool hasBaseClass = false;
+    std::string baseClassName;
+
     std::vector<std::unique_ptr<VariableDeclaration>> fields;
     std::vector<std::unique_ptr<ConstructorDeclaration>> constructors;
     std::vector<std::unique_ptr<FunctionDeclaration>> methods;

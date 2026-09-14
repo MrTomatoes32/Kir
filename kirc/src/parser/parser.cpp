@@ -404,6 +404,20 @@ Parser::parseClass(
     classDeclaration->name =
         name.text;
 
+    if (check(TokenKind::Colon)) {
+
+        advance();
+
+        const Token& baseClass =
+            expect(TokenKind::Identifier);
+
+        classDeclaration->hasBaseClass =
+            true;
+
+        classDeclaration->baseClassName =
+            baseClass.text;
+    }
+
     expect(TokenKind::LBrace);
 
     while (

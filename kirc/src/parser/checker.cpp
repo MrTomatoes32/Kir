@@ -2192,6 +2192,19 @@ void TypeChecker::checkClass(
 
     currentConstructor =
         nullptr;
+    
+    if (statement.hasBaseClass) {
+        if (statement.baseClassName == statement.name) {
+            error(
+                "Class cannot inherit from itself: " +
+                statement.name
+            );
+        }
+
+        lookupClass(
+            statement.baseClassName
+        );
+    }
 
     std::unordered_map<
         std::string,

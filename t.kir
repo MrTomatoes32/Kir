@@ -1,14 +1,7 @@
-class Player {
-    Player() {
-        println(1)
-    }
-
-    Player(x: int) {
-        println(x)
-    }
-}
-
 fun main() {
-    let a = new Player()
-    let b = new Player(42)
+    let i = 0
+    while (true) {
+        println(i)
+        i += 1
+    }
 }
