@@ -1,18 +1,13 @@
 class Animal {
-    pub let name: string = "Animal";
-    pub let age: int = 5;
+    pub fun speak() {
+        println("Animal");
+    }
 }
 
 class Dog : Animal {
-    pub let breed: string = "Dog";
-
-    Dog() {
-        println(this.name);
-        println(this.age);
-        println(this.breed);
-    }
 }
 
 fun main() {
     let dog = new Dog();
+    dog.speak();
 }

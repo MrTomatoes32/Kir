@@ -4412,6 +4412,19 @@ TypeChecker::resolveMethod(
     }
 
     if (methods.empty()) {
+        if (classDeclaration.hasBaseClass) {
+            const ClassDeclaration& baseClass =
+                lookupClass(
+                    classDeclaration.baseClassName
+                );
+
+            return resolveMethod(
+                baseClass,
+                name,
+                arguments
+            );
+        }
+
         error(
             "Unknown method '" +
             classDeclaration.name +
@@ -4644,15 +4657,27 @@ TypeChecker::resolveConstructor(
         }
     }
 
-    if (selected == nullptr) {
-        error(
-            "No matching constructor for class '" +
-            classDeclaration.name +
-            "'"
+    if (selected != nullptr) {
+        return *selected;
+    }
+
+    if (classDeclaration.hasBaseClass) {
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                classDeclaration.baseClassName
+            );
+
+        return resolveConstructor(
+            baseClass,
+            arguments
         );
     }
 
-    return *selected;
+    error(
+        "No matching constructor for class '" +
+        classDeclaration.name +
+        "'"
+    );
 }
 
 const FunctionDeclaration&

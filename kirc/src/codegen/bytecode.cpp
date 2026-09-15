@@ -2840,11 +2840,8 @@ BytecodeGenerator::resolveMethod(
         }
 
         if (score < bestScore) {
-            selected =
-                method.get();
-
-            bestScore =
-                score;
+            selected = method.get();
+            bestScore = score;
         }
         else if (score == bestScore) {
             throw std::runtime_error(
@@ -2857,17 +2854,30 @@ BytecodeGenerator::resolveMethod(
         }
     }
 
-    if (selected == nullptr) {
-        throw std::runtime_error(
-            "No matching overload for method '" +
-            classDeclaration.name +
-            "." +
-            name +
-            "'"
+    if (selected != nullptr) {
+        return *selected;
+    }
+
+    if (classDeclaration.hasBaseClass) {
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                classDeclaration.baseClassName
+            );
+
+        return resolveMethod(
+            baseClass,
+            name,
+            arguments
         );
     }
 
-    return *selected;
+    throw std::runtime_error(
+        "No matching overload for method '" +
+        classDeclaration.name +
+        "." +
+        name +
+        "'"
+    );
 }
 
 const FunctionDeclaration&
