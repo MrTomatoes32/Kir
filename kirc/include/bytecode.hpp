@@ -239,6 +239,15 @@ private:
         std::uint16_t
     > constructorIndices;
 
+    std::vector<
+        std::unique_ptr<ConstructorDeclaration>
+    > implicitConstructors;
+
+    std::unordered_map<
+        const ClassDeclaration*,
+        const ConstructorDeclaration*
+    > implicitConstructorDeclarations;
+
     std::unordered_map<
         std::string,
         std::uint16_t

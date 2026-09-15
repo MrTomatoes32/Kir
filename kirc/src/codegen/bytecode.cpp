@@ -103,98 +103,170 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerConstructorsFromProgram =
-        [this](
-            const Program& module,
-            const std::string& moduleName
+    [this](
+        const Program& module,
+        const std::string& moduleName
+    ) {
+        for (
+            const auto& statement :
+            module.statements
         ) {
-            for (
-                const auto& statement :
-                module.statements
-            ) {
-                const auto* classDeclaration =
-                    dynamic_cast<
-                        const ClassDeclaration*
-                    >(statement.get());
+            const auto* classDeclaration =
+                dynamic_cast<
+                    const ClassDeclaration*
+                >(statement.get());
 
+            if (
+                classDeclaration == nullptr
+            ) {
+                continue;
+            }
+
+            if (
+                classDeclaration->constructors.empty()
+            ) {
                 if (
-                    classDeclaration == nullptr
+                    bytecode.functions.size() >=
+                    std::numeric_limits<
+                        std::uint16_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Function count limit exceeded"
+                    );
+                }
+
+                auto constructor =
+                    std::make_unique<
+                        ConstructorDeclaration
+                    >();
+
+                constructor->name =
+                    classDeclaration->name;
+
+                const ConstructorDeclaration*
+                    constructorPointer =
+                        constructor.get();
+
+                implicitConstructors.push_back(
+                    std::move(constructor)
+                );
+
+                implicitConstructorDeclarations.emplace(
+                    classDeclaration,
+                    constructorPointer
+                );
+
+                const std::uint16_t index =
+                    static_cast<std::uint16_t>(
+                        bytecode.functions.size()
+                    );
+
+                registerConstructor(
+                    *classDeclaration,
+                    *constructorPointer,
+                    index
+                );
+
+                FunctionInfo info;
+
+                info.name =
+                    classDeclaration->name;
+
+                info.address = 0;
+
+                info.parameterCount = 1;
+
+                info.registerCount = 0;
+
+                bytecode.functions.push_back(
+                    std::move(info)
+                );
+
+                constructorLocations.emplace(
+                    constructorPointer,
+                    DeclarationLocation{
+                        module.packageName,
+                        moduleName
+                    }
+                );
+
+                continue;
+            }
+
+            for (
+                const auto& constructor :
+                classDeclaration->constructors
+            ) {
+                if (
+                    constructorIndices.contains(
+                        constructor.get()
+                    )
                 ) {
                     continue;
                 }
 
-                for (
-                    const auto& constructor :
-                    classDeclaration->constructors
+                if (
+                    bytecode.functions.size() >=
+                    std::numeric_limits<
+                        std::uint16_t
+                    >::max()
                 ) {
-                    if (
-                        constructorIndices.contains(
-                            constructor.get()
-                        )
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        bytecode.functions.size() >=
-                        std::numeric_limits<
-                            std::uint16_t
-                        >::max()
-                    ) {
-                        throw std::runtime_error(
-                            "Function count limit exceeded"
-                        );
-                    }
-
-                    if (
-                        constructor->parameters.size() >=
-                        std::numeric_limits<
-                            std::uint8_t
-                        >::max()
-                    ) {
-                        throw std::runtime_error(
-                            "Too many constructor parameters"
-                        );
-                    }
-
-                    const std::uint16_t index =
-                        static_cast<std::uint16_t>(
-                            bytecode.functions.size()
-                        );
-
-                    registerConstructor(
-                        *classDeclaration,
-                        *constructor,
-                        index
-                    );
-
-                    FunctionInfo info;
-
-                    info.name =
-                        constructor->name;
-
-                    info.address = 0;
-
-                    info.parameterCount =
-                        static_cast<std::uint8_t>(
-                            constructor->parameters.size() + 1
-                        );
-
-                    info.registerCount = 0;
-
-                    bytecode.functions.push_back(
-                        std::move(info)
-                    );
-
-                    constructorLocations.emplace(
-                        constructor.get(),
-                        DeclarationLocation{
-                            module.packageName,
-                            moduleName
-                        }
+                    throw std::runtime_error(
+                        "Function count limit exceeded"
                     );
                 }
+
+                if (
+                    constructor->parameters.size() >=
+                    std::numeric_limits<
+                        std::uint8_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Too many constructor parameters"
+                    );
+                }
+
+                const std::uint16_t index =
+                    static_cast<std::uint16_t>(
+                        bytecode.functions.size()
+                    );
+
+                registerConstructor(
+                    *classDeclaration,
+                    *constructor,
+                    index
+                );
+
+                FunctionInfo info;
+
+                info.name =
+                    constructor->name;
+
+                info.address = 0;
+
+                info.parameterCount =
+                    static_cast<std::uint8_t>(
+                        constructor->parameters.size() + 1
+                    );
+
+                info.registerCount = 0;
+
+                bytecode.functions.push_back(
+                    std::move(info)
+                );
+
+                constructorLocations.emplace(
+                    constructor.get(),
+                    DeclarationLocation{
+                        module.packageName,
+                        moduleName
+                    }
+                );
             }
-        };
+        }
+    };
 
     auto registerEnumsFromProgram =
         [this](const Program& module) {
@@ -741,46 +813,86 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto generateConstructorsFromProgram =
-        [this](const Program& module) {
-            for (
-                const auto& statement :
-                module.statements
+    [this](const Program& module) {
+        for (
+            const auto& statement :
+            module.statements
+        ) {
+            const auto* classDeclaration =
+                dynamic_cast<
+                    const ClassDeclaration*
+                >(statement.get());
+
+            if (
+                classDeclaration == nullptr
             ) {
-                const auto* classDeclaration =
-                    dynamic_cast<
-                        const ClassDeclaration*
-                    >(statement.get());
+                continue;
+            }
 
-                if (classDeclaration == nullptr) {
-                    continue;
-                }
+            for (
+                const auto& constructor :
+                classDeclaration->constructors
+            ) {
+                const auto it =
+                    constructorIndices.find(
+                        constructor.get()
+                    );
 
-                for (
-                    const auto& constructor :
-                    classDeclaration->constructors
+                if (
+                    it ==
+                    constructorIndices.end()
                 ) {
-                    const auto it =
-                        constructorIndices.find(
-                            constructor.get()
-                        );
-
-                    if (
-                        it ==
-                        constructorIndices.end()
-                    ) {
-                        throw std::runtime_error(
-                            "Internal error: constructor not registered"
-                        );
-                    }
-
-                    generateConstructor(
-                        *constructor,
-                        it->second,
-                        *classDeclaration
+                    throw std::runtime_error(
+                        "Internal error: constructor not registered"
                     );
                 }
+
+                generateConstructor(
+                    *constructor,
+                    it->second,
+                    *classDeclaration
+                );
             }
-        };
+
+            if (
+                classDeclaration->constructors.empty()
+            ) {
+                const auto implicitIt =
+                    implicitConstructorDeclarations.find(
+                        classDeclaration
+                    );
+
+                if (
+                    implicitIt ==
+                    implicitConstructorDeclarations.end()
+                ) {
+                    throw std::runtime_error(
+                        "Internal error: implicit constructor not registered"
+                    );
+                }
+
+                const auto constructorIt =
+                    constructorIndices.find(
+                        implicitIt->second
+                    );
+
+                if (
+                    constructorIt ==
+                    constructorIndices.end()
+                ) {
+                    throw std::runtime_error(
+                        "Internal error: implicit constructor index not registered"
+                    );
+                }
+
+                generateConstructor(
+                    *implicitIt->second,
+                    constructorIt->second,
+                    *classDeclaration
+                );
+            }
+        }
+    };
 
     auto generateMethodsFromProgram =
         [this](const Program& module) {
@@ -1036,23 +1148,34 @@ Bytecode BytecodeGenerator::generate(
 }
 
 void BytecodeGenerator::reset() {
-    bytecode = {};
+    bytecode = Bytecode{};
+
+    variables.clear();
+    loopStack.clear();
 
     nextRegister = 0;
 
-    variables.clear();
+    insideFunction = false;
+
+    currentFunctionIndex =
+        std::numeric_limits<std::uint16_t>::max();
+
+    currentFunction = nullptr;
+    currentConstructor = nullptr;
+    currentClass = nullptr;
+    currentEnum = nullptr;
+
+    thisRegister = 0;
 
     functions.clear();
     functionDeclarations.clear();
-    functionLocations.clear();
     functionIndices.clear();
-
-    methods.clear();
-    methodDeclarations.clear();
-    methodIndices.clear();
 
     constructorLocations.clear();
     constructorIndices.clear();
+
+    implicitConstructors.clear();
+    implicitConstructorDeclarations.clear();
 
     classes.clear();
     classDeclarations.clear();
@@ -1064,21 +1187,9 @@ void BytecodeGenerator::reset() {
     enumLocations.clear();
     enumIndices.clear();
 
-    loopStack.clear();
-
-    insideFunction = false;
-    currentFunctionIndex = 0;
-
-    currentFunction = nullptr;
-    currentConstructor = nullptr;
-    currentClass = nullptr;
-    currentEnum = nullptr;
-
-    thisRegister = 0;
-
-    currentPackageName.clear();
-    currentModuleName.clear();
-    currentImports.clear();
+    methods.clear();
+    methodDeclarations.clear();
+    methodIndices.clear();
 }
 
 std::uint8_t BytecodeGenerator::allocateRegister() {
@@ -2695,9 +2806,11 @@ BytecodeGenerator::resolveConstructor(
                 target.valueType ==
                     ValueType::Byte &&
                 !target.nullable &&
+                !target.isArray &&
                 argument.type.valueType ==
                     ValueType::Int &&
                 !argument.type.nullable &&
+                !argument.type.isArray &&
                 argument.integerLiteral.has_value() &&
                 *argument.integerLiteral >= 0 &&
                 *argument.integerLiteral <= 255
@@ -2738,23 +2851,58 @@ BytecodeGenerator::resolveConstructor(
     }
 
     if (
-        selected == nullptr
+        selected != nullptr
     ) {
-        std::ostringstream message;
+        return *selected;
+    }
 
-        message
-            << "No matching constructor for class '"
-            << classDeclaration.name
-            << "' with "
-            << arguments.size()
-            << " arguments";
+    if (
+        classDeclaration.constructors.empty() &&
+        arguments.empty()
+    ) {
+        const auto implicitIt =
+            implicitConstructorDeclarations.find(
+                &classDeclaration
+            );
 
-        throw std::runtime_error(
-            message.str()
+        if (
+            implicitIt ==
+            implicitConstructorDeclarations.end()
+        ) {
+            throw std::runtime_error(
+                "Internal error: implicit constructor not registered"
+            );
+        }
+
+        return *implicitIt->second;
+    }
+
+    if (
+        classDeclaration.hasBaseClass
+    ) {
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                classDeclaration.baseClassName
+            );
+
+        return resolveConstructor(
+            baseClass,
+            arguments
         );
     }
 
-    return *selected;
+    std::ostringstream message;
+
+    message
+        << "No matching constructor for class '"
+        << classDeclaration.name
+        << "' with "
+        << arguments.size()
+        << " arguments";
+
+    throw std::runtime_error(
+        message.str()
+    );
 }
 
 const FunctionDeclaration&
