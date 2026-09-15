@@ -1267,18 +1267,17 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         functionDeclaration =
             nullptr;
 
-    const std::uint8_t objectRegister =
+    const auto* member =
         dynamic_cast<
             const MemberAccessExpression*
         >(
             expression.callee.get()
-        ) != nullptr
+        );
+
+    const std::uint8_t objectRegister =
+        member != nullptr
             ? generateExpression(
-                *static_cast<
-                    const MemberAccessExpression*
-                >(
-                    expression.callee.get()
-                )->object
+                *member->object
             )
             : 0;
 
@@ -1300,12 +1299,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             &function;
     }
     else if (
-        const auto* member =
-            dynamic_cast<
-                const MemberAccessExpression*
-            >(
-                expression.callee.get()
-            )
+        member != nullptr
     ) {
         const ExpressionInfo objectInfo =
             expressionInfo(
@@ -1384,8 +1378,15 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     > argumentRegisters;
 
     argumentRegisters.reserve(
-        expression.arguments.size()
+        expression.arguments.size() +
+        (member != nullptr ? 1 : 0)
     );
+
+    if (member != nullptr) {
+        argumentRegisters.push_back(
+            objectRegister
+        );
+    }
 
     for (
         std::size_t i = 0;
@@ -1431,13 +1432,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
                 return it->second;
             }
-
-            const auto* member =
-                dynamic_cast<
-                    const MemberAccessExpression*
-                >(
-                    expression.callee.get()
-                );
 
             if (member == nullptr) {
                 throw std::runtime_error(

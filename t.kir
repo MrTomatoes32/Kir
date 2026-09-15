@@ -2,12 +2,48 @@ class Animal {
     pub fun speak() {
         println("Animal");
     }
+
+    pub fun identify() {
+        println("Animal");
+    }
+
+    pub fun add(a: int, b: int): int {
+        return a + b;
+    }
 }
 
 class Dog : Animal {
+    pub fun bark() {
+        println("Dog");
+    }
+
+    pub fun identify() {
+        println("Dog");
+    }
+}
+
+class Puppy : Dog {
+    pub fun play() {
+        println("Puppy");
+    }
 }
 
 fun main() {
+    let animal = new Animal();
+    animal.speak();
+    animal.identify();
+    println(animal.add(2, 3));
+
     let dog = new Dog();
     dog.speak();
+    dog.bark();
+    dog.identify();
+    println(dog.add(10, 20));
+
+    let puppy = new Puppy();
+    puppy.speak();
+    puppy.bark();
+    puppy.play();
+    puppy.identify();
+    println(puppy.add(100, 200));
 }
