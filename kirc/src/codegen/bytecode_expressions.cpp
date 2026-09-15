@@ -144,6 +144,17 @@ std::uint8_t BytecodeGenerator::generateExpression(
     if (
         const auto* value =
             dynamic_cast<
+                const ClassMethodExpression*
+            >(&expression)
+    ) {
+        return generateClassMethodExpression(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
                 const NewExpression*
             >(&expression)
     ) {
@@ -455,6 +466,39 @@ std::uint8_t BytecodeGenerator::generateThisExpression(
     ) {
         throw std::runtime_error(
             "'this' is only available inside a class or enum"
+        );
+    }
+
+    return thisRegister;
+}
+
+std::uint8_t BytecodeGenerator::generateClassMethodExpression(
+    const ClassMethodExpression& expression
+) {
+    if (currentClass == nullptr) {
+        throw std::runtime_error(
+            "Class-qualified method call is only allowed inside a class"
+        );
+    }
+
+    std::vector<ExpressionInfo> arguments;
+
+    const FunctionDeclaration& method =
+        resolveClassMethod(
+            expression,
+            arguments
+        );
+
+    const auto it =
+        methodIndices.find(
+            &method
+        );
+
+    if (
+        it == methodIndices.end()
+    ) {
+        throw std::runtime_error(
+            "Internal error: class-qualified method not registered"
         );
     }
 
@@ -1274,6 +1318,13 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             expression.callee.get()
         );
 
+    const auto* classMethod =
+        dynamic_cast<
+            const ClassMethodExpression*
+        >(
+            expression.callee.get()
+        );
+
     const std::uint8_t objectRegister =
         member != nullptr
             ? generateExpression(
@@ -1353,6 +1404,15 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
         }
     }
+    else if (
+        classMethod != nullptr
+    ) {
+        functionDeclaration =
+            &resolveClassMethod(
+                *classMethod,
+                arguments
+            );
+    }
     else {
         throw std::runtime_error(
             "Unsupported call target"
@@ -1379,12 +1439,22 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
     argumentRegisters.reserve(
         expression.arguments.size() +
-        (member != nullptr ? 1 : 0)
+        (
+            member != nullptr ||
+            classMethod != nullptr
+                ? 1
+                : 0
+        )
     );
 
     if (member != nullptr) {
         argumentRegisters.push_back(
             objectRegister
+        );
+    }
+    else if (classMethod != nullptr) {
+        argumentRegisters.push_back(
+            thisRegister
         );
     }
 
@@ -1396,7 +1466,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         argumentRegisters.push_back(
             generateExpression(
                 *expression.arguments[i],
-                &function.parameters[i].type
+                &function.parameters[
+                    i
+                ].type
             )
         );
     }
@@ -1427,6 +1499,31 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 ) {
                     throw std::runtime_error(
                         "Internal error: function not registered"
+                    );
+                }
+
+                return it->second;
+            }
+
+            if (
+                classMethod != nullptr
+            ) {
+                const FunctionDeclaration& resolved =
+                    resolveClassMethod(
+                        *classMethod,
+                        arguments
+                    );
+
+                const auto it =
+                    methodIndices.find(
+                        &resolved
+                    );
+
+                if (
+                    it == methodIndices.end()
+                ) {
+                    throw std::runtime_error(
+                        "Internal error: class-qualified method not registered"
                     );
                 }
 

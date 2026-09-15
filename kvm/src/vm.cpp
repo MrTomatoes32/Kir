@@ -2949,35 +2949,10 @@ void VM::execute(
                     instruction.operand
                 );
 
-            ObjectInstance object;
-
-            object.classId =
-                classInfo.id;
-
-            object.fields.resize(
-                classInfo.fields.size(),
-                NullValue{}
-            );
-
-            if (
-                objects.size() >
-                std::numeric_limits<
-                    std::uint32_t
-                >::max()
-            ) {
-                throw std::runtime_error(
-                    "Object heap limit exceeded"
-                );
-            }
-
             const std::uint32_t objectIndex =
-                static_cast<std::uint32_t>(
-                    objects.size()
+                gc.allocateObject(
+                    classInfo.id
                 );
-
-            objects.push_back(
-                std::move(object)
-            );
 
             frame.registers[
                 instruction.dst
@@ -3176,56 +3151,13 @@ void VM::execute(
                     instruction.operand
                 );
 
-            ArrayInstance array;
-
-            array.elementType =
-                elementType;
-
-            if (
-                length >
-                array.elements.max_size()
-            ) {
-                throw std::runtime_error(
-                    "NEW_ARRAY length exceeds VM limit"
-                );
-            }
-
-            if (
-                arrays.size() >
-                std::numeric_limits<
-                    std::uint32_t
-                >::max()
-            ) {
-                throw std::runtime_error(
-                    "Array heap limit exceeded"
-                );
-            }
-
-            try {
-                array.elements.resize(
-                    length,
-                    NullValue{}
-                );
-            }
-            catch (const std::length_error&) {
-                throw std::runtime_error(
-                    "NEW_ARRAY length exceeds VM limit"
-                );
-            }
-            catch (const std::bad_alloc&) {
-                throw std::runtime_error(
-                    "NEW_ARRAY allocation failed"
-                );
-            }
-
             const std::uint32_t arrayIndex =
-                static_cast<std::uint32_t>(
-                    arrays.size()
+                gc.allocateArray(
+                    static_cast<std::uint8_t>(
+                        elementType
+                    ),
+                    length
                 );
-
-            arrays.push_back(
-                std::move(array)
-            );
 
             frame.registers[
                 instruction.dst

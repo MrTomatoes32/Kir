@@ -1780,10 +1780,59 @@ Parser::parsePostfix(
             continue;
         }
 
+        if (check(TokenKind::Colon)) {
+
+            expression =
+                parseClassMethod(
+                    std::move(expression)
+            );
+
+            continue;
+        }
+
         break;
     }
 
     return expression;
+}
+
+std::unique_ptr<Expression>
+Parser::parseClassMethod(
+    std::unique_ptr<Expression> expression
+) {
+
+    const auto* identifier =
+        dynamic_cast<
+            const Identifier*
+        >(
+            expression.get()
+        );
+
+    if (identifier == nullptr) {
+
+        throw std::runtime_error(
+            "Expected class name before :"
+        );
+    }
+
+    const std::string className =
+        identifier->name;
+
+    advance();
+
+    const Token& methodName =
+        expect(TokenKind::Identifier);
+
+    auto classMethod =
+        std::make_unique<ClassMethodExpression>();
+
+    classMethod->className =
+        className;
+
+    classMethod->method =
+        methodName.text;
+
+    return classMethod;
 }
 
 std::unique_ptr<Expression>

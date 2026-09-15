@@ -1360,6 +1360,23 @@ void TypeChecker::checkExpressionStatement(
         return;
     }
 
+    if (
+        const auto* classMethod =
+            dynamic_cast<const ClassMethodExpression*>(
+                call->callee.get()
+            )
+    ) {
+        const FunctionDeclaration& method =
+            resolveClassMethod(
+                *classMethod,
+                arguments
+            );
+
+        (void)method;
+
+        return;
+    }
+
     error(
         "Only named functions and methods can be called"
     );
@@ -4042,39 +4059,25 @@ TypeChecker::checkRangeExpression(
     };
 }
 
-TypeChecker::ExpressionInfo
-TypeChecker::checkCallExpression(
+TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
     const CallExpression& expression
 ) {
-    if (expression.callee == nullptr) {
-        error(
-            "Call requires a callee"
-        );
-    }
-
     std::vector<ExpressionInfo> arguments;
+    arguments.reserve(expression.arguments.size());
 
-    arguments.reserve(
-        expression.arguments.size()
-    );
+    for (const std::unique_ptr<Expression>& argument :
+         expression.arguments) {
 
-    for (
-        const std::unique_ptr<Expression>& argument :
-        expression.arguments
-    ) {
         arguments.push_back(
-            checkExpression(
-                *argument
-            )
+            checkExpression(*argument)
         );
     }
 
-    if (
-        const auto* identifier =
+    if (const auto* identifier =
             dynamic_cast<const Identifier*>(
                 expression.callee.get()
-            )
-    ) {
+            )) {
+
         const FunctionDeclaration& function =
             resolveFunction(
                 identifier->name,
@@ -4085,8 +4088,7 @@ TypeChecker::checkCallExpression(
             error(
                 "Function '" +
                 function.name +
-                "' has no return type and "
-                "cannot be used as an expression"
+                "' has no return type and cannot be used as an expression"
             );
         }
 
@@ -4097,148 +4099,22 @@ TypeChecker::checkCallExpression(
         };
     }
 
-    if (
-        const auto* memberAccess =
-            dynamic_cast<const MemberAccessExpression*>(
+    if (const auto* classMethod =
+            dynamic_cast<const ClassMethodExpression*>(
                 expression.callee.get()
-            )
-    ) {
-        if (memberAccess->object == nullptr) {
-            error(
-                "Method call requires an object"
-            );
-        }
-
-        if (
-            const auto* identifier =
-                dynamic_cast<const Identifier*>(
-                    memberAccess->object.get()
-                )
-        ) {
-            if (
-                enums.find(
-                    identifier->name
-                ) != enums.end()
-            ) {
-                const EnumDeclaration& enumDeclaration =
-                    lookupEnum(
-                        identifier->name
-                    );
-
-                const FunctionDeclaration& method =
-                    resolveEnumMethod(
-                        enumDeclaration,
-                        memberAccess->member,
-                        arguments
-                    );
-
-                if (!method.hasReturnType) {
-                    error(
-                        "Enum method '" +
-                        enumDeclaration.name +
-                        "." +
-                        method.name +
-                        "' has no return type and "
-                        "cannot be used as an expression"
-                    );
-                }
-
-                return {
-                    method.returnType,
-                    false,
-                    std::nullopt
-                };
-            }
-        }
-
-        const ExpressionInfo object =
-            checkExpression(
-                *memberAccess->object
-            );
-
-        if (object.isNullLiteral) {
-            error(
-                "Cannot call method '" +
-                memberAccess->member +
-                "' on null"
-            );
-        }
-
-        if (
-            object.type.valueType !=
-            ValueType::Object ||
-            object.type.isArray
-        ) {
-            error(
-                "Method call requires an object, got " +
-                typeName(object.type)
-            );
-        }
-
-        if (object.type.nullable) {
-            error(
-                "Cannot call method '" +
-                memberAccess->member +
-                "' on nullable object type " +
-                typeName(object.type)
-            );
-        }
-
-        if (
-            enums.find(
-                object.type.className
-            ) != enums.end()
-        ) {
-            const EnumDeclaration& enumDeclaration =
-                lookupEnum(
-                    object.type.className
-                );
-
-            const FunctionDeclaration& method =
-                resolveEnumMethod(
-                    enumDeclaration,
-                    memberAccess->member,
-                    arguments
-                );
-
-            if (!method.hasReturnType) {
-                error(
-                    "Enum method '" +
-                    enumDeclaration.name +
-                    "." +
-                    method.name +
-                    "' has no return type and "
-                    "cannot be used as an expression"
-                );
-            }
-
-            return {
-                method.returnType,
-                false,
-                std::nullopt
-            };
-        }
-
-        const ClassDeclaration& classDeclaration =
-            lookupClass(
-                object.type.className
-            );
+            )) {
 
         const FunctionDeclaration& method =
-            resolveMethod(
-                classDeclaration,
-                memberAccess->member,
+            resolveClassMethod(
+                *classMethod,
                 arguments
             );
 
         if (!method.hasReturnType) {
             error(
                 "Method '" +
-                classDeclaration.name +
-                "." +
                 method.name +
-                "' has no return type and "
-                "cannot be used as an expression"
+                "' has no return type and cannot be used as an expression"
             );
         }
 
@@ -4250,7 +4126,7 @@ TypeChecker::checkCallExpression(
     }
 
     error(
-        "Only named functions and methods can be called"
+        "Only named functions and class-qualified methods can be called"
     );
 }
 
@@ -4550,6 +4426,64 @@ TypeChecker::resolveMethod(
     }
 
     return *selected;
+}
+
+const FunctionDeclaration&
+TypeChecker::resolveClassMethod(
+    const ClassMethodExpression& expression,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    if (currentClass == nullptr) {
+        error(
+            "Class-qualified method call is only allowed inside a class"
+        );
+    }
+
+    const ClassDeclaration& targetClass =
+        lookupClass(
+            expression.className
+        );
+
+    const ClassDeclaration* current =
+        currentClass;
+
+    bool isAncestor = false;
+
+    while (current != nullptr) {
+
+        if (
+            current->name ==
+            targetClass.name
+        ) {
+            isAncestor = true;
+            break;
+        }
+
+        if (!current->hasBaseClass) {
+            break;
+        }
+
+        current =
+            &lookupClass(
+                current->baseClassName
+            );
+    }
+
+    if (!isAncestor) {
+        error(
+            "Class '" +
+            expression.className +
+            "' is not the current class or an ancestor of '" +
+            currentClass->name +
+            "'"
+        );
+    }
+
+    return resolveMethod(
+        targetClass,
+        expression.method,
+        arguments
+    );
 }
 
 const ConstructorDeclaration&

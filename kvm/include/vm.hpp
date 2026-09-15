@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bytecode.hpp"
+#include "gc/gc.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -70,7 +71,9 @@ struct ArrayInstance {
 
 class VM {
 public:
-    VM() = default;
+    VM()
+        : gc(*this) {
+    }
 
     void run(
         const Bytecode& bytecode,
@@ -78,6 +81,8 @@ public:
     );
 
 private:
+    friend class GC;
+
     struct Frame {
         std::vector<RegisterValue> registers;
 
@@ -101,6 +106,8 @@ private:
     std::vector<ArrayInstance> arrays;
 
     std::vector<Frame> callStack;
+
+    GC gc;
 
     void checkRegister(
         const Frame& frame,

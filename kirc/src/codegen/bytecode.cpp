@@ -3029,6 +3029,160 @@ BytecodeGenerator::resolveMethod(
 }
 
 const FunctionDeclaration&
+BytecodeGenerator::resolveClassMethod(
+    const ClassMethodExpression& expression,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    if (currentClass == nullptr) {
+        throw std::runtime_error(
+            "Class-qualified method call is only allowed inside a class"
+        );
+    }
+
+    const ClassDeclaration& targetClass =
+        lookupClass(
+            expression.className
+        );
+
+    const ClassDeclaration* current =
+        currentClass;
+
+    bool isAncestor = false;
+
+    while (current != nullptr) {
+        if (current->name == targetClass.name) {
+            isAncestor = true;
+            break;
+        }
+
+        if (!current->hasBaseClass) {
+            break;
+        }
+
+        current =
+            &lookupClass(
+                current->baseClassName
+            );
+    }
+
+    if (!isAncestor) {
+        throw std::runtime_error(
+            "Class '" +
+            expression.className +
+            "' is not the current class or an ancestor of '" +
+            currentClass->name +
+            "'"
+        );
+    }
+
+    const FunctionDeclaration* selected =
+        nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const auto& method :
+        targetClass.methods
+    ) {
+        if (
+            method->name != expression.method ||
+            method->parameters.size() !=
+                arguments.size()
+        ) {
+            continue;
+        }
+
+        int score = 0;
+        bool matches = true;
+
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& target =
+                method->parameters[i].type;
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (argument.isNullLiteral) {
+                if (!target.nullable) {
+                    matches = false;
+                    break;
+                }
+
+                ++score;
+                continue;
+            }
+
+            if (
+                sameType(
+                    target,
+                    argument.type
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                target.valueType ==
+                    ValueType::Byte &&
+                !target.nullable &&
+                !target.isArray &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                !argument.type.isArray &&
+                argument.integerLiteral.has_value() &&
+                *argument.integerLiteral >= 0 &&
+                *argument.integerLiteral <= 255
+            ) {
+                ++score;
+                continue;
+            }
+
+            matches = false;
+            break;
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (score < bestScore) {
+            selected =
+                method.get();
+
+            bestScore =
+                score;
+        }
+        else if (score == bestScore) {
+            throw std::runtime_error(
+                "Ambiguous call to class-qualified method '" +
+                targetClass.name +
+                ":" +
+                expression.method +
+                "'"
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        throw std::runtime_error(
+            "No matching method '" +
+            targetClass.name +
+            ":" +
+            expression.method +
+            "'"
+        );
+    }
+
+    return *selected;
+}
+
+const FunctionDeclaration&
 BytecodeGenerator::resolveEnumMethod(
     const EnumDeclaration& enumDeclaration,
     const std::string& name,

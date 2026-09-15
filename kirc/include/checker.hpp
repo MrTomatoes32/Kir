@@ -340,6 +340,11 @@ private:
         const std::string& name,
         const std::vector<ExpressionInfo>& arguments
     ) const;
+    
+    const FunctionDeclaration& resolveClassMethod(
+        const ClassMethodExpression& expression,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
 
     const ConstructorDeclaration& resolveConstructor(
         const ClassDeclaration& classDeclaration,

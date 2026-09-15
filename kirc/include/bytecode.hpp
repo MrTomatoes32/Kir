@@ -404,6 +404,10 @@ private:
         const ThisExpression& expression
     );
 
+    std::uint8_t generateClassMethodExpression(
+        const ClassMethodExpression& expression
+    );
+
     std::uint8_t generateNewExpression(
         const NewExpression& expression
     );
@@ -486,7 +490,7 @@ private:
     void generateClass(
         const ClassDeclaration& classDeclaration
     );
-    
+
     void generateFieldInitializers(
         const ClassDeclaration& classDeclaration
     );
@@ -511,6 +515,11 @@ private:
     const FunctionDeclaration& resolveMethod(
         const ClassDeclaration& classDeclaration,
         const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
+    const FunctionDeclaration& resolveClassMethod(
+        const ClassMethodExpression& expression,
         const std::vector<ExpressionInfo>& arguments
     ) const;
 

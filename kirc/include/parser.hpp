@@ -60,6 +60,10 @@ private:
         std::unique_ptr<Expression> expression
     );
 
+    std::unique_ptr<Expression> parseClassMethod(
+        std::unique_ptr<Expression> expression
+    );
+
     std::unique_ptr<Expression> parseRange();
     std::unique_ptr<Expression> parseNew();
     std::unique_ptr<Expression> parseArrayLiteral();

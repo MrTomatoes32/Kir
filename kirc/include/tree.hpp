@@ -115,6 +115,11 @@ struct IndexExpression : Expression {
 
 struct ThisExpression : Expression {};
 
+struct ClassMethodExpression : Expression {
+    std::string className;
+    std::string method;
+};
+
 struct NewExpression : Expression {
     std::string className;
     std::vector<std::unique_ptr<Expression>> arguments;
