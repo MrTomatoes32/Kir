@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -61,6 +62,8 @@ Type substituteClassGenericType(
     }
 
     return result;
+}
+
 }
 
 void TypeChecker::check(
@@ -1305,7 +1308,8 @@ void TypeChecker::checkExpressionStatement(
     ) {
         resolveFunction(
             identifier->name,
-            arguments
+            arguments,
+            call->typeArguments
         );
 
         return;
@@ -1429,7 +1433,7 @@ void TypeChecker::checkExpressionStatement(
             resolveClassMethod(
                 *classMethod,
                 arguments,
-                expression.typeArguments
+                call->typeArguments
             );
 
         (void)method;
@@ -2283,7 +2287,7 @@ void TypeChecker::checkClass(
             const ExpressionInfo value =
                 checkExpression(
                     *field->initializer,
-                    field->type
+                    &field->type
                 );
 
             if (
@@ -2336,9 +2340,14 @@ void TypeChecker::checkClass(
             );
         }
 
-        checkBlock(
-            *constructor->body
-        );
+        for (
+            const std::unique_ptr<Statement>& bodyStatement :
+            constructor->body
+        ) {
+            checkStatement(
+                *bodyStatement
+            );
+        }
 
         scopes.pop_back();
 
@@ -2389,9 +2398,14 @@ void TypeChecker::checkClass(
             );
         }
 
-        checkBlock(
-            *method->body
-        );
+        for (
+            const std::unique_ptr<Statement>& bodyStatement :
+            method->body
+        ) {
+            checkStatement(
+                *bodyStatement
+            );
+        }
 
         scopes.pop_back();
 
@@ -3054,18 +3068,6 @@ TypeChecker::checkMemberAccessExpression(
             lookupEnumField(
                 enumDeclaration,
                 expression.member
-            );
-
-        Type fieldType =
-            substituteClassGenericType(
-                field.type,
-                classDeclaration,
-                object.type
-            );
-
-        fieldType =
-            resolveType(
-                fieldType
             );
 
         return {
@@ -4379,10 +4381,31 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
     const FunctionDeclaration* selected =
         nullptr;
 
+    int bestScore =
+        std::numeric_limits<int>::max();
+
     for (
-        const FunctionDeclaration* function :
+        const FunctionInfo& info :
         it->second
     ) {
+        const FunctionDeclaration* function =
+            info.declaration;
+
+        if (function == nullptr) {
+            continue;
+        }
+
+        if (
+            !canAccess(
+                function->visibility,
+                info.location.packageName,
+                info.location.moduleName,
+                nullptr
+            )
+        ) {
+            continue;
+        }
+
         if (
             function->parameters.size() !=
             arguments.size()
@@ -4420,10 +4443,10 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             );
         }
 
-        const auto substitute =
-            [&](
-                const Type& type
-            ) -> Type {
+        std::function<Type(const Type&)> substitute;
+
+        substitute =
+            [&](const Type& type) -> Type {
                 Type result = type;
 
                 if (
@@ -4442,24 +4465,6 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                     }
 
                     return result;
-                }
-
-                if (
-                    result.valueType ==
-                        ValueType::Object &&
-                    !result.isArray
-                ) {
-                    const auto substitution =
-                        substitutions.find(
-                            result.className
-                        );
-
-                    if (
-                        substitution !=
-                        substitutions.end()
-                    ) {
-                        return substitution->second;
-                    }
                 }
 
                 if (
@@ -4486,6 +4491,7 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                 return result;
             };
 
+        int score = 0;
         bool matches = true;
 
         for (
@@ -4498,44 +4504,75 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                     function->parameters[i].type
                 );
 
+            const ExpressionInfo& argument =
+                arguments[i];
+
             if (
                 !isAssignable(
                     parameterType,
-                    arguments[i]
+                    argument
                 )
             ) {
                 matches = false;
                 break;
             }
+
+            if (
+                sameType(
+                    parameterType,
+                    argument.type
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                argument.isNullLiteral
+            ) {
+                ++score;
+                continue;
+            }
+
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                !parameterType.isArray &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                !argument.type.isArray &&
+                argument.integerLiteral.has_value()
+            ) {
+                ++score;
+                continue;
+            }
+
+            ++score;
         }
 
         if (!matches) {
             continue;
         }
 
-        if (selected != nullptr) {
+        if (score < bestScore) {
+            bestScore = score;
+            selected = function;
+            continue;
+        }
+
+        if (score == bestScore) {
             error(
                 "Ambiguous call to overloaded function '" +
                 name +
                 "'"
             );
         }
-
-        selected =
-            function;
     }
 
     if (selected == nullptr) {
-        if (!typeArguments.empty()) {
-            error(
-                "No matching generic overload for function '" +
-                name +
-                "'"
-            );
-        }
-
         error(
-            "No matching overload for function '" +
+            "No accessible matching overload for function '" +
             name +
             "'"
         );
@@ -4816,7 +4853,9 @@ TypeChecker::resolveClassMethod(
             );
         }
 
-        const auto substitute =
+        std::function<Type(const Type&)> substitute;
+
+        substitute =
             [&](
                 const Type& type
             ) -> Type {
