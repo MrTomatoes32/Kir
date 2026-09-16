@@ -59,7 +59,6 @@ private:
     std::unique_ptr<Expression> parsePostfix(
         std::unique_ptr<Expression> expression
     );
-
     std::unique_ptr<Expression> parseClassMethod(
         std::unique_ptr<Expression> expression
     );
@@ -90,6 +89,9 @@ private:
 
     Type parseType();
     Type parseReturnType();
+
+    std::vector<GenericParameter> parseGenericParameters();
+    std::vector<Type> parseTypeArguments();
 
     std::string parseQualifiedName();
 };

@@ -1,6 +1,8 @@
 #include "lexer.hpp"
 
 #include <cctype>
+#include <stdexcept>
+#include <string>
 
 Lexer::Lexer(const std::string& source)
     : source(source) {
@@ -33,45 +35,335 @@ std::vector<Token> Lexer::tokenize() {
             std::size_t start = position;
             int startColumn = column;
             bool isFloat = false;
+            int base = 10;
+            bool prefixed = false;
 
-            while (position < source.size() &&
-                   std::isdigit(
-                       static_cast<unsigned char>(
-                           source[position]))) {
+            if (
+                current == '0' &&
+                position + 1 < source.size() &&
+                (
+                    source[position + 1] == 'x' ||
+                    source[position + 1] == 'X' ||
+                    source[position + 1] == 'b' ||
+                    source[position + 1] == 'B' ||
+                    source[position + 1] == 'o' ||
+                    source[position + 1] == 'O'
+                )
+            ) {
+                prefixed = true;
 
-                ++position;
-                ++column;
+                const char prefix =
+                    source[position + 1];
+
+                if (
+                    prefix == 'x' ||
+                    prefix == 'X'
+                ) {
+                    base = 16;
+                }
+                else if (
+                    prefix == 'b' ||
+                    prefix == 'B'
+                ) {
+                    base = 2;
+                }
+                else {
+                    base = 8;
+                }
+
+                position += 2;
+                column += 2;
+
+                std::size_t digitStart = position;
+                bool previousWasDigit = false;
+                bool hasDigit = false;
+
+                while (position < source.size()) {
+                    char character =
+                        source[position];
+
+                    bool validDigit = false;
+
+                    if (base == 16) {
+                        validDigit =
+                            std::isxdigit(
+                                static_cast<unsigned char>(
+                                    character
+                                )
+                            );
+                    }
+                    else if (base == 10) {
+                        validDigit =
+                            std::isdigit(
+                                static_cast<unsigned char>(
+                                    character
+                                )
+                            );
+                    }
+                    else if (base == 8) {
+                        validDigit =
+                            character >= '0' &&
+                            character <= '7';
+                    }
+                    else if (base == 2) {
+                        validDigit =
+                            character == '0' ||
+                            character == '1';
+                    }
+
+                    if (validDigit) {
+                        hasDigit = true;
+                        previousWasDigit = true;
+                        ++position;
+                        ++column;
+                        continue;
+                    }
+
+                    if (character == '_') {
+                        if (
+                            !previousWasDigit ||
+                            position + 1 >= source.size()
+                        ) {
+                            throw std::runtime_error(
+                                "Invalid numeric literal at line " +
+                                std::to_string(line) +
+                                ", column " +
+                                std::to_string(column)
+                            );
+                        }
+
+                        char next =
+                            source[position + 1];
+
+                        bool nextIsDigit = false;
+
+                        if (base == 16) {
+                            nextIsDigit =
+                                std::isxdigit(
+                                    static_cast<unsigned char>(
+                                        next
+                                    )
+                                );
+                        }
+                        else if (base == 8) {
+                            nextIsDigit =
+                                next >= '0' &&
+                                next <= '7';
+                        }
+                        else if (base == 2) {
+                            nextIsDigit =
+                                next == '0' ||
+                                next == '1';
+                        }
+
+                        if (!nextIsDigit) {
+                            throw std::runtime_error(
+                                "Invalid numeric literal at line " +
+                                std::to_string(line) +
+                                ", column " +
+                                std::to_string(column)
+                            );
+                        }
+
+                        previousWasDigit = false;
+                        ++position;
+                        ++column;
+                        continue;
+                    }
+
+                    break;
+                }
+
+                if (!hasDigit) {
+                    throw std::runtime_error(
+                        "Invalid numeric literal at line " +
+                        std::to_string(line) +
+                        ", column " +
+                        std::to_string(startColumn)
+                    );
+                }
+
+                if (
+                    position < source.size() &&
+                    (
+                        std::isalnum(
+                            static_cast<unsigned char>(
+                                source[position]
+                            )
+                        ) ||
+                        source[position] == '_'
+                    )
+                ) {
+                    throw std::runtime_error(
+                        "Invalid numeric literal at line " +
+                        std::to_string(line) +
+                        ", column " +
+                        std::to_string(startColumn)
+                    );
+                }
+
+                tokens.push_back({
+                    TokenKind::IntegerLiteral,
+                    source.substr(
+                        start,
+                        position - start
+                    ),
+                    line,
+                    startColumn
+                });
+
+                continue;
             }
 
-            if (position < source.size() &&
+            bool previousWasDigit = false;
+
+            while (position < source.size()) {
+                char character =
+                    source[position];
+
+                if (
+                    std::isdigit(
+                        static_cast<unsigned char>(
+                            character
+                        )
+                    )
+                ) {
+                    previousWasDigit = true;
+                    ++position;
+                    ++column;
+                    continue;
+                }
+
+                if (character == '_') {
+                    if (
+                        !previousWasDigit ||
+                        position + 1 >= source.size() ||
+                        !std::isdigit(
+                            static_cast<unsigned char>(
+                                source[position + 1]
+                            )
+                        )
+                    ) {
+                        throw std::runtime_error(
+                            "Invalid numeric literal at line " +
+                            std::to_string(line) +
+                            ", column " +
+                            std::to_string(column)
+                        );
+                    }
+
+                    previousWasDigit = false;
+                    ++position;
+                    ++column;
+                    continue;
+                }
+
+                break;
+            }
+
+            if (
+                position < source.size() &&
                 source[position] == '.' &&
                 position + 1 < source.size() &&
                 source[position + 1] != '.' &&
-                std::isdigit(
-                    static_cast<unsigned char>(
-                        source[position + 1]))) {
+                (
+                    std::isdigit(
+                        static_cast<unsigned char>(
+                            source[position + 1]
+                        )
+                    ) ||
+                    source[position + 1] == '_'
+                )
+            ) {
+                if (
+                    source[position + 1] == '_'
+                ) {
+                    throw std::runtime_error(
+                        "Invalid numeric literal at line " +
+                        std::to_string(line) +
+                        ", column " +
+                        std::to_string(column)
+                    );
+                }
 
                 isFloat = true;
 
                 ++position;
                 ++column;
 
-                while (position < source.size() &&
-                       std::isdigit(
-                           static_cast<unsigned char>(
-                               source[position]))) {
+                previousWasDigit = false;
 
-                    ++position;
-                    ++column;
+                while (position < source.size()) {
+                    char character =
+                        source[position];
+
+                    if (
+                        std::isdigit(
+                            static_cast<unsigned char>(
+                                character
+                            )
+                        )
+                    ) {
+                        previousWasDigit = true;
+                        ++position;
+                        ++column;
+                        continue;
+                    }
+
+                    if (character == '_') {
+                        if (
+                            !previousWasDigit ||
+                            position + 1 >= source.size() ||
+                            !std::isdigit(
+                                static_cast<unsigned char>(
+                                    source[position + 1]
+                                )
+                            )
+                        ) {
+                            throw std::runtime_error(
+                                "Invalid numeric literal at line " +
+                                std::to_string(line) +
+                                ", column " +
+                                std::to_string(column)
+                            );
+                        }
+
+                        previousWasDigit = false;
+                        ++position;
+                        ++column;
+                        continue;
+                    }
+
+                    break;
                 }
             }
 
-            if (isFloat &&
+            if (
+                isFloat &&
                 position < source.size() &&
-                source[position] == 'f') {
-
+                source[position] == 'f'
+            ) {
                 ++position;
                 ++column;
+            }
+
+            if (
+                position < source.size() &&
+                (
+                    std::isalpha(
+                        static_cast<unsigned char>(
+                            source[position]
+                        )
+                    ) ||
+                    source[position] == '_'
+                )
+            ) {
+                throw std::runtime_error(
+                    "Invalid numeric literal at line " +
+                    std::to_string(line) +
+                    ", column " +
+                    std::to_string(startColumn)
+                );
             }
 
             tokens.push_back({

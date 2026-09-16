@@ -1,5 +1,6 @@
 #include "parser.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -403,6 +404,11 @@ Parser::parseClass(
 
     classDeclaration->name =
         name.text;
+
+    if (check(TokenKind::Less)) {
+        classDeclaration->genericParameters =
+            parseGenericParameters();
+    }
 
     if (check(TokenKind::Colon)) {
 
@@ -1339,9 +1345,64 @@ Parser::parsePrimary() {
         auto integer =
             std::make_unique<IntegerLiteral>();
 
+        std::string value =
+            advance().text;
+
+        value.erase(
+            std::remove(
+                value.begin(),
+                value.end(),
+                '_'
+            ),
+            value.end()
+        );
+
+        int base = 10;
+
+        if (
+            value.size() >= 2 &&
+            value[0] == '0'
+        ) {
+
+            if (
+                value[1] == 'x' ||
+                value[1] == 'X'
+            ) {
+
+                base = 16;
+
+                value =
+                    value.substr(2);
+
+            }
+            else if (
+                value[1] == 'b' ||
+                value[1] == 'B'
+            ) {
+
+                base = 2;
+
+                value =
+                    value.substr(2);
+
+            }
+            else if (
+                value[1] == 'o' ||
+                value[1] == 'O'
+            ) {
+
+                base = 8;
+
+                value =
+                    value.substr(2);
+            }
+        }
+
         integer->value =
             std::stoll(
-                advance().text
+                value,
+                nullptr,
+                base
             );
 
         expression =
@@ -1365,6 +1426,15 @@ Parser::parsePrimary() {
 
             value.pop_back();
         }
+
+        value.erase(
+            std::remove(
+                value.begin(),
+                value.end(),
+                '_'
+            ),
+            value.end()
+        );
 
         floating->value =
             std::stod(value);
@@ -1703,6 +1773,64 @@ Parser::parsePostfix(
 
     while (true) {
 
+        if (check(TokenKind::Less)) {
+
+            const std::size_t savedPosition =
+                position;
+
+            try {
+
+                auto typeArguments =
+                    parseTypeArguments();
+
+                if (check(TokenKind::LParen)) {
+
+                    advance();
+
+                    auto call =
+                        std::make_unique<CallExpression>();
+
+                    call->callee =
+                        std::move(expression);
+
+                    call->typeArguments =
+                        std::move(typeArguments);
+
+                    if (!check(TokenKind::RParen)) {
+
+                        while (true) {
+
+                            call->arguments.push_back(
+                                parseExpression()
+                            );
+
+                            if (!check(TokenKind::Comma)) {
+                                break;
+                            }
+
+                            advance();
+                        }
+                    }
+
+                    expect(TokenKind::RParen);
+
+                    expression =
+                        std::move(call);
+
+                    continue;
+                }
+
+                position =
+                    savedPosition;
+
+            }
+            catch (const std::exception&) {
+
+                position =
+                    savedPosition;
+            }
+        }
+
         if (check(TokenKind::LParen)) {
 
             advance();
@@ -1785,7 +1913,7 @@ Parser::parsePostfix(
             expression =
                 parseClassMethod(
                     std::move(expression)
-            );
+                );
 
             continue;
         }
@@ -1842,95 +1970,18 @@ Parser::parseNew() {
 
     Type baseType;
 
-    if (check(TokenKind::Int)) {
+    if (
+        check(TokenKind::Int) ||
+        check(TokenKind::Float) ||
+        check(TokenKind::Byte) ||
+        check(TokenKind::String) ||
+        check(TokenKind::Bool) ||
+        check(TokenKind::Char) ||
+        check(TokenKind::Identifier)
+    ) {
 
-        baseType.valueType =
-            ValueType::Int;
-
-        advance();
-
-    }
-    else if (check(TokenKind::Float)) {
-
-        baseType.valueType =
-            ValueType::Float;
-
-        advance();
-
-    }
-    else if (check(TokenKind::Byte)) {
-
-        baseType.valueType =
-            ValueType::Byte;
-
-        advance();
-
-    }
-    else if (check(TokenKind::String)) {
-
-        baseType.valueType =
-            ValueType::String;
-
-        advance();
-
-    }
-    else if (check(TokenKind::Bool)) {
-
-        baseType.valueType =
-            ValueType::Bool;
-
-        advance();
-
-    }
-    else if (check(TokenKind::Char)) {
-
-        baseType.valueType =
-            ValueType::Char;
-
-        advance();
-
-    }
-    else if (check(TokenKind::Identifier)) {
-
-        const Token& className =
-            expect(TokenKind::Identifier);
-
-        if (check(TokenKind::LParen)) {
-
-            auto newExpression =
-                std::make_unique<NewExpression>();
-
-            newExpression->className =
-                className.text;
-
-            expect(TokenKind::LParen);
-
-            if (!check(TokenKind::RParen)) {
-
-                while (true) {
-
-                    newExpression->arguments.push_back(
-                        parseExpression()
-                    );
-
-                    if (!check(TokenKind::Comma)) {
-                        break;
-                    }
-
-                    advance();
-                }
-            }
-
-            expect(TokenKind::RParen);
-
-            return newExpression;
-        }
-
-        baseType.valueType =
-            ValueType::Object;
-
-        baseType.className =
-            className.text;
+        baseType =
+            parseType();
 
     }
     else {
@@ -1940,11 +1991,51 @@ Parser::parseNew() {
         );
     }
 
-    if (check(TokenKind::Question)) {
+    if (baseType.valueType != ValueType::Object) {
 
-        advance();
+        if (!check(TokenKind::LBracket)) {
+            throw std::runtime_error(
+                "Expected array dimension after new type"
+            );
+        }
+    }
 
-        baseType.nullable = true;
+    if (
+        baseType.valueType ==
+            ValueType::Object &&
+        check(TokenKind::LParen)
+    ) {
+
+        auto newExpression =
+            std::make_unique<NewExpression>();
+
+        newExpression->className =
+            baseType.className;
+
+        newExpression->typeArguments =
+            baseType.genericArguments;
+
+        expect(TokenKind::LParen);
+
+        if (!check(TokenKind::RParen)) {
+
+            while (true) {
+
+                newExpression->arguments.push_back(
+                    parseExpression()
+                );
+
+                if (!check(TokenKind::Comma)) {
+                    break;
+                }
+
+                advance();
+            }
+        }
+
+        expect(TokenKind::RParen);
+
+        return newExpression;
     }
 
     if (!check(TokenKind::LBracket)) {
@@ -1969,31 +2060,6 @@ Parser::parseNew() {
         );
 
         expect(TokenKind::RBracket);
-
-        baseType.isArray = true;
-
-        auto element =
-            std::make_shared<Type>(
-                baseType
-            );
-
-        baseType =
-            Type{};
-
-        baseType.valueType =
-            element->valueType;
-
-        baseType.nullable =
-            false;
-
-        baseType.isArray =
-            true;
-
-        baseType.className =
-            element->className;
-
-        baseType.elementType =
-            element;
     }
 
     return newArray;
@@ -2388,6 +2454,11 @@ Parser::parseFunction(
     function->name =
         name.text;
 
+    if (check(TokenKind::Less)) {
+        function->genericParameters =
+            parseGenericParameters();
+    }
+
     expect(TokenKind::LParen);
 
     if (!check(TokenKind::RParen)) {
@@ -2435,6 +2506,46 @@ Parser::parseFunction(
         parseBlock();
 
     return function;
+}
+
+std::vector<GenericParameter>
+Parser::parseGenericParameters() {
+
+    std::vector<GenericParameter>
+        parameters;
+
+    expect(TokenKind::Less);
+
+    if (check(TokenKind::Greater)) {
+        throw std::runtime_error(
+            "Generic parameter list cannot be empty"
+        );
+    }
+
+    while (true) {
+
+        const Token& name =
+            expect(TokenKind::Identifier);
+
+        GenericParameter parameter;
+
+        parameter.name =
+            name.text;
+
+        parameters.push_back(
+            parameter
+        );
+
+        if (!check(TokenKind::Comma)) {
+            break;
+        }
+
+        advance();
+    }
+
+    expect(TokenKind::Greater);
+
+    return parameters;
 }
 
 std::vector<std::unique_ptr<Statement>>
@@ -2520,6 +2631,12 @@ Type Parser::parseType() {
         baseType.className =
             advance().text;
 
+        if (check(TokenKind::Less)) {
+
+            baseType.genericArguments =
+                parseTypeArguments();
+        }
+
     }
     else {
 
@@ -2558,6 +2675,9 @@ Type Parser::parseType() {
         arrayType.className =
             baseType.className;
 
+        arrayType.genericArguments =
+            baseType.genericArguments;
+
         arrayType.elementType =
             std::make_shared<Type>(
                 baseType
@@ -2571,6 +2691,38 @@ Type Parser::parseType() {
     }
 
     return result;
+}
+
+std::vector<Type>
+Parser::parseTypeArguments() {
+
+    std::vector<Type>
+        arguments;
+
+    expect(TokenKind::Less);
+
+    if (check(TokenKind::Greater)) {
+        throw std::runtime_error(
+            "Generic type argument list cannot be empty"
+        );
+    }
+
+    while (true) {
+
+        arguments.push_back(
+            parseType()
+        );
+
+        if (!check(TokenKind::Comma)) {
+            break;
+        }
+
+        advance();
+    }
+
+    expect(TokenKind::Greater);
+
+    return arguments;
 }
 
 Type Parser::parseReturnType() {

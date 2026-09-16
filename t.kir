@@ -1,29 +1,3 @@
-class Animal {
-    pub fun identify() {
-        println("Animal");
-    }
-}
-
-class Dog : Animal {
-    pub fun identify() {
-        println("Dog");
-    }
-}
-
-class Puppy : Dog {
-    pub fun identify() {
-        println("Puppy");
-    }
-
-    pub fun test() {
-        Animal:identify();
-        Dog:identify();
-        Puppy:identify();
-    }
-}
-
 fun main() {
-    let puppy = new Puppy();
-    puppy.identify();
-    puppy.test();
+    println(0xFF + 0xFF);
 }

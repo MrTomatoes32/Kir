@@ -19,13 +19,23 @@ struct Type {
     ValueType valueType = ValueType::Int;
     bool nullable = false;
     bool isArray = false;
+
     std::string className;
+
+    bool isGenericParameter = false;
+    std::string genericParameterName;
+
     std::shared_ptr<Type> elementType;
+    std::vector<Type> genericArguments;
 };
 
 enum class Visibility {
     Private,
     Public
+};
+
+struct GenericParameter {
+    std::string name;
 };
 
 enum class BinaryOperator {
@@ -122,6 +132,7 @@ struct ClassMethodExpression : Expression {
 
 struct NewExpression : Expression {
     std::string className;
+    std::vector<Type> typeArguments;
     std::vector<std::unique_ptr<Expression>> arguments;
 };
 
@@ -169,6 +180,7 @@ struct RangeExpression : Expression {
 
 struct CallExpression : Expression {
     std::unique_ptr<Expression> callee;
+    std::vector<Type> typeArguments;
     std::vector<std::unique_ptr<Expression>> arguments;
 };
 
@@ -225,6 +237,9 @@ struct FunctionParameter {
 struct FunctionDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
+
+    std::vector<GenericParameter> genericParameters;
+
     std::vector<FunctionParameter> parameters;
     bool hasReturnType = false;
     Type returnType;
@@ -240,6 +255,8 @@ struct ConstructorDeclaration : Statement {
 struct ClassDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
+
+    std::vector<GenericParameter> genericParameters;
 
     bool hasBaseClass = false;
     std::string baseClassName;
