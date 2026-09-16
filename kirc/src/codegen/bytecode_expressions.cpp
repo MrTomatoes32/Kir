@@ -489,19 +489,6 @@ std::uint8_t BytecodeGenerator::generateClassMethodExpression(
             arguments
         );
 
-    const auto it =
-        methodIndices.find(
-            &method
-        );
-
-    if (
-        it == methodIndices.end()
-    ) {
-        throw std::runtime_error(
-            "Internal error: class-qualified method not registered"
-        );
-    }
-
     return thisRegister;
 }
 
@@ -704,6 +691,17 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
+    if (
+        classDeclaration.genericParameters.size() !=
+        expression.typeArguments.size()
+    ) {
+        throw std::runtime_error(
+            "Generic argument count mismatch for class '" +
+            expression.className +
+            "'"
+        );
+    }
+
     std::vector<
         ExpressionInfo
     > arguments;
@@ -735,20 +733,36 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
             arguments
         );
 
+    std::uint16_t classIndex;
+
+    if (
+        expression.typeArguments.empty()
+    ) {
+        const ClassInfo& classInfo =
+            getClassInfo(
+                expression.className
+            );
+
+        classIndex =
+            classInfo.id;
+    }
+    else {
+        classIndex =
+            specializeClass(
+                classDeclaration,
+                expression.typeArguments
+            );
+    }
+
     const std::uint8_t objectRegister =
         allocateRegister();
-
-    const ClassInfo& classInfo =
-        getClassInfo(
-            expression.className
-        );
 
     bytecode.instructions.push_back({
         OpCode::NEW_OBJECT,
         objectRegister,
         0,
         0,
-        classInfo.id
+        classIndex
     });
 
     std::vector<
@@ -764,10 +778,24 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         i < expression.arguments.size();
         ++i
     ) {
+        Type parameterType =
+            constructor.parameters[i].type;
+
+        if (
+            !expression.typeArguments.empty()
+        ) {
+            parameterType =
+                substituteGenericType(
+                    parameterType,
+                    classDeclaration.genericParameters,
+                    expression.typeArguments
+                );
+        }
+
         argumentRegisters.push_back(
             generateExpression(
                 *expression.arguments[i],
-                &constructor.parameters[i].type
+                &parameterType
             )
         );
     }
@@ -1423,6 +1451,17 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         *functionDeclaration;
 
     if (
+        function.genericParameters.size() !=
+        expression.typeArguments.size()
+    ) {
+        throw std::runtime_error(
+            "Generic argument count mismatch for function '" +
+            function.name +
+            "'"
+        );
+    }
+
+    if (
         !function.hasReturnType &&
         !allowNoReturn
     ) {
@@ -1433,109 +1472,72 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         );
     }
 
-    std::vector<
-        std::uint8_t
-    > argumentRegisters;
+    const bool isGenericSpecialization =
+        !expression.typeArguments.empty();
 
-    argumentRegisters.reserve(
-        expression.arguments.size() +
-        (
-            member != nullptr ||
-            classMethod != nullptr
-                ? 1
-                : 0
-        )
-    );
+    std::uint16_t functionIndex = 0;
 
-    if (member != nullptr) {
-        argumentRegisters.push_back(
-            objectRegister
-        );
-    }
-    else if (classMethod != nullptr) {
-        argumentRegisters.push_back(
-            thisRegister
-        );
-    }
-
-    for (
-        std::size_t i = 0;
-        i < expression.arguments.size();
-        ++i
+    if (
+        !isGenericSpecialization
     ) {
-        argumentRegisters.push_back(
-            generateExpression(
-                *expression.arguments[i],
-                &function.parameters[
-                    i
-                ].type
-            )
-        );
-    }
+        if (
+            const auto* identifier =
+                dynamic_cast<
+                    const Identifier*
+                >(
+                    expression.callee.get()
+                )
+        ) {
+            const FunctionDeclaration& resolved =
+                resolveFunction(
+                    identifier->name,
+                    arguments
+                );
 
-    const std::uint16_t functionIndex =
-        [&]() -> std::uint16_t {
-            if (
-                const auto* identifier =
-                    dynamic_cast<
-                        const Identifier*
-                    >(
-                        expression.callee.get()
-                    )
-            ) {
-                const FunctionDeclaration& resolved =
-                    resolveFunction(
-                        identifier->name,
-                        arguments
-                    );
-
-                const auto it =
-                    functionIndices.find(
-                        &resolved
-                    );
-
-                if (
-                    it == functionIndices.end()
-                ) {
-                    throw std::runtime_error(
-                        "Internal error: function not registered"
-                    );
-                }
-
-                return it->second;
-            }
+            const auto it =
+                functionIndices.find(
+                    &resolved
+                );
 
             if (
-                classMethod != nullptr
+                it == functionIndices.end()
             ) {
-                const FunctionDeclaration& resolved =
-                    resolveClassMethod(
-                        *classMethod,
-                        arguments
-                    );
-
-                const auto it =
-                    methodIndices.find(
-                        &resolved
-                    );
-
-                if (
-                    it == methodIndices.end()
-                ) {
-                    throw std::runtime_error(
-                        "Internal error: class-qualified method not registered"
-                    );
-                }
-
-                return it->second;
-            }
-
-            if (member == nullptr) {
                 throw std::runtime_error(
-                    "Unsupported call target"
+                    "Internal error: function not registered"
                 );
             }
 
+            functionIndex =
+                it->second;
+        }
+        else if (
+            classMethod != nullptr
+        ) {
+            const FunctionDeclaration& resolved =
+                resolveClassMethod(
+                    *classMethod,
+                    arguments
+                );
+
+            const auto it =
+                methodIndices.find(
+                    &resolved
+                );
+
+            if (
+                it == methodIndices.end()
+            ) {
+                throw std::runtime_error(
+                    "Internal error: class-qualified method not registered"
+                );
+            }
+
+            functionIndex =
+                it->second;
+        }
+        else if (
+            member != nullptr
+        ) {
             const ExpressionInfo objectInfo =
                 expressionInfo(
                     *member->object
@@ -1571,7 +1573,86 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     );
                 }
 
-                return it->second;
+                functionIndex =
+                    it->second;
+            }
+            else {
+                const ClassDeclaration& classDeclaration =
+                    lookupClass(
+                        objectInfo.type.className
+                    );
+
+                const FunctionDeclaration& resolved =
+                    resolveMethod(
+                        classDeclaration,
+                        member->member,
+                        arguments
+                    );
+
+                const auto it =
+                    methodIndices.find(
+                        &resolved
+                    );
+
+                if (
+                    it == methodIndices.end()
+                ) {
+                    throw std::runtime_error(
+                        "Internal error: method not registered"
+                    );
+                }
+
+                functionIndex =
+                    it->second;
+            }
+        }
+    }
+    else {
+        if (
+            const auto* identifier =
+                dynamic_cast<
+                    const Identifier*
+                >(
+                    expression.callee.get()
+                )
+        ) {
+            functionIndex =
+                specializeFunction(
+                    function,
+                    expression.typeArguments
+                );
+        }
+        else if (
+            classMethod != nullptr
+        ) {
+            if (currentClass == nullptr) {
+                throw std::runtime_error(
+                    "Generic class-qualified method call requires a current class"
+                );
+            }
+
+            functionIndex =
+                specializeMethod(
+                    *currentClass,
+                    function,
+                    expression.typeArguments
+                );
+        }
+        else if (
+            member != nullptr
+        ) {
+            const ExpressionInfo objectInfo =
+                expressionInfo(
+                    *member->object
+                );
+
+            if (
+                objectInfo.type.valueType !=
+                ValueType::Object
+            ) {
+                throw std::runtime_error(
+                    "Generic method call requires an object"
+                );
             }
 
             const ClassDeclaration& classDeclaration =
@@ -1579,28 +1660,71 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     objectInfo.type.className
                 );
 
-            const FunctionDeclaration& resolved =
-                resolveMethod(
+            functionIndex =
+                specializeMethod(
                     classDeclaration,
-                    member->member,
-                    arguments
+                    function,
+                    expression.typeArguments
                 );
+        }
+        else {
+            throw std::runtime_error(
+                "Unsupported generic call target"
+            );
+        }
+    }
 
-            const auto it =
-                methodIndices.find(
-                    &resolved
+    std::vector<
+        std::uint8_t
+    > argumentRegisters;
+
+    argumentRegisters.reserve(
+        expression.arguments.size() +
+        (
+            member != nullptr ||
+            classMethod != nullptr
+                ? 1
+                : 0
+        )
+    );
+
+    if (member != nullptr) {
+        argumentRegisters.push_back(
+            objectRegister
+        );
+    }
+    else if (classMethod != nullptr) {
+        argumentRegisters.push_back(
+            thisRegister
+        );
+    }
+
+    for (
+        std::size_t i = 0;
+        i < expression.arguments.size();
+        ++i
+    ) {
+        Type parameterType =
+            function.parameters[i].type;
+
+        if (
+            isGenericSpecialization
+        ) {
+            parameterType =
+                substituteGenericType(
+                    parameterType,
+                    function.genericParameters,
+                    expression.typeArguments
                 );
+        }
 
-            if (
-                it == methodIndices.end()
-            ) {
-                throw std::runtime_error(
-                    "Internal error: method not registered"
-                );
-            }
-
-            return it->second;
-        }();
+        argumentRegisters.push_back(
+            generateExpression(
+                *expression.arguments[i],
+                &parameterType
+            )
+        );
+    }
 
     const std::uint8_t result =
         allowNoReturn &&
@@ -1612,6 +1736,15 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         argumentRegisters.empty()
             ? 0
             : argumentRegisters.front();
+
+    if (
+        argumentRegisters.size() >
+        std::numeric_limits<std::uint8_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many function arguments"
+        );
+    }
 
     bytecode.instructions.push_back({
         OpCode::CALL,

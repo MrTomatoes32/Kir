@@ -14,6 +14,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include <functional>
 
 struct NullValue {
     friend bool operator==(
@@ -83,6 +84,10 @@ struct FunctionInfo {
 
     std::uint8_t parameterCount = 0;
     std::uint8_t registerCount = 0;
+
+    std::vector<Type> genericArguments;
+
+    std::string specializationKey;
 };
 
 struct FieldInfo {
@@ -104,6 +109,10 @@ struct ClassInfo {
         std::string,
         std::uint16_t
     > fieldIndices;
+
+    std::vector<Type> genericArguments;
+
+    std::string specializationKey;
 };
 
 struct EnumConstantInfo {
@@ -167,6 +176,9 @@ public:
             std::unique_ptr<Program>
         >& modules
     );
+    static std::string typeName(
+        const Type& type
+    );
 
 private:
     struct LoopContext {
@@ -183,6 +195,20 @@ private:
     struct DeclarationLocation {
         std::string packageName;
         std::string moduleName;
+    };
+
+    struct FunctionSpecialization {
+        const FunctionDeclaration* declaration = nullptr;
+        std::vector<Type> genericArguments;
+        std::uint16_t functionIndex = 0;
+        std::string key;
+    };
+
+    struct ClassSpecialization {
+        const ClassDeclaration* declaration = nullptr;
+        std::vector<Type> genericArguments;
+        std::uint16_t classIndex = 0;
+        std::string key;
     };
 
     Bytecode bytecode;
@@ -217,6 +243,16 @@ private:
     std::unordered_map<
         std::string,
         std::uint16_t
+    > specializedFunctions;
+
+    std::unordered_map<
+        std::string,
+        FunctionSpecialization
+    > functionSpecializations;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
     > methods;
 
     std::unordered_map<
@@ -228,6 +264,16 @@ private:
         const FunctionDeclaration*,
         std::uint16_t
     > methodIndices;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > specializedMethods;
+
+    std::unordered_map<
+        std::string,
+        FunctionSpecialization
+    > methodSpecializations;
 
     std::unordered_map<
         const ConstructorDeclaration*,
@@ -267,6 +313,16 @@ private:
         const ClassDeclaration*,
         std::uint16_t
     > classIndices;
+
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > specializedClasses;
+
+    std::unordered_map<
+        std::string,
+        ClassSpecialization
+    > classSpecializations;
 
     std::unordered_map<
         std::string,
@@ -478,7 +534,8 @@ private:
         const FunctionDeclaration& statement,
         std::uint16_t functionIndex,
         const ClassDeclaration* classDeclaration,
-        const EnumDeclaration* enumDeclaration = nullptr
+        const EnumDeclaration* enumDeclaration = nullptr,
+        const std::vector<Type>* genericArguments = nullptr
     );
 
     void generateConstructor(
@@ -596,6 +653,39 @@ private:
         std::uint16_t index
     );
 
+    std::uint16_t specializeFunction(
+        const FunctionDeclaration& function,
+        const std::vector<Type>& typeArguments
+    );
+
+    std::uint16_t specializeMethod(
+        const ClassDeclaration& classDeclaration,
+        const FunctionDeclaration& function,
+        const std::vector<Type>& typeArguments
+    );
+
+    std::uint16_t specializeClass(
+        const ClassDeclaration& classDeclaration,
+        const std::vector<Type>& typeArguments
+    );
+
+    std::string specializationKey(
+        const std::string& name,
+        const std::vector<Type>& typeArguments
+    ) const;
+
+    std::vector<Type> substituteGenericTypes(
+        const std::vector<Type>& types,
+        const std::vector<GenericParameter>& parameters,
+        const std::vector<Type>& arguments
+    ) const;
+
+    Type substituteGenericType(
+        const Type& type,
+        const std::vector<GenericParameter>& parameters,
+        const std::vector<Type>& arguments
+    ) const;
+
     bool canAccess(
         Visibility visibility,
         const std::string& declarationPackage,
@@ -649,10 +739,6 @@ private:
     static bool isAssignable(
         const Type& target,
         const ExpressionInfo& value
-    );
-
-    static std::string typeName(
-        const Type& type
     );
 
     static std::string signatureName(

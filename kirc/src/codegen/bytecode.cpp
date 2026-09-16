@@ -25,6 +25,35 @@ std::uint16_t instructionAddress(
     );
 }
 
+std::string genericSpecializationName(
+    const std::string& name,
+    const std::vector<Type>& arguments
+) {
+    std::ostringstream output;
+
+    output
+        << name
+        << '<';
+
+    for (
+        std::size_t i = 0;
+        i < arguments.size();
+        ++i
+    ) {
+        if (i != 0) {
+            output << ", ";
+        }
+
+        output << BytecodeGenerator::typeName(
+            arguments[i]
+        );
+    }
+
+    output << '>';
+
+    return output.str();
+}
+
 }
 
 Bytecode BytecodeGenerator::generate(
@@ -362,6 +391,9 @@ Bytecode BytecodeGenerator::generate(
 
                 info.registerCount = 0;
 
+                info.specializationKey =
+                    function->name;
+
                 bytecode.functions.push_back(
                     std::move(info)
                 );
@@ -450,6 +482,11 @@ Bytecode BytecodeGenerator::generate(
                         );
 
                     info.registerCount = 0;
+
+                    info.specializationKey =
+                        classDeclaration->name +
+                        "::" +
+                        method->name;
 
                     bytecode.functions.push_back(
                         std::move(info)
@@ -807,6 +844,7 @@ Bytecode BytecodeGenerator::generate(
                     *function,
                     it->second,
                     nullptr,
+                    nullptr,
                     nullptr
                 );
             }
@@ -931,6 +969,7 @@ Bytecode BytecodeGenerator::generate(
                         *method,
                         it->second,
                         classDeclaration,
+                        nullptr,
                         nullptr
                     );
                 }
@@ -979,7 +1018,8 @@ Bytecode BytecodeGenerator::generate(
                         *enumDeclaration->constructor,
                         it->second,
                         nullptr,
-                        enumDeclaration
+                        enumDeclaration,
+                        nullptr
                     );
                 }
 
@@ -1005,7 +1045,8 @@ Bytecode BytecodeGenerator::generate(
                         *method,
                         it->second,
                         nullptr,
-                        enumDeclaration
+                        enumDeclaration,
+                        nullptr
                     );
                 }
             }
@@ -1169,7 +1210,11 @@ void BytecodeGenerator::reset() {
 
     functions.clear();
     functionDeclarations.clear();
+    functionLocations.clear();
     functionIndices.clear();
+
+    specializedFunctions.clear();
+    functionSpecializations.clear();
 
     constructorLocations.clear();
     constructorIndices.clear();
@@ -1182,6 +1227,9 @@ void BytecodeGenerator::reset() {
     classLocations.clear();
     classIndices.clear();
 
+    specializedClasses.clear();
+    classSpecializations.clear();
+
     enums.clear();
     enumDeclarations.clear();
     enumLocations.clear();
@@ -1190,6 +1238,9 @@ void BytecodeGenerator::reset() {
     methods.clear();
     methodDeclarations.clear();
     methodIndices.clear();
+
+    specializedMethods.clear();
+    methodSpecializations.clear();
 }
 
 std::uint8_t BytecodeGenerator::allocateRegister() {
@@ -1410,7 +1461,8 @@ void BytecodeGenerator::generateFunction(
     const FunctionDeclaration& statement,
     std::uint16_t functionIndex,
     const ClassDeclaration* classDeclaration,
-    const EnumDeclaration* enumDeclaration
+    const EnumDeclaration* enumDeclaration,
+    const std::vector<Type>* genericArguments
 ) {
     bytecode.functions[
         functionIndex
@@ -1496,6 +1548,14 @@ void BytecodeGenerator::generateFunction(
         if (classDeclaration != nullptr) {
             thisType.className =
                 classDeclaration->name;
+
+            if (
+                genericArguments != nullptr &&
+                !genericArguments->empty()
+            ) {
+                thisType.genericArguments =
+                    *genericArguments;
+            }
         }
         else {
             thisType.className =
@@ -1529,6 +1589,21 @@ void BytecodeGenerator::generateFunction(
             );
         }
 
+        Type parameterType =
+            parameter.type;
+
+        if (
+            genericArguments != nullptr &&
+            !genericArguments->empty()
+        ) {
+            parameterType =
+                substituteGenericType(
+                    parameterType,
+                    statement.genericParameters,
+                    *genericArguments
+                );
+        }
+
         const std::uint8_t parameterRegister =
             allocateRegister();
 
@@ -1536,7 +1611,7 @@ void BytecodeGenerator::generateFunction(
             parameter.name,
             VariableInfo{
                 parameterRegister,
-                parameter.type
+                parameterType
             }
         );
     }
@@ -2262,17 +2337,41 @@ BytecodeGenerator::expressionInfo(
             );
         }
 
-        lookupClass(
-            value->className
-        );
+        const ClassDeclaration& classDeclaration =
+            lookupClass(
+                value->className
+            );
+
+        if (
+            classDeclaration.genericParameters.size() !=
+            value->typeArguments.size()
+        ) {
+            throw std::runtime_error(
+                "Generic argument count mismatch for class '" +
+                value->className +
+                "'"
+            );
+        }
+
+        Type result;
+
+        result.valueType =
+            ValueType::Object;
+
+        result.nullable =
+            false;
+
+        result.isArray =
+            false;
+
+        result.className =
+            value->className;
+
+        result.genericArguments =
+            value->typeArguments;
 
         return {
-            Type{
-                ValueType::Object,
-                false,
-                false,
-                value->className
-            },
+            result,
             false,
             std::nullopt
         };
@@ -2311,6 +2410,9 @@ BytecodeGenerator::expressionInfo(
 
             arrayType.className =
                 result.className;
+
+            arrayType.genericArguments =
+                result.genericArguments;
 
             arrayType.elementType =
                 std::make_shared<Type>(
@@ -2360,6 +2462,9 @@ BytecodeGenerator::expressionInfo(
 
         arrayType.className =
             elementType.className;
+
+        arrayType.genericArguments =
+            elementType.genericArguments;
 
         arrayType.elementType =
             std::make_shared<Type>(
@@ -2529,8 +2634,22 @@ BytecodeGenerator::expressionInfo(
                 );
             }
 
+            Type returnType =
+                function.returnType;
+
+            if (
+                !value->typeArguments.empty()
+            ) {
+                returnType =
+                    substituteGenericType(
+                        returnType,
+                        function.genericParameters,
+                        value->typeArguments
+                    );
+            }
+
             return {
-                function.returnType,
+                returnType,
                 false,
                 std::nullopt
             };
@@ -2592,8 +2711,22 @@ BytecodeGenerator::expressionInfo(
                     );
                 }
 
+                Type returnType =
+                    method.returnType;
+
+                if (
+                    !value->typeArguments.empty()
+                ) {
+                    returnType =
+                        substituteGenericType(
+                            returnType,
+                            method.genericParameters,
+                            value->typeArguments
+                        );
+                }
+
                 return {
-                    method.returnType,
+                    returnType,
                     false,
                     std::nullopt
                 };
@@ -2621,8 +2754,22 @@ BytecodeGenerator::expressionInfo(
                 );
             }
 
+            Type returnType =
+                method.returnType;
+
+            if (
+                !value->typeArguments.empty()
+            ) {
+                returnType =
+                    substituteGenericType(
+                        returnType,
+                        method.genericParameters,
+                        value->typeArguments
+                    );
+            }
+
             return {
-                method.returnType,
+                returnType,
                 false,
                 std::nullopt
             };
@@ -2675,12 +2822,22 @@ BytecodeGenerator::resolveFunction(
                 arguments[i];
 
             if (argument.isNullLiteral) {
-                if (!target.nullable) {
+                if (
+                    !target.nullable &&
+                    !target.isGenericParameter
+                ) {
                     matches = false;
                     break;
                 }
 
                 ++score;
+                continue;
+            }
+
+            if (
+                target.isGenericParameter
+            ) {
+                score += 2;
                 continue;
             }
 
@@ -2783,13 +2940,21 @@ BytecodeGenerator::resolveConstructor(
                 argument.isNullLiteral
             ) {
                 if (
-                    !target.nullable
+                    !target.nullable &&
+                    !target.isGenericParameter
                 ) {
                     matches = false;
                     break;
                 }
 
                 ++score;
+                continue;
+            }
+
+            if (
+                target.isGenericParameter
+            ) {
+                score += 2;
                 continue;
             }
 
@@ -2944,12 +3109,22 @@ BytecodeGenerator::resolveMethod(
                 arguments[i];
 
             if (argument.isNullLiteral) {
-                if (!target.nullable) {
+                if (
+                    !target.nullable &&
+                    !target.isGenericParameter
+                ) {
                     matches = false;
                     break;
                 }
 
                 ++score;
+                continue;
+            }
+
+            if (
+                target.isGenericParameter
+            ) {
+                score += 2;
                 continue;
             }
 
@@ -3108,12 +3283,22 @@ BytecodeGenerator::resolveClassMethod(
                 arguments[i];
 
             if (argument.isNullLiteral) {
-                if (!target.nullable) {
+                if (
+                    !target.nullable &&
+                    !target.isGenericParameter
+                ) {
                     matches = false;
                     break;
                 }
 
                 ++score;
+                continue;
+            }
+
+            if (
+                target.isGenericParameter
+            ) {
+                score += 2;
                 continue;
             }
 
@@ -3221,12 +3406,22 @@ BytecodeGenerator::resolveEnumMethod(
                 arguments[i];
 
             if (argument.isNullLiteral) {
-                if (!target.nullable) {
+                if (
+                    !target.nullable &&
+                    !target.isGenericParameter
+                ) {
                     matches = false;
                     break;
                 }
 
                 ++score;
+                continue;
+            }
+
+            if (
+                target.isGenericParameter
+            ) {
+                score += 2;
                 continue;
             }
 
@@ -3470,6 +3665,9 @@ std::uint16_t BytecodeGenerator::registerClass(
     ClassInfo info;
 
     info.name =
+        classDeclaration.name;
+
+    info.specializationKey =
         classDeclaration.name;
 
     if (
@@ -4067,6 +4265,566 @@ void BytecodeGenerator::registerEnumMethod(
     );
 }
 
+std::uint16_t BytecodeGenerator::specializeFunction(
+    const FunctionDeclaration& function,
+    const std::vector<Type>& typeArguments
+) {
+    if (
+        function.genericParameters.size() !=
+        typeArguments.size()
+    ) {
+        throw std::runtime_error(
+            "Generic argument count mismatch for function '" +
+            function.name +
+            "'"
+        );
+    }
+
+    if (typeArguments.empty()) {
+        const auto it =
+            functionIndices.find(
+                &function
+            );
+
+        if (
+            it == functionIndices.end()
+        ) {
+            throw std::runtime_error(
+                "Internal error: function not registered"
+            );
+        }
+
+        return it->second;
+    }
+
+    const std::string key =
+        specializationKey(
+            function.name,
+            typeArguments
+        );
+
+    const auto existing =
+        specializedFunctions.find(
+            key
+        );
+
+    if (
+        existing !=
+        specializedFunctions.end()
+    ) {
+        return existing->second;
+    }
+
+    if (
+        bytecode.functions.size() >=
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Function count limit exceeded"
+        );
+    }
+
+    const std::uint16_t index =
+        static_cast<std::uint16_t>(
+            bytecode.functions.size()
+        );
+
+    FunctionInfo info;
+
+    info.name =
+        function.name;
+
+    info.address = 0;
+
+    info.parameterCount =
+        static_cast<std::uint8_t>(
+            function.parameters.size()
+        );
+
+    info.registerCount = 0;
+
+    info.genericArguments =
+        typeArguments;
+
+    info.specializationKey =
+        key;
+
+    bytecode.functions.push_back(
+        std::move(info)
+    );
+
+    specializedFunctions.emplace(
+        key,
+        index
+    );
+
+    functionSpecializations.emplace(
+        key,
+        FunctionSpecialization{
+            &function,
+            typeArguments,
+            index,
+            key
+        }
+    );
+
+    generateFunction(
+        function,
+        index,
+        nullptr,
+        nullptr,
+        &typeArguments
+    );
+
+    return index;
+}
+
+std::uint16_t BytecodeGenerator::specializeMethod(
+    const ClassDeclaration& classDeclaration,
+    const FunctionDeclaration& function,
+    const std::vector<Type>& typeArguments
+) {
+    if (
+        function.genericParameters.size() !=
+        typeArguments.size()
+    ) {
+        throw std::runtime_error(
+            "Generic argument count mismatch for method '" +
+            classDeclaration.name +
+            "." +
+            function.name +
+            "'"
+        );
+    }
+
+    if (typeArguments.empty()) {
+        const auto it =
+            methodIndices.find(
+                &function
+            );
+
+        if (
+            it == methodIndices.end()
+        ) {
+            throw std::runtime_error(
+                "Internal error: method not registered"
+            );
+        }
+
+        return it->second;
+    }
+
+    std::ostringstream keyStream;
+
+    keyStream
+        << classDeclaration.name
+        << "::"
+        << function.name
+        << '<';
+
+    for (
+        std::size_t i = 0;
+        i < typeArguments.size();
+        ++i
+    ) {
+        if (i != 0) {
+            keyStream << ", ";
+        }
+
+        keyStream
+            << typeName(
+                typeArguments[i]
+            );
+    }
+
+    keyStream << '>';
+
+    const std::string key =
+        keyStream.str();
+
+    const auto existing =
+        specializedMethods.find(
+            key
+        );
+
+    if (
+        existing !=
+        specializedMethods.end()
+    ) {
+        return existing->second;
+    }
+
+    if (
+        bytecode.functions.size() >=
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Function count limit exceeded"
+        );
+    }
+
+    const std::uint16_t index =
+        static_cast<std::uint16_t>(
+            bytecode.functions.size()
+        );
+
+    FunctionInfo info;
+
+    info.name =
+        function.name;
+
+    info.address = 0;
+
+    info.parameterCount =
+        static_cast<std::uint8_t>(
+            function.parameters.size() + 1
+        );
+
+    info.registerCount = 0;
+
+    info.genericArguments =
+        typeArguments;
+
+    info.specializationKey =
+        key;
+
+    bytecode.functions.push_back(
+        std::move(info)
+    );
+
+    specializedMethods.emplace(
+        key,
+        index
+    );
+
+    methodSpecializations.emplace(
+        key,
+        FunctionSpecialization{
+            &function,
+            typeArguments,
+            index,
+            key
+        }
+    );
+
+    generateFunction(
+        function,
+        index,
+        &classDeclaration,
+        nullptr,
+        &typeArguments
+    );
+
+    return index;
+}
+
+std::uint16_t BytecodeGenerator::specializeClass(
+    const ClassDeclaration& classDeclaration,
+    const std::vector<Type>& typeArguments
+) {
+    if (
+        classDeclaration.genericParameters.size() !=
+        typeArguments.size()
+    ) {
+        throw std::runtime_error(
+            "Generic argument count mismatch for class '" +
+            classDeclaration.name +
+            "'"
+        );
+    }
+
+    if (typeArguments.empty()) {
+        const auto it =
+            classIndices.find(
+                &classDeclaration
+            );
+
+        if (
+            it == classIndices.end()
+        ) {
+            throw std::runtime_error(
+                "Internal error: class not registered"
+            );
+        }
+
+        return it->second;
+    }
+
+    const std::string key =
+        specializationKey(
+            classDeclaration.name,
+            typeArguments
+        );
+
+    const auto existing =
+        specializedClasses.find(
+            key
+        );
+
+    if (
+        existing !=
+        specializedClasses.end()
+    ) {
+        return existing->second;
+    }
+
+    if (
+        bytecode.classes.size() >=
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Class count limit exceeded"
+        );
+    }
+
+    ClassInfo info;
+
+    info.name =
+        genericSpecializationName(
+            classDeclaration.name,
+            typeArguments
+        );
+
+    info.id =
+        static_cast<std::uint16_t>(
+            bytecode.classes.size()
+        );
+
+    info.genericArguments =
+        typeArguments;
+
+    info.specializationKey =
+        key;
+
+    std::function<Type(const Type&)> substitute;
+
+    substitute =
+        [&](const Type& type) -> Type {
+            return substituteGenericType(
+                type,
+                classDeclaration.genericParameters,
+                typeArguments
+            );
+        };
+
+    if (
+        classDeclaration.hasBaseClass
+    ) {
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                classDeclaration.baseClassName
+            );
+
+        const ClassInfo& baseInfo =
+            getClassInfo(
+                baseClass.name
+            );
+
+        for (
+            const FieldInfo& baseField :
+            baseInfo.fields
+        ) {
+            const std::uint16_t fieldIndex =
+                static_cast<std::uint16_t>(
+                    info.fields.size()
+                );
+
+            info.fields.push_back({
+                baseField.name,
+                fieldIndex,
+                substitute(
+                    baseField.type
+                )
+            });
+
+            info.fieldIndices.emplace(
+                baseField.name,
+                fieldIndex
+            );
+        }
+    }
+
+    for (
+        const auto& field :
+        classDeclaration.fields
+    ) {
+        if (
+            info.fieldIndices.contains(
+                field->name
+            )
+        ) {
+            throw std::runtime_error(
+                "Field '" +
+                field->name +
+                "' already declared in class '" +
+                classDeclaration.name +
+                "'"
+            );
+        }
+
+        const std::uint16_t fieldIndex =
+            static_cast<std::uint16_t>(
+                info.fields.size()
+            );
+
+        FieldInfo fieldInfo;
+
+        fieldInfo.name =
+            field->name;
+
+        fieldInfo.index =
+            fieldIndex;
+
+        fieldInfo.type =
+            substitute(
+                field->type
+            );
+
+        info.fields.push_back(
+            fieldInfo
+        );
+
+        info.fieldIndices.emplace(
+            field->name,
+            fieldIndex
+        );
+    }
+
+    const std::uint16_t index =
+        info.id;
+
+    specializedClasses.emplace(
+        key,
+        index
+    );
+
+    classSpecializations.emplace(
+        key,
+        ClassSpecialization{
+            &classDeclaration,
+            typeArguments,
+            index,
+            key
+        }
+    );
+
+    classes.emplace(
+        info.name,
+        index
+    );
+
+    bytecode.classes.push_back(
+        std::move(info)
+    );
+
+    return index;
+}
+
+std::string BytecodeGenerator::specializationKey(
+    const std::string& name,
+    const std::vector<Type>& typeArguments
+) const {
+    return genericSpecializationName(
+        name,
+        typeArguments
+    );
+}
+
+std::vector<Type>
+BytecodeGenerator::substituteGenericTypes(
+    const std::vector<Type>& types,
+    const std::vector<GenericParameter>& parameters,
+    const std::vector<Type>& arguments
+) const {
+    std::vector<Type> result;
+
+    result.reserve(
+        types.size()
+    );
+
+    for (
+        const Type& type :
+        types
+    ) {
+        result.push_back(
+            substituteGenericType(
+                type,
+                parameters,
+                arguments
+            )
+        );
+    }
+
+    return result;
+}
+
+Type BytecodeGenerator::substituteGenericType(
+    const Type& type,
+    const std::vector<GenericParameter>& parameters,
+    const std::vector<Type>& arguments
+) const {
+    if (
+        type.isGenericParameter
+    ) {
+        for (
+            std::size_t i = 0;
+            i < parameters.size();
+            ++i
+        ) {
+            if (
+                parameters[i].name ==
+                type.genericParameterName
+            ) {
+                if (
+                    i >= arguments.size()
+                ) {
+                    throw std::runtime_error(
+                        "Missing generic argument for parameter '" +
+                        type.genericParameterName +
+                        "'"
+                    );
+                }
+
+                Type result =
+                    arguments[i];
+
+                result.nullable =
+                    result.nullable ||
+                    type.nullable;
+
+                return result;
+            }
+        }
+
+        return type;
+    }
+
+    Type result =
+        type;
+
+    if (
+        type.elementType != nullptr
+    ) {
+        result.elementType =
+            std::make_shared<Type>(
+                substituteGenericType(
+                    *type.elementType,
+                    parameters,
+                    arguments
+                )
+            );
+    }
+
+    result.genericArguments =
+        substituteGenericTypes(
+            type.genericArguments,
+            parameters,
+            arguments
+        );
+
+    return result;
+}
+
 bool BytecodeGenerator::canAccess(
     Visibility visibility,
     const std::string& declarationPackage,
@@ -4231,6 +4989,18 @@ bool BytecodeGenerator::sameType(
     const Type& right
 ) {
     if (
+        left.isGenericParameter ||
+        right.isGenericParameter
+    ) {
+        return (
+            left.isGenericParameter &&
+            right.isGenericParameter &&
+            left.genericParameterName ==
+                right.genericParameterName
+        );
+    }
+
+    if (
         left.valueType !=
         right.valueType
     ) {
@@ -4249,6 +5019,28 @@ bool BytecodeGenerator::sameType(
         right.isArray
     ) {
         return false;
+    }
+
+    if (
+        left.genericArguments.size() !=
+        right.genericArguments.size()
+    ) {
+        return false;
+    }
+
+    for (
+        std::size_t i = 0;
+        i < left.genericArguments.size();
+        ++i
+    ) {
+        if (
+            !sameType(
+                left.genericArguments[i],
+                right.genericArguments[i]
+            )
+        ) {
+            return false;
+        }
     }
 
     if (left.isArray) {
@@ -4286,7 +5078,16 @@ bool BytecodeGenerator::isAssignable(
     const ExpressionInfo& value
 ) {
     if (value.isNullLiteral) {
-        return target.nullable;
+        return (
+            target.nullable ||
+            target.isGenericParameter
+        );
+    }
+
+    if (
+        target.isGenericParameter
+    ) {
+        return true;
     }
 
     if (
@@ -4321,6 +5122,19 @@ bool BytecodeGenerator::isAssignable(
 std::string BytecodeGenerator::typeName(
     const Type& type
 ) {
+    if (
+        type.isGenericParameter
+    ) {
+        std::string name =
+            type.genericParameterName;
+
+        if (type.nullable) {
+            name += '?';
+        }
+
+        return name;
+    }
+
     if (type.isArray) {
         if (type.elementType == nullptr) {
             return "<?>[]";
@@ -4369,6 +5183,30 @@ std::string BytecodeGenerator::typeName(
 
         case ValueType::Object:
             name = type.className;
+
+            if (
+                !type.genericArguments.empty()
+            ) {
+                name += '<';
+
+                for (
+                    std::size_t i = 0;
+                    i < type.genericArguments.size();
+                    ++i
+                ) {
+                    if (i != 0) {
+                        name += ", ";
+                    }
+
+                    name +=
+                        typeName(
+                            type.genericArguments[i]
+                        );
+                }
+
+                name += '>';
+            }
+
             break;
     }
 
