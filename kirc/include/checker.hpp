@@ -67,6 +67,9 @@ private:
     using VariableTable =
         std::unordered_map<std::string, Type>;
 
+    using GenericParameterTable =
+        std::unordered_set<std::string>;
+
     std::unordered_map<
         std::string,
         std::vector<FunctionInfo>
@@ -129,6 +132,9 @@ private:
     std::string currentModuleName;
 
     std::unordered_set<std::string> currentImports;
+
+    GenericParameterTable currentClassGenericParameters;
+    GenericParameterTable currentFunctionGenericParameters;
 
     const std::unordered_map<
         std::string,
@@ -332,7 +338,8 @@ private:
 
     const FunctionDeclaration& resolveFunction(
         const std::string& name,
-        const std::vector<ExpressionInfo>& arguments
+        const std::vector<ExpressionInfo>& arguments,
+        const std::vector<Type>& typeArguments
     ) const;
 
     const FunctionDeclaration& resolveMethod(
@@ -340,10 +347,11 @@ private:
         const std::string& name,
         const std::vector<ExpressionInfo>& arguments
     ) const;
-    
+
     const FunctionDeclaration& resolveClassMethod(
         const ClassMethodExpression& expression,
-        const std::vector<ExpressionInfo>& arguments
+        const std::vector<ExpressionInfo>& arguments,
+        const std::vector<Type>& typeArguments
     ) const;
 
     const ConstructorDeclaration& resolveConstructor(
@@ -392,6 +400,67 @@ private:
     Type lookupVariable(
         const std::string& name
     ) const;
+
+    Type resolveType(
+        const Type& type
+    ) const;
+
+    void validateType(
+        const Type& type
+    ) const;
+
+    void validateGenericArguments(
+        const Type& type
+    ) const;
+
+    bool isGenericParameter(
+        const std::string& name
+    ) const;
+
+    bool isClassGenericParameter(
+        const std::string& name
+    ) const;
+
+    bool isFunctionGenericParameter(
+        const std::string& name
+    ) const;
+
+    const GenericParameter& lookupClassGenericParameter(
+        const std::string& name
+    ) const;
+
+    const GenericParameter& lookupFunctionGenericParameter(
+        const std::string& name
+    ) const;
+
+    void enterClassGenericParameters(
+        const ClassDeclaration& classDeclaration
+    );
+
+    void enterFunctionGenericParameters(
+        const FunctionDeclaration& functionDeclaration
+    );
+
+    void clearGenericParameters();
+
+    static Type makeGenericParameterType(
+        const std::string& name
+    );
+
+    static bool sameGenericParameters(
+        const std::vector<GenericParameter>& left,
+        const std::vector<GenericParameter>& right
+    );
+
+    static bool sameGenericArguments(
+        const std::vector<Type>& left,
+        const std::vector<Type>& right
+    );
+
+    static bool sameTypeIgnoringNullability(
+        const Type& left,
+        const Type& right
+    );
 
     bool canAccess(
         Visibility visibility,
