@@ -1183,6 +1183,41 @@ Bytecode BytecodeGenerator::generate(
         OpCode::RETURN
     });
 
+    while (
+        !pendingFunctionSpecializations.empty()
+    ) {
+        const std::string key =
+            pendingFunctionSpecializations.front();
+
+        pendingFunctionSpecializations.erase(
+            pendingFunctionSpecializations.begin()
+        );
+
+        const auto it =
+            functionSpecializations.find(
+                key
+            );
+
+        if (
+            it == functionSpecializations.end()
+        ) {
+            throw std::runtime_error(
+                "Internal error: pending function specialization not registered"
+            );
+        }
+
+        const FunctionSpecialization& specialization =
+            it->second;
+
+        generateFunction(
+            *specialization.declaration,
+            specialization.functionIndex,
+            nullptr,
+            nullptr,
+            &specialization.genericArguments
+        );
+    }
+
     return std::move(
         bytecode
     );
@@ -1215,6 +1250,7 @@ void BytecodeGenerator::reset() {
 
     specializedFunctions.clear();
     functionSpecializations.clear();
+    pendingFunctionSpecializations.clear();
 
     constructorLocations.clear();
     constructorIndices.clear();
@@ -4432,12 +4468,8 @@ std::uint16_t BytecodeGenerator::specializeFunction(
         }
     );
 
-    generateFunction(
-        function,
-        index,
-        nullptr,
-        nullptr,
-        &typeArguments
+    pendingFunctionSpecializations.push_back(
+        key
     );
 
     return index;

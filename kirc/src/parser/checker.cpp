@@ -4178,9 +4178,7 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
         }
 
         Type returnType =
-            resolveType(
-                function.returnType
-            );
+            function.returnType;
 
         if (
             !expression.typeArguments.empty()
@@ -4197,7 +4195,9 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
             ) {
                 substitutions.emplace(
                     function.genericParameters[i].name,
-                    expression.typeArguments[i]
+                    resolveType(
+                        expression.typeArguments[i]
+                    )
                 );
             }
 
@@ -4332,9 +4332,7 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
         }
 
         Type returnType =
-            resolveType(
-                method.returnType
-            );
+            method.returnType;
 
         if (
             !expression.typeArguments.empty()
@@ -4351,7 +4349,9 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
             ) {
                 substitutions.emplace(
                     method.genericParameters[i].name,
-                    expression.typeArguments[i]
+                    resolveType(
+                        expression.typeArguments[i]
+                    )
                 );
             }
 
@@ -4495,15 +4495,6 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             continue;
         }
 
-        for (
-            const Type& typeArgument :
-            typeArguments
-        ) {
-            validateType(
-                typeArgument
-            );
-        }
-
         std::unordered_map<
             std::string,
             Type
@@ -4514,9 +4505,18 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             i < function->genericParameters.size();
             ++i
         ) {
+            const Type resolvedTypeArgument =
+                resolveType(
+                    typeArguments[i]
+                );
+
+            validateType(
+                resolvedTypeArgument
+            );
+
             substitutions.emplace(
                 function->genericParameters[i].name,
-                typeArguments[i]
+                resolvedTypeArgument
             );
         }
 
@@ -4525,9 +4525,7 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
         substitute =
             [&](const Type& type) -> Type {
                 Type result =
-                    resolveType(
-                        type
-                    );
+                    type;
 
                 if (
                     result.isGenericParameter
@@ -4567,6 +4565,7 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                 }
 
                 if (
+                    result.isArray &&
                     result.elementType != nullptr
                 ) {
                     result.elementType =
@@ -4590,8 +4589,11 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                 return result;
             };
 
-        int score = 0;
-        bool matches = true;
+        int score =
+            0;
+
+        bool matches =
+            true;
 
         for (
             std::size_t i = 0;
@@ -4607,12 +4609,23 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                 arguments[i];
 
             if (
+                parameterType.isGenericParameter &&
+                argument.type.isGenericParameter &&
+                parameterType.genericParameterName ==
+                    argument.type.genericParameterName
+            ) {
+                continue;
+            }
+
+            if (
                 !isAssignable(
                     parameterType,
                     argument
                 )
             ) {
-                matches = false;
+                matches =
+                    false;
+
                 break;
             }
 
@@ -4650,12 +4663,15 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             ++score;
         }
 
-        if (!matches) {
+        if (
+            !matches
+        ) {
             continue;
         }
 
         if (
-            score < bestScore
+            score <
+            bestScore
         ) {
             bestScore =
                 score;
@@ -4667,7 +4683,8 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
         }
 
         if (
-            score == bestScore
+            score ==
+            bestScore
         ) {
             error(
                 "Ambiguous call to overloaded function '" +

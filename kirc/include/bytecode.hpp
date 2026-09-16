@@ -250,6 +250,10 @@ private:
         FunctionSpecialization
     > functionSpecializations;
 
+    std::vector<
+        std::string
+    > pendingFunctionSpecializations;
+
     std::unordered_map<
         std::string,
         std::uint16_t
