@@ -2623,7 +2623,8 @@ BytecodeGenerator::expressionInfo(
             const FunctionDeclaration& function =
                 resolveFunction(
                     identifier->name,
-                    arguments
+                    arguments,
+                    value->typeArguments
                 );
 
             if (!function.hasReturnType) {
@@ -2784,7 +2785,8 @@ BytecodeGenerator::expressionInfo(
 const FunctionDeclaration&
 BytecodeGenerator::resolveFunction(
     const std::string& name,
-    const std::vector<ExpressionInfo>& arguments
+    const std::vector<ExpressionInfo>& arguments,
+    const std::vector<Type>& typeArguments
 ) const {
     const FunctionDeclaration* selected =
         nullptr;
@@ -2807,6 +2809,13 @@ BytecodeGenerator::resolveFunction(
             continue;
         }
 
+        if (
+            function->genericParameters.size() !=
+            typeArguments.size()
+        ) {
+            continue;
+        }
+
         int score = 0;
         bool matches = true;
 
@@ -2815,13 +2824,68 @@ BytecodeGenerator::resolveFunction(
             i < arguments.size();
             ++i
         ) {
-            const Type& target =
-                function->parameters[i].type;
+            Type target =
+                substituteGenericType(
+                    function->parameters[i].type,
+                    function->genericParameters,
+                    typeArguments
+                );
+
+            if (
+                target.valueType ==
+                    ValueType::Object &&
+                !target.isGenericParameter &&
+                target.className.size() > 0
+            ) {
+                for (
+                    std::size_t genericIndex = 0;
+                    genericIndex <
+                        function->genericParameters.size();
+                    ++genericIndex
+                ) {
+                    if (
+                        function->genericParameters[
+                            genericIndex
+                        ].name ==
+                        target.className
+                    ) {
+                        if (
+                            genericIndex >=
+                            typeArguments.size()
+                        ) {
+                            matches = false;
+                            break;
+                        }
+
+                        Type replacement =
+                            typeArguments[
+                                genericIndex
+                            ];
+
+                        replacement.nullable =
+                            replacement.nullable ||
+                            target.nullable;
+
+                        target =
+                            std::move(
+                                replacement
+                            );
+
+                        break;
+                    }
+                }
+            }
+
+            if (!matches) {
+                break;
+            }
 
             const ExpressionInfo& argument =
                 arguments[i];
 
-            if (argument.isNullLiteral) {
+            if (
+                argument.isNullLiteral
+            ) {
                 if (
                     !target.nullable &&
                     !target.isGenericParameter

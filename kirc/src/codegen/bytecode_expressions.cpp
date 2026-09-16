@@ -1371,7 +1371,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         const FunctionDeclaration& function =
             resolveFunction(
                 identifier->name,
-                arguments
+                arguments,
+                expression.typeArguments
             );
 
         functionDeclaration =
@@ -1491,7 +1492,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             const FunctionDeclaration& resolved =
                 resolveFunction(
                     identifier->name,
-                    arguments
+                    arguments,
+                    expression.typeArguments
                 );
 
             const auto it =

@@ -4,4 +4,5 @@ fun identity<T>(value: T): T {
 
 fun main() {
     let x = identity<int>(123)
+    println(x)
 }
