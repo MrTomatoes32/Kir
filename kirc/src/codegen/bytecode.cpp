@@ -2117,7 +2117,10 @@ BytecodeGenerator::expressionInfo(
                 value->name
             );
 
-        if (it == variables.end()) {
+        if (
+            it ==
+            variables.end()
+        ) {
             throw std::runtime_error(
                 "Undefined variable '" +
                 value->name +
@@ -2138,7 +2141,9 @@ BytecodeGenerator::expressionInfo(
                 const MemberAccessExpression*
             >(&expression)
     ) {
-        if (value->object == nullptr) {
+        if (
+            value->object == nullptr
+        ) {
             throw std::runtime_error(
                 "Member access requires an object"
             );
@@ -2190,8 +2195,13 @@ BytecodeGenerator::expressionInfo(
                 *value->object
             );
 
-        if (value->member == "length") {
-            if (!object.type.isArray) {
+        if (
+            value->member ==
+            "length"
+        ) {
+            if (
+                !object.type.isArray
+            ) {
                 throw std::runtime_error(
                     "Property 'length' requires an array"
                 );
@@ -2216,7 +2226,9 @@ BytecodeGenerator::expressionInfo(
             );
         }
 
-        if (object.type.nullable) {
+        if (
+            object.type.nullable
+        ) {
             throw std::runtime_error(
                 "Cannot access member on nullable object"
             );
@@ -2256,8 +2268,27 @@ BytecodeGenerator::expressionInfo(
                 value->member
             );
 
+        Type fieldType =
+            field.type;
+
+        if (
+            !object.type.genericArguments.empty()
+        ) {
+            const ClassDeclaration& classDeclaration =
+                lookupClass(
+                    object.type.className
+                );
+
+            fieldType =
+                substituteGenericType(
+                    fieldType,
+                    classDeclaration.genericParameters,
+                    object.type.genericArguments
+                );
+        }
+
         return {
-            field.type,
+            fieldType,
             false,
             std::nullopt
         };
@@ -2283,13 +2314,17 @@ BytecodeGenerator::expressionInfo(
                 *value->object
             );
 
-        if (!objectInfo.type.isArray) {
+        if (
+            !objectInfo.type.isArray
+        ) {
             throw std::runtime_error(
                 "Indexing requires an array"
             );
         }
 
-        if (objectInfo.type.elementType == nullptr) {
+        if (
+            objectInfo.type.elementType == nullptr
+        ) {
             throw std::runtime_error(
                 "Invalid array type"
             );
@@ -2334,11 +2369,15 @@ BytecodeGenerator::expressionInfo(
         thisType.isArray =
             false;
 
-        if (currentClass != nullptr) {
+        if (
+            currentClass != nullptr
+        ) {
             thisType.className =
                 currentClass->name;
         }
-        else if (currentEnum != nullptr) {
+        else if (
+            currentEnum != nullptr
+        ) {
             thisType.className =
                 currentEnum->name;
         }
@@ -2419,7 +2458,9 @@ BytecodeGenerator::expressionInfo(
                 const NewArrayExpression*
             >(&expression)
     ) {
-        if (value->dimensions.empty()) {
+        if (
+            value->dimensions.empty()
+        ) {
             throw std::runtime_error(
                 "Array creation requires at least one dimension"
             );
@@ -2474,7 +2515,9 @@ BytecodeGenerator::expressionInfo(
                 const ArrayLiteralExpression*
             >(&expression)
     ) {
-        if (value->elements.empty()) {
+        if (
+            value->elements.empty()
+        ) {
             throw std::runtime_error(
                 "Cannot infer type of empty array literal"
             );
@@ -2536,7 +2579,9 @@ BytecodeGenerator::expressionInfo(
                 *value->operand
             );
 
-        switch (value->operatorType) {
+        switch (
+            value->operatorType
+        ) {
             case UnaryOperator::Not:
                 return {
                     Type{
@@ -2594,9 +2639,15 @@ BytecodeGenerator::expressionInfo(
     }
 
     if (
-        dynamic_cast<const ComparisonExpression*>(&expression) != nullptr ||
-        dynamic_cast<const LogicalExpression*>(&expression) != nullptr ||
-        dynamic_cast<const IsExpression*>(&expression) != nullptr
+        dynamic_cast<
+            const ComparisonExpression*
+        >(&expression) != nullptr ||
+        dynamic_cast<
+            const LogicalExpression*
+        >(&expression) != nullptr ||
+        dynamic_cast<
+            const IsExpression*
+        >(&expression) != nullptr
     ) {
         return {
             Type{
@@ -2635,7 +2686,9 @@ BytecodeGenerator::expressionInfo(
             const auto& argument :
             value->arguments
         ) {
-            if (argument == nullptr) {
+            if (
+                argument == nullptr
+            ) {
                 throw std::runtime_error(
                     "Function argument cannot be null"
                 );
@@ -2663,7 +2716,9 @@ BytecodeGenerator::expressionInfo(
                     value->typeArguments
                 );
 
-            if (!function.hasReturnType) {
+            if (
+                !function.hasReturnType
+            ) {
                 throw std::runtime_error(
                     "Function '" +
                     function.name +
@@ -2715,7 +2770,9 @@ BytecodeGenerator::expressionInfo(
                 );
             }
 
-            if (object.type.nullable) {
+            if (
+                object.type.nullable
+            ) {
                 throw std::runtime_error(
                     "Cannot call a method on nullable object"
                 );
@@ -2738,7 +2795,9 @@ BytecodeGenerator::expressionInfo(
                         arguments
                     );
 
-                if (!method.hasReturnType) {
+                if (
+                    !method.hasReturnType
+                ) {
                     throw std::runtime_error(
                         "Enum method '" +
                         enumDeclaration.name +
@@ -2781,7 +2840,9 @@ BytecodeGenerator::expressionInfo(
                     arguments
                 );
 
-            if (!method.hasReturnType) {
+            if (
+                !method.hasReturnType
+            ) {
                 throw std::runtime_error(
                     "Method '" +
                     classDeclaration.name +
@@ -2802,6 +2863,17 @@ BytecodeGenerator::expressionInfo(
                         returnType,
                         method.genericParameters,
                         value->typeArguments
+                    );
+            }
+
+            if (
+                !object.type.genericArguments.empty()
+            ) {
+                returnType =
+                    substituteGenericType(
+                        returnType,
+                        classDeclaration.genericParameters,
+                        object.type.genericArguments
                     );
             }
 
@@ -4832,22 +4904,16 @@ std::string BytecodeGenerator::specializationKey(
     );
 }
 
-std::vector<Type>
-BytecodeGenerator::substituteGenericTypes(
+std::vector<Type> BytecodeGenerator::substituteGenericTypes(
     const std::vector<Type>& types,
     const std::vector<GenericParameter>& parameters,
     const std::vector<Type>& arguments
 ) const {
     std::vector<Type> result;
 
-    result.reserve(
-        types.size()
-    );
+    result.reserve(types.size());
 
-    for (
-        const Type& type :
-        types
-    ) {
+    for (const Type& type : types) {
         result.push_back(
             substituteGenericType(
                 type,

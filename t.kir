@@ -1,27 +1,16 @@
-class Box<T> {
-    let value: T
+class Container<T> {
+    let value: T[]
 
-    Box(value: T) {
+    Container(value: T[]) {
         this.value = value
     }
 
-    fun get(): T {
+    fun get(): T[] {
         return this.value
     }
 }
 
-fun choose<T>(a: T, b: T): T {
-    return a
-}
-
 fun main() {
-    let box = new Box<int>(123)
-
-    let result =
-        choose<int>(
-            box.get(),
-            456
-        )
-
-    println(result)
+    let values = new Container<int>([1, 2, 3])
+    println(values.get()[0])
 }

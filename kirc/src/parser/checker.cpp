@@ -23,7 +23,11 @@ Type substituteClassGenericType(
     ) {
         const std::string genericName =
             result.isGenericParameter
-                ? result.genericParameterName
+                ? (
+                    !result.genericParameterName.empty()
+                        ? result.genericParameterName
+                        : result.className
+                )
                 : result.className;
 
         for (
@@ -59,14 +63,26 @@ Type substituteClassGenericType(
         result.isArray &&
         result.elementType != nullptr
     ) {
+        Type elementType =
+            substituteClassGenericType(
+                *result.elementType,
+                classDeclaration,
+                objectType
+            );
+
         result.elementType =
             std::make_shared<Type>(
-                substituteClassGenericType(
-                    *result.elementType,
-                    classDeclaration,
-                    objectType
-                )
+                elementType
             );
+
+        result.valueType =
+            elementType.valueType;
+
+        result.className =
+            elementType.className;
+
+        result.genericArguments =
+            elementType.genericArguments;
     }
 
     for (
@@ -3382,12 +3398,39 @@ TypeChecker::checkNewExpression(
         );
     }
 
+    Type objectType;
+
+    objectType.valueType =
+        ValueType::Object;
+
+    objectType.nullable =
+        false;
+
+    objectType.isArray =
+        false;
+
+    objectType.className =
+        classDeclaration.name;
+
+    objectType.genericArguments.reserve(
+        expression.typeArguments.size()
+    );
+
     for (
         const Type& argument :
         expression.typeArguments
     ) {
+        Type resolved =
+            resolveType(
+                argument
+            );
+
         validateType(
-            argument
+            resolved
+        );
+
+        objectType.genericArguments.push_back(
+            resolved
         );
     }
 
@@ -3413,23 +3456,6 @@ TypeChecker::checkNewExpression(
             )
         );
     }
-
-    Type objectType;
-
-    objectType.valueType =
-        ValueType::Object;
-
-    objectType.nullable =
-        false;
-
-    objectType.isArray =
-        false;
-
-    objectType.className =
-        classDeclaration.name;
-
-    objectType.genericArguments =
-        expression.typeArguments;
 
     const ConstructorDeclaration* selected =
         nullptr;
@@ -3460,85 +3486,11 @@ TypeChecker::checkNewExpression(
             ++i
         ) {
             Type parameterType =
-                constructor->parameters[i].type;
-
-            std::function<void(Type&)> substitute =
-                [&](Type& type) {
-                    if (
-                        type.isGenericParameter
-                    ) {
-                        for (
-                            std::size_t j = 0;
-                            j < classDeclaration.genericParameters.size();
-                            ++j
-                        ) {
-                            if (
-                                classDeclaration.genericParameters[j].name ==
-                                type.genericParameterName
-                            ) {
-                                if (
-                                    j <
-                                    objectType.genericArguments.size()
-                                ) {
-                                    type =
-                                        objectType.genericArguments[j];
-                                }
-
-                                return;
-                            }
-                        }
-                    }
-
-                    if (
-                        type.valueType ==
-                            ValueType::Object &&
-                        !type.isArray &&
-                        !type.isGenericParameter
-                    ) {
-                        for (
-                            std::size_t j = 0;
-                            j < classDeclaration.genericParameters.size();
-                            ++j
-                        ) {
-                            if (
-                                classDeclaration.genericParameters[j].name ==
-                                type.className
-                            ) {
-                                if (
-                                    j <
-                                    objectType.genericArguments.size()
-                                ) {
-                                    type =
-                                        objectType.genericArguments[j];
-                                }
-
-                                return;
-                            }
-                        }
-                    }
-
-                    if (
-                        type.isArray &&
-                        type.elementType != nullptr
-                    ) {
-                        substitute(
-                            *type.elementType
-                        );
-                    }
-
-                    for (
-                        Type& genericArgument :
-                        type.genericArguments
-                    ) {
-                        substitute(
-                            genericArgument
-                        );
-                    }
-                };
-
-            substitute(
-                parameterType
-            );
+                substituteClassGenericType(
+                    constructor->parameters[i].type,
+                    classDeclaration,
+                    objectType
+                );
 
             if (
                 !isAssignable(
@@ -3558,13 +3510,32 @@ TypeChecker::checkNewExpression(
                     arguments[i].type
                 )
             ) {
-                score +=
-                    0;
+                continue;
             }
-            else {
-                score +=
-                    1;
+
+            if (
+                arguments[i].isNullLiteral
+            ) {
+                ++score;
+                continue;
             }
+
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                !parameterType.isArray &&
+                arguments[i].type.valueType ==
+                    ValueType::Int &&
+                !arguments[i].type.nullable &&
+                !arguments[i].type.isArray &&
+                arguments[i].integerLiteral.has_value()
+            ) {
+                ++score;
+                continue;
+            }
+
+            ++score;
         }
 
         if (
@@ -3623,7 +3594,7 @@ TypeChecker::checkNewExpression(
         classDeclaration.name;
 
     result.genericArguments =
-        expression.typeArguments;
+        objectType.genericArguments;
 
     return {
         result,
@@ -4439,6 +4410,12 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
         const std::unique_ptr<Expression>& argument :
         expression.arguments
     ) {
+        if (argument == nullptr) {
+            error(
+                "Function argument cannot be null"
+            );
+        }
+
         arguments.push_back(
             checkExpression(
                 *argument
@@ -4528,42 +4505,46 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
 
             std::function<void(Type&)> substitute =
                 [&](Type& type) {
+                    std::string genericName;
+
                     if (
                         type.isGenericParameter
                     ) {
-                        const auto substitution =
-                            substitutions.find(
-                                type.genericParameterName
-                            );
-
-                        if (
-                            substitution !=
-                            substitutions.end()
-                        ) {
-                            type =
-                                substitution->second;
-
-                            return;
-                        }
+                        genericName =
+                            !type.genericParameterName.empty()
+                                ? type.genericParameterName
+                                : type.className;
+                    }
+                    else if (
+                        type.valueType ==
+                            ValueType::Object &&
+                        !type.isArray
+                    ) {
+                        genericName =
+                            type.className;
                     }
 
                     if (
-                        type.valueType ==
-                            ValueType::Object &&
-                        !type.isArray &&
-                        !type.isGenericParameter
+                        !genericName.empty()
                     ) {
                         const auto substitution =
                             substitutions.find(
-                                type.className
+                                genericName
                             );
 
                         if (
                             substitution !=
                             substitutions.end()
                         ) {
-                            type =
+                            Type replacement =
                                 substitution->second;
+
+                            replacement.nullable =
+                                replacement.nullable ||
+                                type.nullable;
+
+                            type =
+                                replacement;
 
                             return;
                         }
@@ -4576,6 +4557,15 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
                         substitute(
                             *type.elementType
                         );
+
+                        type.valueType =
+                            type.elementType->valueType;
+
+                        type.className =
+                            type.elementType->className;
+
+                        type.genericArguments =
+                            type.elementType->genericArguments;
                     }
 
                     for (
@@ -4682,42 +4672,46 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
 
             std::function<void(Type&)> substitute =
                 [&](Type& type) {
+                    std::string genericName;
+
                     if (
                         type.isGenericParameter
                     ) {
-                        const auto substitution =
-                            substitutions.find(
-                                type.genericParameterName
-                            );
-
-                        if (
-                            substitution !=
-                            substitutions.end()
-                        ) {
-                            type =
-                                substitution->second;
-
-                            return;
-                        }
+                        genericName =
+                            !type.genericParameterName.empty()
+                                ? type.genericParameterName
+                                : type.className;
+                    }
+                    else if (
+                        type.valueType ==
+                            ValueType::Object &&
+                        !type.isArray
+                    ) {
+                        genericName =
+                            type.className;
                     }
 
                     if (
-                        type.valueType ==
-                            ValueType::Object &&
-                        !type.isArray &&
-                        !type.isGenericParameter
+                        !genericName.empty()
                     ) {
                         const auto substitution =
                             substitutions.find(
-                                type.className
+                                genericName
                             );
 
                         if (
                             substitution !=
                             substitutions.end()
                         ) {
-                            type =
+                            Type replacement =
                                 substitution->second;
+
+                            replacement.nullable =
+                                replacement.nullable ||
+                                type.nullable;
+
+                            type =
+                                replacement;
 
                             return;
                         }
@@ -4730,6 +4724,15 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
                         substitute(
                             *type.elementType
                         );
+
+                        type.valueType =
+                            type.elementType->valueType;
+
+                        type.className =
+                            type.elementType->className;
+
+                        type.genericArguments =
+                            type.elementType->genericArguments;
                     }
 
                     for (
@@ -4821,65 +4824,50 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
             );
         }
 
-        if (
-            !expression.typeArguments.empty()
-        ) {
-            for (
-                const Type& typeArgument :
-                expression.typeArguments
-            ) {
-                validateType(
-                    typeArgument
-                );
-            }
-        }
-
-        const FunctionDeclaration* selected =
-            nullptr;
-
-        int bestScore =
-            -1;
-
         auto substituteType =
             [&](Type type) {
                 std::function<void(Type&)> substitute =
                     [&](Type& current) {
+                        std::string genericName;
+
                         if (
                             current.isGenericParameter
                         ) {
-                            const auto substitution =
-                                substitutions.find(
-                                    current.genericParameterName
-                                );
-
-                            if (
-                                substitution !=
-                                substitutions.end()
-                            ) {
-                                current =
-                                    substitution->second;
-
-                                return;
-                            }
+                            genericName =
+                                !current.genericParameterName.empty()
+                                    ? current.genericParameterName
+                                    : current.className;
+                        }
+                        else if (
+                            current.valueType ==
+                                ValueType::Object &&
+                            !current.isArray
+                        ) {
+                            genericName =
+                                current.className;
                         }
 
                         if (
-                            current.valueType ==
-                                ValueType::Object &&
-                            !current.isArray &&
-                            !current.isGenericParameter
+                            !genericName.empty()
                         ) {
                             const auto substitution =
                                 substitutions.find(
-                                    current.className
+                                    genericName
                                 );
 
                             if (
                                 substitution !=
                                 substitutions.end()
                             ) {
-                                current =
+                                Type replacement =
                                     substitution->second;
+
+                                replacement.nullable =
+                                    replacement.nullable ||
+                                    current.nullable;
+
+                                current =
+                                    replacement;
 
                                 return;
                             }
@@ -4892,6 +4880,15 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
                             substitute(
                                 *current.elementType
                             );
+
+                            current.valueType =
+                                current.elementType->valueType;
+
+                            current.className =
+                                current.elementType->className;
+
+                            current.genericArguments =
+                                current.elementType->genericArguments;
                         }
 
                         for (
@@ -4910,6 +4907,25 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
 
                 return type;
             };
+
+        if (
+            !expression.typeArguments.empty()
+        ) {
+            for (
+                const Type& typeArgument :
+                expression.typeArguments
+            ) {
+                validateType(
+                    typeArgument
+                );
+            }
+        }
+
+        const FunctionDeclaration* selected =
+            nullptr;
+
+        int bestScore =
+            -1;
 
         for (
             const std::unique_ptr<FunctionDeclaration>& method :
@@ -5052,7 +5068,7 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
         }
 
         if (
-            selected->genericParameters.empty() == false &&
+            !selected->genericParameters.empty() &&
             expression.typeArguments.empty()
         ) {
             error(
@@ -5099,73 +5115,9 @@ TypeChecker::ExpressionInfo TypeChecker::checkCallExpression(
         }
 
         Type returnType =
-            selected->returnType;
-
-        std::function<void(Type&)> substituteReturn =
-            [&](Type& type) {
-                if (
-                    type.isGenericParameter
-                ) {
-                    const auto substitution =
-                        substitutions.find(
-                            type.genericParameterName
-                        );
-
-                    if (
-                        substitution !=
-                        substitutions.end()
-                    ) {
-                        type =
-                            substitution->second;
-
-                        return;
-                    }
-                }
-
-                if (
-                    type.valueType ==
-                        ValueType::Object &&
-                    !type.isArray &&
-                    !type.isGenericParameter
-                ) {
-                    const auto substitution =
-                        substitutions.find(
-                            type.className
-                        );
-
-                    if (
-                        substitution !=
-                        substitutions.end()
-                    ) {
-                        type =
-                            substitution->second;
-
-                        return;
-                    }
-                }
-
-                if (
-                    type.isArray &&
-                    type.elementType != nullptr
-                ) {
-                    substituteReturn(
-                        *type.elementType
-                    );
-                }
-
-                for (
-                    Type& argument :
-                    type.genericArguments
-                ) {
-                    substituteReturn(
-                        argument
-                    );
-                }
-            };
-
-        substituteReturn(
-            returnType
-        );
+            substituteType(
+                selected->returnType
+            );
 
         return {
             returnType,
