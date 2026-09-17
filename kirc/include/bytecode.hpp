@@ -587,7 +587,8 @@ private:
 
     const ConstructorDeclaration& resolveConstructor(
         const ClassDeclaration& classDeclaration,
-        const std::vector<ExpressionInfo>& arguments
+        const std::vector<ExpressionInfo>& arguments,
+        const std::vector<Type>& typeArguments
     ) const;
 
     const FunctionDeclaration& resolveEnumMethod(

@@ -3002,7 +3002,8 @@ BytecodeGenerator::resolveFunction(
 const ConstructorDeclaration&
 BytecodeGenerator::resolveConstructor(
     const ClassDeclaration& classDeclaration,
-    const std::vector<ExpressionInfo>& arguments
+    const std::vector<ExpressionInfo>& arguments,
+    const std::vector<Type>& typeArguments
 ) const {
     const ConstructorDeclaration* selected =
         nullptr;
@@ -3030,8 +3031,12 @@ BytecodeGenerator::resolveConstructor(
             i < arguments.size();
             ++i
         ) {
-            const Type& target =
-                constructor->parameters[i].type;
+            const Type target =
+                substituteGenericType(
+                    constructor->parameters[i].type,
+                    classDeclaration.genericParameters,
+                    typeArguments
+                );
 
             const ExpressionInfo& argument =
                 arguments[i];
@@ -3152,7 +3157,8 @@ BytecodeGenerator::resolveConstructor(
 
         return resolveConstructor(
             baseClass,
-            arguments
+            arguments,
+            typeArguments
         );
     }
 
@@ -4895,16 +4901,53 @@ Type BytecodeGenerator::substituteGenericType(
         return type;
     }
 
+    if (
+        type.valueType ==
+            ValueType::Object &&
+        !type.isArray &&
+        !type.isGenericParameter
+    ) {
+        for (
+            std::size_t i = 0;
+            i < parameters.size();
+            ++i
+        ) {
+            if (
+                parameters[i].name ==
+                type.className
+            ) {
+                if (
+                    i >= arguments.size()
+                ) {
+                    throw std::runtime_error(
+                        "Missing generic argument for parameter '" +
+                        type.className +
+                        "'"
+                    );
+                }
+
+                Type result =
+                    arguments[i];
+
+                result.nullable =
+                    result.nullable ||
+                    type.nullable;
+
+                return result;
+            }
+        }
+    }
+
     Type result =
         type;
 
     if (
-        type.elementType != nullptr
+        result.elementType != nullptr
     ) {
         result.elementType =
             std::make_shared<Type>(
                 substituteGenericType(
-                    *type.elementType,
+                    *result.elementType,
                     parameters,
                     arguments
                 )
@@ -4913,7 +4956,7 @@ Type BytecodeGenerator::substituteGenericType(
 
     result.genericArguments =
         substituteGenericTypes(
-            type.genericArguments,
+            result.genericArguments,
             parameters,
             arguments
         );

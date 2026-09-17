@@ -730,7 +730,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
     const ConstructorDeclaration& constructor =
         resolveConstructor(
             classDeclaration,
-            arguments
+            arguments,
+            expression.typeArguments
         );
 
     std::uint16_t classIndex;
@@ -770,7 +771,11 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
     > argumentRegisters;
 
     argumentRegisters.reserve(
-        expression.arguments.size()
+        expression.arguments.size() + 1
+    );
+
+    argumentRegisters.push_back(
+        objectRegister
     );
 
     for (
@@ -815,7 +820,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
     }
 
     const std::size_t callArgumentCount =
-        argumentRegisters.size() + 1;
+        argumentRegisters.size();
 
     if (
         callArgumentCount >
@@ -826,9 +831,12 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
+    const std::uint8_t constructorResultRegister =
+        allocateRegister();
+
     bytecode.instructions.push_back({
         OpCode::CALL,
-        objectRegister,
+        constructorResultRegister,
         objectRegister,
         static_cast<std::uint8_t>(
             callArgumentCount
