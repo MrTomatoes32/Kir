@@ -1,42 +1,27 @@
-class Pair<A, B> {
-    let first: A
-    let second: B
+class Box<T> {
+    let value: T
 
-    Pair(first: A, second: B) {
-        this.first = first
-        this.second = second
+    Box(value: T) {
+        this.value = value
     }
 
-    fun getFirst(): A {
-        return this.first
-    }
-
-    fun getSecond(): B {
-        return this.second
-    }
-
-    fun identity<T>(value: T): T {
-        return value
+    fun get(): T {
+        return this.value
     }
 }
 
-fun identity<T>(value: T): T {
-    return value
-}
-
-fun unwrap<T>(pair: Pair<T, string>): T {
-    return pair.getFirst()
+fun choose<T>(a: T, b: T): T {
+    return a
 }
 
 fun main() {
-    let pair = new Pair<int, string>(
-        123,
-        "hello"
-    )
+    let box = new Box<int>(123)
 
-    println(pair.getFirst())
-    println(pair.getSecond())
-    println(pair.identity<string>("method"))
-    println(identity<int>(456))
-    println(unwrap<int>(pair))
+    let result =
+        choose<int>(
+            box.get(),
+            456
+        )
+
+    println(result)
 }

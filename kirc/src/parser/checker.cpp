@@ -14,34 +14,51 @@ Type substituteClassGenericType(
     const ClassDeclaration& classDeclaration,
     const Type& objectType
 ) {
+    Type result = type;
+
     if (
-        type.valueType == ValueType::Object &&
-        !type.isArray &&
-        !type.isGenericParameter
+        result.valueType ==
+            ValueType::Object &&
+        !result.isArray
     ) {
+        const std::string genericName =
+            result.isGenericParameter
+                ? result.genericParameterName
+                : result.className;
+
         for (
             std::size_t i = 0;
             i < classDeclaration.genericParameters.size();
             ++i
         ) {
             if (
-                classDeclaration.genericParameters[i].name ==
-                type.className
+                classDeclaration.genericParameters[i].name !=
+                genericName
             ) {
-                if (
-                    i >= objectType.genericArguments.size()
-                ) {
-                    return type;
-                }
-
-                return objectType.genericArguments[i];
+                continue;
             }
+
+            if (
+                i >= objectType.genericArguments.size()
+            ) {
+                return result;
+            }
+
+            Type substituted =
+                objectType.genericArguments[i];
+
+            substituted.nullable =
+                substituted.nullable ||
+                result.nullable;
+
+            return substituted;
         }
     }
 
-    Type result = type;
-
-    if (result.isArray && result.elementType != nullptr) {
+    if (
+        result.isArray &&
+        result.elementType != nullptr
+    ) {
         result.elementType =
             std::make_shared<Type>(
                 substituteClassGenericType(
@@ -52,7 +69,10 @@ Type substituteClassGenericType(
             );
     }
 
-    for (Type& argument : result.genericArguments) {
+    for (
+        Type& argument :
+        result.genericArguments
+    ) {
         argument =
             substituteClassGenericType(
                 argument,
@@ -5252,40 +5272,45 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                 Type result =
                     type;
 
+                std::string genericName;
+
                 if (
                     result.isGenericParameter
                 ) {
-                    const auto substitution =
-                        substitutions.find(
-                            result.genericParameterName
-                        );
-
-                    if (
-                        substitution !=
-                        substitutions.end()
-                    ) {
-                        return substitution->second;
-                    }
-
-                    return result;
+                    genericName =
+                        !result.genericParameterName.empty()
+                            ? result.genericParameterName
+                            : result.className;
+                }
+                else if (
+                    result.valueType ==
+                        ValueType::Object &&
+                    !result.isArray
+                ) {
+                    genericName =
+                        result.className;
                 }
 
                 if (
-                    result.valueType ==
-                        ValueType::Object &&
-                    !result.isArray &&
-                    !result.isGenericParameter
+                    !genericName.empty()
                 ) {
                     const auto substitution =
                         substitutions.find(
-                            result.className
+                            genericName
                         );
 
                     if (
                         substitution !=
                         substitutions.end()
                     ) {
-                        return substitution->second;
+                        Type substitutedType =
+                            substitution->second;
+
+                        substitutedType.nullable =
+                            substitutedType.nullable ||
+                            result.nullable;
+
+                        return substitutedType;
                     }
                 }
 
@@ -5332,15 +5357,6 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
 
             const ExpressionInfo& argument =
                 arguments[i];
-
-            if (
-                parameterType.isGenericParameter &&
-                argument.type.isGenericParameter &&
-                parameterType.genericParameterName ==
-                    argument.type.genericParameterName
-            ) {
-                continue;
-            }
 
             if (
                 !isAssignable(
@@ -7011,22 +7027,6 @@ bool TypeChecker::sameType(
         return false;
     }
 
-    if (
-        left.isGenericParameter !=
-        right.isGenericParameter
-    ) {
-        return false;
-    }
-
-    if (
-        left.isGenericParameter
-    ) {
-        return (
-            left.genericParameterName ==
-            right.genericParameterName
-        );
-    }
-
     if (left.isArray) {
         if (
             left.elementType == nullptr ||
@@ -7048,6 +7048,52 @@ bool TypeChecker::sameType(
         left.valueType ==
         ValueType::Object
     ) {
+        if (
+            left.isGenericParameter ||
+            right.isGenericParameter
+        ) {
+            const std::string leftName =
+                left.isGenericParameter
+                    ? left.genericParameterName
+                    : left.className;
+
+            const std::string rightName =
+                right.isGenericParameter
+                    ? right.genericParameterName
+                    : right.className;
+
+            if (
+                leftName ==
+                rightName
+            ) {
+                if (
+                    left.genericArguments.size() !=
+                    right.genericArguments.size()
+                ) {
+                    return false;
+                }
+
+                for (
+                    std::size_t i = 0;
+                    i < left.genericArguments.size();
+                    ++i
+                ) {
+                    if (
+                        !sameType(
+                            left.genericArguments[i],
+                            right.genericArguments[i]
+                        )
+                    ) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
         if (
             left.className !=
             right.className
