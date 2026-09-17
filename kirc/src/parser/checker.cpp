@@ -1416,6 +1416,7 @@ void TypeChecker::checkExpressionStatement(
 
         resolveMethod(
             classDeclaration,
+            object.type,
             memberAccess->member,
             arguments
         );
@@ -1664,7 +1665,11 @@ void TypeChecker::checkAssignment(
                 );
 
             targetType =
-                field.type;
+                substituteClassGenericType(
+                    field.type,
+                    classDeclaration,
+                    object.type
+                );
 
             targetName =
                 typeName(object.type) +
@@ -1747,84 +1752,25 @@ void TypeChecker::checkAssignment(
     }
 
     if (
-        !sameType(
-            targetType,
-            value.type
-        )
+        targetType.valueType !=
+        value.type.valueType
     ) {
         error(
-            "Compound assignment operands must have the same "
-            "non-nullable type; got " +
+            "Compound assignment requires matching types, got " +
             typeName(targetType) +
             " and " +
             typeName(value.type)
         );
     }
 
-    const bool bitwise =
-        statement.operatorType ==
-            BinaryOperator::BitAnd ||
-        statement.operatorType ==
-            BinaryOperator::BitOr ||
-        statement.operatorType ==
-            BinaryOperator::BitXor;
-
-    const bool shift =
-        statement.operatorType ==
-            BinaryOperator::ShiftLeft ||
-        statement.operatorType ==
-            BinaryOperator::ShiftRight;
-
-    if (bitwise || shift) {
-        if (
-            targetType.valueType != ValueType::Int &&
-            targetType.valueType != ValueType::Byte
-        ) {
-            error(
-                "Bitwise operators require int or byte operands, got " +
-                typeName(targetType)
-            );
-        }
-
-        return;
-    }
-
-    const ValueType valueType =
-        targetType.valueType;
-
     if (
-        valueType != ValueType::Int &&
-        valueType != ValueType::Float &&
-        valueType != ValueType::Byte &&
-        !(
-            valueType == ValueType::String &&
-            statement.operatorType ==
-                BinaryOperator::Add
-        )
+        targetType.valueType !=
+            ValueType::Int &&
+        targetType.valueType !=
+            ValueType::Float
     ) {
         error(
-            "Operator is not supported for type " +
-            typeName(targetType)
-        );
-    }
-
-    if (
-        valueType == ValueType::String &&
-        statement.operatorType !=
-            BinaryOperator::Add
-    ) {
-        error(
-            "Only + is supported for string"
-        );
-    }
-
-    if (
-        valueType == ValueType::Float &&
-        statement.operatorType ==
-            BinaryOperator::Modulo
-    ) {
-        error(
-            "% is not supported for float"
+            "Compound assignment requires numeric operands"
         );
     }
 }
@@ -2961,43 +2907,6 @@ TypeChecker::checkMemberAccessExpression(
         );
     }
 
-    if (
-        const auto* identifier =
-            dynamic_cast<const Identifier*>(
-                expression.object.get()
-            )
-    ) {
-        if (
-            enums.find(
-                identifier->name
-            ) != enums.end()
-        ) {
-            const EnumDeclaration& enumDeclaration =
-                lookupEnum(
-                    identifier->name
-                );
-
-            const EnumConstant& constant =
-                lookupEnumConstant(
-                    enumDeclaration,
-                    expression.member
-                );
-
-            (void)constant;
-
-            return {
-                Type{
-                    ValueType::Object,
-                    false,
-                    false,
-                    enumDeclaration.name
-                },
-                false,
-                std::nullopt
-            };
-        }
-    }
-
     const ExpressionInfo object =
         checkExpression(
             *expression.object
@@ -3092,8 +3001,15 @@ TypeChecker::checkMemberAccessExpression(
             expression.member
         );
 
+    Type fieldType =
+        substituteClassGenericType(
+            field.type,
+            classDeclaration,
+            object.type
+        );
+
     return {
-        field.type,
+        fieldType,
         false,
         std::nullopt
     };
@@ -3176,13 +3092,51 @@ TypeChecker::checkThisExpression(
     (void)expression;
 
     if (currentClass != nullptr) {
+        Type type;
+
+        type.valueType =
+            ValueType::Object;
+
+        type.nullable =
+            false;
+
+        type.isArray =
+            false;
+
+        type.className =
+            currentClass->name;
+
+        for (
+            const GenericParameter& parameter :
+            currentClass->genericParameters
+        ) {
+            Type genericType;
+
+            genericType.valueType =
+                ValueType::Object;
+
+            genericType.nullable =
+                false;
+
+            genericType.isArray =
+                false;
+
+            genericType.isGenericParameter =
+                true;
+
+            genericType.genericParameterName =
+                parameter.name;
+
+            genericType.className =
+                parameter.name;
+
+            type.genericArguments.push_back(
+                genericType
+            );
+        }
+
         return {
-            Type{
-                ValueType::Object,
-                false,
-                false,
-                currentClass->name
-            },
+            type,
             false,
             std::nullopt
         };
@@ -4710,6 +4664,7 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
 const FunctionDeclaration&
 TypeChecker::resolveMethod(
     const ClassDeclaration& classDeclaration,
+    const Type& objectType,
     const std::string& name,
     const std::vector<ExpressionInfo>& arguments
 ) const {
@@ -4737,6 +4692,7 @@ TypeChecker::resolveMethod(
 
             return resolveMethod(
                 baseClass,
+                objectType,
                 name,
                 arguments
             );
@@ -4787,8 +4743,12 @@ TypeChecker::resolveMethod(
             i < arguments.size();
             ++i
         ) {
-            const Type& parameterType =
-                method->parameters[i].type;
+            Type parameterType =
+                substituteClassGenericType(
+                    method->parameters[i].type,
+                    classDeclaration,
+                    objectType
+                );
 
             const ExpressionInfo& argument =
                 arguments[i];
