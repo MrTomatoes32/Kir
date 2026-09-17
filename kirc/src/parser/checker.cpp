@@ -3434,29 +3434,6 @@ TypeChecker::checkNewExpression(
         );
     }
 
-    std::vector<ExpressionInfo> arguments;
-
-    arguments.reserve(
-        expression.arguments.size()
-    );
-
-    for (
-        const std::unique_ptr<Expression>& argument :
-        expression.arguments
-    ) {
-        if (argument == nullptr) {
-            error(
-                "Constructor argument cannot be null expression"
-            );
-        }
-
-        arguments.push_back(
-            checkExpression(
-                *argument
-            )
-        );
-    }
-
     const ConstructorDeclaration* selected =
         nullptr;
 
@@ -3467,12 +3444,22 @@ TypeChecker::checkNewExpression(
         const std::unique_ptr<ConstructorDeclaration>& constructor :
         classDeclaration.constructors
     ) {
+        if (constructor == nullptr) {
+            continue;
+        }
+
         if (
             constructor->parameters.size() !=
-            arguments.size()
+            expression.arguments.size()
         ) {
             continue;
         }
+
+        std::vector<ExpressionInfo> arguments;
+
+        arguments.reserve(
+            expression.arguments.size()
+        );
 
         bool matches =
             true;
@@ -3482,9 +3469,18 @@ TypeChecker::checkNewExpression(
 
         for (
             std::size_t i = 0;
-            i < arguments.size();
+            i < expression.arguments.size();
             ++i
         ) {
+            const std::unique_ptr<Expression>& argument =
+                expression.arguments[i];
+
+            if (argument == nullptr) {
+                error(
+                    "Constructor argument cannot be null expression"
+                );
+            }
+
             Type parameterType =
                 substituteClassGenericType(
                     constructor->parameters[i].type,
@@ -3492,10 +3488,20 @@ TypeChecker::checkNewExpression(
                     objectType
                 );
 
+            ExpressionInfo argumentInfo =
+                checkExpression(
+                    *argument,
+                    &parameterType
+                );
+
+            arguments.push_back(
+                argumentInfo
+            );
+
             if (
                 !isAssignable(
                     parameterType,
-                    arguments[i]
+                    argumentInfo
                 )
             ) {
                 matches =
@@ -3507,14 +3513,14 @@ TypeChecker::checkNewExpression(
             if (
                 sameType(
                     parameterType,
-                    arguments[i].type
+                    argumentInfo.type
                 )
             ) {
                 continue;
             }
 
             if (
-                arguments[i].isNullLiteral
+                argumentInfo.isNullLiteral
             ) {
                 ++score;
                 continue;
@@ -3525,11 +3531,11 @@ TypeChecker::checkNewExpression(
                     ValueType::Byte &&
                 !parameterType.nullable &&
                 !parameterType.isArray &&
-                arguments[i].type.valueType ==
+                argumentInfo.type.valueType ==
                     ValueType::Int &&
-                !arguments[i].type.nullable &&
-                !arguments[i].type.isArray &&
-                arguments[i].integerLiteral.has_value()
+                !argumentInfo.type.nullable &&
+                !argumentInfo.type.isArray &&
+                argumentInfo.integerLiteral.has_value()
             ) {
                 ++score;
                 continue;
@@ -3538,9 +3544,7 @@ TypeChecker::checkNewExpression(
             ++score;
         }
 
-        if (
-            !matches
-        ) {
+        if (!matches) {
             continue;
         }
 
@@ -3553,8 +3557,11 @@ TypeChecker::checkNewExpression(
 
             bestScore =
                 score;
+
+            continue;
         }
-        else if (
+
+        if (
             score == bestScore
         ) {
             error(
@@ -3568,12 +3575,155 @@ TypeChecker::checkNewExpression(
     if (
         selected == nullptr
     ) {
+        if (classDeclaration.hasBaseClass) {
+            const ClassDeclaration& baseClass =
+                lookupClass(
+                    classDeclaration.baseClassName
+                );
+
+            const ConstructorDeclaration* baseSelected =
+                nullptr;
+
+            int baseBestScore =
+                std::numeric_limits<int>::max();
+
+            for (
+                const std::unique_ptr<ConstructorDeclaration>& constructor :
+                baseClass.constructors
+            ) {
+                if (constructor == nullptr) {
+                    continue;
+                }
+
+                if (
+                    constructor->parameters.size() !=
+                    expression.arguments.size()
+                ) {
+                    continue;
+                }
+
+                bool matches =
+                    true;
+
+                int score =
+                    0;
+
+                for (
+                    std::size_t i = 0;
+                    i < expression.arguments.size();
+                    ++i
+                ) {
+                    if (
+                        expression.arguments[i] == nullptr
+                    ) {
+                        error(
+                            "Constructor argument cannot be null expression"
+                        );
+                    }
+
+                    Type parameterType =
+                        substituteClassGenericType(
+                            constructor->parameters[i].type,
+                            baseClass,
+                            objectType
+                        );
+
+                    ExpressionInfo argumentInfo =
+                        checkExpression(
+                            *expression.arguments[i],
+                            &parameterType
+                        );
+
+                    if (
+                        !isAssignable(
+                            parameterType,
+                            argumentInfo
+                        )
+                    ) {
+                        matches =
+                            false;
+
+                        break;
+                    }
+
+                    if (
+                        sameType(
+                            parameterType,
+                            argumentInfo.type
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        argumentInfo.isNullLiteral
+                    ) {
+                        ++score;
+                        continue;
+                    }
+
+                    if (
+                        parameterType.valueType ==
+                            ValueType::Byte &&
+                        !parameterType.nullable &&
+                        !parameterType.isArray &&
+                        argumentInfo.type.valueType ==
+                            ValueType::Int &&
+                        !argumentInfo.type.nullable &&
+                        !argumentInfo.type.isArray &&
+                        argumentInfo.integerLiteral.has_value()
+                    ) {
+                        ++score;
+                        continue;
+                    }
+
+                    ++score;
+                }
+
+                if (!matches) {
+                    continue;
+                }
+
+                if (
+                    baseSelected == nullptr ||
+                    score < baseBestScore
+                ) {
+                    baseSelected =
+                        constructor.get();
+
+                    baseBestScore =
+                        score;
+
+                    continue;
+                }
+
+                if (
+                    score == baseBestScore
+                ) {
+                    error(
+                        "Ambiguous constructor for base class '" +
+                        baseClass.name +
+                        "'"
+                    );
+                }
+            }
+
+            if (baseSelected != nullptr) {
+                selected =
+                    baseSelected;
+            }
+        }
+    }
+
+    if (
+        selected == nullptr
+    ) {
         error(
             "No matching constructor for class '" +
             classDeclaration.name +
             "' with " +
             std::to_string(
-                arguments.size()
+                expression.arguments.size()
             ) +
             " arguments"
         );
@@ -5850,32 +6000,49 @@ TypeChecker::resolveConstructor(
                     if (
                         type.isGenericParameter
                     ) {
+                        const std::string genericName =
+                            !type.genericParameterName.empty()
+                                ? type.genericParameterName
+                                : type.className;
+
                         for (
                             std::size_t j = 0;
                             j < classDeclaration.genericParameters.size();
                             ++j
                         ) {
                             if (
-                                classDeclaration.genericParameters[j].name ==
-                                type.genericParameterName
+                                classDeclaration.genericParameters[j].name !=
+                                genericName
                             ) {
-                                if (
-                                    j < typeArguments.size()
-                                ) {
-                                    type =
-                                        typeArguments[j];
-                                }
+                                continue;
+                            }
 
+                            if (
+                                j >= typeArguments.size()
+                            ) {
                                 return;
                             }
+
+                            Type result =
+                                typeArguments[j];
+
+                            result.nullable =
+                                result.nullable ||
+                                type.nullable;
+
+                            type =
+                                result;
+
+                            return;
                         }
+
+                        return;
                     }
 
                     if (
                         type.valueType ==
                             ValueType::Object &&
-                        !type.isArray &&
-                        !type.isGenericParameter
+                        !type.isArray
                     ) {
                         for (
                             std::size_t j = 0;
@@ -5883,18 +6050,29 @@ TypeChecker::resolveConstructor(
                             ++j
                         ) {
                             if (
-                                classDeclaration.genericParameters[j].name ==
+                                classDeclaration.genericParameters[j].name !=
                                 type.className
                             ) {
-                                if (
-                                    j < typeArguments.size()
-                                ) {
-                                    type =
-                                        typeArguments[j];
-                                }
+                                continue;
+                            }
 
+                            if (
+                                j >= typeArguments.size()
+                            ) {
                                 return;
                             }
+
+                            Type result =
+                                typeArguments[j];
+
+                            result.nullable =
+                                result.nullable ||
+                                type.nullable;
+
+                            type =
+                                result;
+
+                            return;
                         }
                     }
 
@@ -5905,6 +6083,20 @@ TypeChecker::resolveConstructor(
                         substitute(
                             *type.elementType
                         );
+
+                        type.valueType =
+                            type.elementType->valueType;
+
+                        type.className =
+                            type.elementType->className;
+
+                        type.isGenericParameter =
+                            false;
+
+                        type.genericParameterName.clear();
+
+                        type.genericArguments =
+                            type.elementType->genericArguments;
                     }
 
                     for (
@@ -5943,7 +6135,9 @@ TypeChecker::resolveConstructor(
                 continue;
             }
 
-            if (argument.isNullLiteral) {
+            if (
+                argument.isNullLiteral
+            ) {
                 ++score;
                 continue;
             }
