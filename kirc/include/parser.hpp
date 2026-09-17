@@ -73,6 +73,10 @@ private:
         Visibility visibility = Visibility::Private
     );
 
+    std::unique_ptr<VariableDeclaration> parseClassField(
+        Visibility visibility = Visibility::Private
+    );
+
     std::unique_ptr<Statement> parseAssignment();
     std::unique_ptr<Statement> parseIf();
     std::unique_ptr<Statement> parseWhile();

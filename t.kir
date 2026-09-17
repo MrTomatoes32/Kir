@@ -1,6 +1,10 @@
 class Box<T> {
     let value: T
 
+    Box(value: T) {
+        this.value = value
+    }
+
     fun get(): T {
         return value
     }

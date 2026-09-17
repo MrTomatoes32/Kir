@@ -454,16 +454,12 @@ Parser::parseClass(
             if (check(TokenKind::Let)) {
 
                 auto field =
-                    parseVariableDeclaration(
+                    parseClassField(
                         Visibility::Public
                     );
 
                 classDeclaration->fields.push_back(
-                    std::unique_ptr<VariableDeclaration>(
-                        static_cast<VariableDeclaration*>(
-                            field.release()
-                        )
-                    )
+                    std::move(field)
                 );
 
                 continue;
@@ -495,14 +491,10 @@ Parser::parseClass(
         if (check(TokenKind::Let)) {
 
             auto field =
-                parseVariableDeclaration();
+                parseClassField();
 
             classDeclaration->fields.push_back(
-                std::unique_ptr<VariableDeclaration>(
-                    static_cast<VariableDeclaration*>(
-                        field.release()
-                    )
-                )
+                std::move(field)
             );
 
             continue;
@@ -2148,6 +2140,53 @@ Parser::parsePrintln() {
     expect(TokenKind::RParen);
 
     return statement;
+}
+
+std::unique_ptr<VariableDeclaration>
+Parser::parseClassField(
+    Visibility visibility
+) {
+
+    expect(TokenKind::Let);
+
+    const Token& name =
+        expect(TokenKind::Identifier);
+
+    auto field =
+        std::make_unique<VariableDeclaration>();
+
+    field->visibility =
+        visibility;
+
+    field->name =
+        name.text;
+
+    if (check(TokenKind::Colon)) {
+
+        advance();
+
+        field->hasExplicitType = true;
+
+        field->type =
+            parseType();
+
+        if (check(TokenKind::Eq)) {
+
+            advance();
+
+            field->initializer =
+                parseExpression();
+        }
+
+        return field;
+    }
+
+    expect(TokenKind::Eq);
+
+    field->initializer =
+        parseExpression();
+
+    return field;
 }
 
 std::unique_ptr<Statement>
