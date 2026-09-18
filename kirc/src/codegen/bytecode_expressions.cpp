@@ -819,11 +819,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
-    const std::size_t callArgumentCount =
-        argumentRegisters.size();
-
     if (
-        callArgumentCount >
+        argumentRegisters.size() >
         std::numeric_limits<std::uint8_t>::max()
     ) {
         throw std::runtime_error(
@@ -831,15 +828,46 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
+    std::vector<
+        std::uint8_t
+    > callRegisters;
+
+    callRegisters.reserve(
+        argumentRegisters.size()
+    );
+
+    for (
+        const std::uint8_t sourceRegister :
+        argumentRegisters
+    ) {
+        const std::uint8_t destinationRegister =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::MOVE,
+            destinationRegister,
+            sourceRegister
+        });
+
+        callRegisters.push_back(
+            destinationRegister
+        );
+    }
+
     const std::uint8_t constructorResultRegister =
         allocateRegister();
+
+    const std::uint8_t argumentBase =
+        callRegisters.empty()
+            ? 0
+            : callRegisters.front();
 
     bytecode.instructions.push_back({
         OpCode::CALL,
         constructorResultRegister,
-        objectRegister,
+        argumentBase,
         static_cast<std::uint8_t>(
-            callArgumentCount
+            callRegisters.size()
         ),
         constructorIt->second
     });
@@ -1404,7 +1432,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             );
         }
 
-        if (objectInfo.type.nullable) {
+        if (
+            objectInfo.type.nullable
+        ) {
             throw std::runtime_error(
                 "Cannot call a method on nullable object"
             );
@@ -1619,12 +1649,11 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     }
     else {
         if (
-            const auto* identifier =
-                dynamic_cast<
-                    const Identifier*
-                >(
-                    expression.callee.get()
-                )
+            dynamic_cast<
+                const Identifier*
+            >(
+                expression.callee.get()
+            ) != nullptr
         ) {
             functionIndex =
                 specializeFunction(
@@ -1635,7 +1664,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         else if (
             classMethod != nullptr
         ) {
-            if (currentClass == nullptr) {
+            if (
+                currentClass == nullptr
+            ) {
                 throw std::runtime_error(
                     "Generic class-qualified method call requires a current class"
                 );
@@ -1698,12 +1729,16 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         )
     );
 
-    if (member != nullptr) {
+    if (
+        member != nullptr
+    ) {
         argumentRegisters.push_back(
             objectRegister
         );
     }
-    else if (classMethod != nullptr) {
+    else if (
+        classMethod != nullptr
+    ) {
         argumentRegisters.push_back(
             thisRegister
         );
@@ -1736,17 +1771,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         );
     }
 
-    const std::uint8_t result =
-        allowNoReturn &&
-        !function.hasReturnType
-            ? 0
-            : allocateRegister();
-
-    const std::uint8_t argumentBase =
-        argumentRegisters.empty()
-            ? 0
-            : argumentRegisters.front();
-
     if (
         argumentRegisters.size() >
         std::numeric_limits<std::uint8_t>::max()
@@ -1756,12 +1780,49 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         );
     }
 
+    std::vector<
+        std::uint8_t
+    > callRegisters;
+
+    callRegisters.reserve(
+        argumentRegisters.size()
+    );
+
+    for (
+        const std::uint8_t sourceRegister :
+        argumentRegisters
+    ) {
+        const std::uint8_t destinationRegister =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::MOVE,
+            destinationRegister,
+            sourceRegister
+        });
+
+        callRegisters.push_back(
+            destinationRegister
+        );
+    }
+
+    const std::uint8_t result =
+        allowNoReturn &&
+        !function.hasReturnType
+            ? 0
+            : allocateRegister();
+
+    const std::uint8_t argumentBase =
+        callRegisters.empty()
+            ? 0
+            : callRegisters.front();
+
     bytecode.instructions.push_back({
         OpCode::CALL,
         result,
         argumentBase,
         static_cast<std::uint8_t>(
-            argumentRegisters.size()
+            callRegisters.size()
         ),
         functionIndex
     });

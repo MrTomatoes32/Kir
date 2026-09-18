@@ -3077,6 +3077,21 @@ BytecodeGenerator::resolveConstructor(
     const std::vector<ExpressionInfo>& arguments,
     const std::vector<Type>& typeArguments
 ) const {
+
+    for (
+        std::size_t i = 0;
+        i < typeArguments.size();
+        ++i
+    ) {
+    }
+
+    for (
+        std::size_t i = 0;
+        i < arguments.size();
+        ++i
+    ) {
+    }
+
     const ConstructorDeclaration* selected =
         nullptr;
 
@@ -3091,85 +3106,95 @@ BytecodeGenerator::resolveConstructor(
             constructor->parameters.size() !=
             arguments.size()
         ) {
+
             continue;
         }
 
-        int score = 0;
+        bool matches =
+            true;
 
-        bool matches = true;
+        int score =
+            0;
 
         for (
             std::size_t i = 0;
             i < arguments.size();
             ++i
         ) {
-            const Type target =
+            const Type originalParameterType =
+                constructor->parameters[i].type;
+
+            Type parameterType =
                 substituteGenericType(
-                    constructor->parameters[i].type,
+                    originalParameterType,
                     classDeclaration.genericParameters,
                     typeArguments
                 );
 
-            const ExpressionInfo& argument =
-                arguments[i];
+            const bool same =
+                sameType(
+                    parameterType,
+                    arguments[i].type
+                );
 
-            if (
-                argument.isNullLiteral
-            ) {
-                if (
-                    !target.nullable &&
-                    !target.isGenericParameter
-                ) {
-                    matches = false;
-                    break;
-                }
+            const bool assignable =
+                isAssignable(
+                    parameterType,
+                    arguments[i]
+                );
 
-                ++score;
-                continue;
-            }
+            if (!assignable) {
 
-            if (
-                target.isGenericParameter
-            ) {
-                score += 2;
-                continue;
+                matches =
+                    false;
+
+                break;
             }
 
             if (
                 sameType(
-                    target,
-                    argument.type
+                    parameterType,
+                    arguments[i].type
                 )
             ) {
+
                 continue;
             }
 
             if (
-                target.valueType ==
-                    ValueType::Byte &&
-                !target.nullable &&
-                !target.isArray &&
-                argument.type.valueType ==
-                    ValueType::Int &&
-                !argument.type.nullable &&
-                !argument.type.isArray &&
-                argument.integerLiteral.has_value() &&
-                *argument.integerLiteral >= 0 &&
-                *argument.integerLiteral <= 255
+                arguments[i].isNullLiteral
             ) {
                 ++score;
+
                 continue;
             }
 
-            matches = false;
-            break;
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                !parameterType.isArray &&
+                arguments[i].type.valueType ==
+                    ValueType::Int &&
+                !arguments[i].type.nullable &&
+                !arguments[i].type.isArray &&
+                arguments[i].integerLiteral.has_value()
+            ) {
+                ++score;
+
+                continue;
+            }
+
+            ++score;
         }
 
         if (!matches) {
+
             continue;
         }
 
         if (
+            selected == nullptr ||
             score < bestScore
         ) {
             selected =
@@ -3177,75 +3202,41 @@ BytecodeGenerator::resolveConstructor(
 
             bestScore =
                 score;
-
-            continue;
         }
 
-        if (
+        else if (
             score == bestScore
         ) {
+            std::ostringstream message;
+
+            message
+                << "Ambiguous constructor for class '"
+                << classDeclaration.name
+                << "'";
+
             throw std::runtime_error(
-                "Ambiguous constructor call for class '" +
-                classDeclaration.name +
-                "'"
+                message.str()
             );
         }
     }
 
-    if (
-        selected != nullptr
-    ) {
-        return *selected;
-    }
+    if (selected == nullptr) {
 
-    if (
-        classDeclaration.constructors.empty() &&
-        arguments.empty()
-    ) {
-        const auto implicitIt =
-            implicitConstructorDeclarations.find(
-                &classDeclaration
-            );
+        std::ostringstream message;
 
-        if (
-            implicitIt ==
-            implicitConstructorDeclarations.end()
-        ) {
-            throw std::runtime_error(
-                "Internal error: implicit constructor not registered"
-            );
-        }
+        message
+            << "No matching constructor for class '"
+            << classDeclaration.name
+            << "' with "
+            << arguments.size()
+            << " arguments";
 
-        return *implicitIt->second;
-    }
-
-    if (
-        classDeclaration.hasBaseClass
-    ) {
-        const ClassDeclaration& baseClass =
-            lookupClass(
-                classDeclaration.baseClassName
-            );
-
-        return resolveConstructor(
-            baseClass,
-            arguments,
-            typeArguments
+        throw std::runtime_error(
+            message.str()
         );
     }
 
-    std::ostringstream message;
-
-    message
-        << "No matching constructor for class '"
-        << classDeclaration.name
-        << "' with "
-        << arguments.size()
-        << " arguments";
-
-    throw std::runtime_error(
-        message.str()
-    );
+    return *selected;
 }
 
 const FunctionDeclaration&
@@ -5010,14 +5001,36 @@ Type BytecodeGenerator::substituteGenericType(
     if (
         result.elementType != nullptr
     ) {
+        Type elementType =
+            substituteGenericType(
+                *result.elementType,
+                parameters,
+                arguments
+            );
+
         result.elementType =
             std::make_shared<Type>(
-                substituteGenericType(
-                    *result.elementType,
-                    parameters,
-                    arguments
-                )
+                elementType
             );
+
+        if (
+            result.isArray
+        ) {
+            result.valueType =
+                elementType.valueType;
+
+            result.className =
+                elementType.className;
+
+            result.isGenericParameter =
+                elementType.isGenericParameter;
+
+            result.genericParameterName =
+                elementType.genericParameterName;
+
+            result.genericArguments =
+                elementType.genericArguments;
+        }
     }
 
     result.genericArguments =
@@ -5194,6 +5207,40 @@ bool BytecodeGenerator::sameType(
     const Type& right
 ) {
     if (
+        left.nullable !=
+        right.nullable
+    ) {
+        return false;
+    }
+
+    if (
+        left.isArray ||
+        right.isArray
+    ) {
+        if (
+            !left.isArray ||
+            !right.isArray
+        ) {
+            return false;
+        }
+
+        if (
+            left.elementType == nullptr ||
+            right.elementType == nullptr
+        ) {
+            return (
+                left.elementType ==
+                right.elementType
+            );
+        }
+
+        return sameType(
+            *left.elementType,
+            *right.elementType
+        );
+    }
+
+    if (
         left.isGenericParameter ||
         right.isGenericParameter
     ) {
@@ -5208,20 +5255,6 @@ bool BytecodeGenerator::sameType(
     if (
         left.valueType !=
         right.valueType
-    ) {
-        return false;
-    }
-
-    if (
-        left.nullable !=
-        right.nullable
-    ) {
-        return false;
-    }
-
-    if (
-        left.isArray !=
-        right.isArray
     ) {
         return false;
     }
@@ -5246,23 +5279,6 @@ bool BytecodeGenerator::sameType(
         ) {
             return false;
         }
-    }
-
-    if (left.isArray) {
-        if (
-            left.elementType == nullptr ||
-            right.elementType == nullptr
-        ) {
-            return (
-                left.elementType ==
-                right.elementType
-            );
-        }
-
-        return sameType(
-            *left.elementType,
-            *right.elementType
-        );
     }
 
     if (

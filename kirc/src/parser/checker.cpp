@@ -3399,19 +3399,10 @@ TypeChecker::checkNewExpression(
     }
 
     Type objectType;
-
-    objectType.valueType =
-        ValueType::Object;
-
-    objectType.nullable =
-        false;
-
-    objectType.isArray =
-        false;
-
-    objectType.className =
-        classDeclaration.name;
-
+    objectType.valueType = ValueType::Object;
+    objectType.nullable = false;
+    objectType.isArray = false;
+    objectType.className = classDeclaration.name;
     objectType.genericArguments.reserve(
         expression.typeArguments.size()
     );
@@ -3421,16 +3412,37 @@ TypeChecker::checkNewExpression(
         expression.typeArguments
     ) {
         Type resolved =
-            resolveType(
-                argument
-            );
+            resolveType(argument);
 
-        validateType(
-            resolved
-        );
+        validateType(resolved);
 
         objectType.genericArguments.push_back(
             resolved
+        );
+    }
+
+    std::vector<ExpressionInfo> arguments;
+    arguments.reserve(
+        expression.arguments.size()
+    );
+
+    for (
+        const std::unique_ptr<Expression>& argument :
+        expression.arguments
+    ) {
+        if (argument == nullptr) {
+            error(
+                "Constructor argument cannot be null expression"
+            );
+        }
+
+        ExpressionInfo argumentInfo =
+            checkExpression(
+                *argument
+            );
+
+        arguments.push_back(
+            argumentInfo
         );
     }
 
@@ -3444,22 +3456,14 @@ TypeChecker::checkNewExpression(
         const std::unique_ptr<ConstructorDeclaration>& constructor :
         classDeclaration.constructors
     ) {
-        if (constructor == nullptr) {
-            continue;
-        }
 
         if (
             constructor->parameters.size() !=
-            expression.arguments.size()
+            arguments.size()
         ) {
+
             continue;
         }
-
-        std::vector<ExpressionInfo> arguments;
-
-        arguments.reserve(
-            expression.arguments.size()
-        );
 
         bool matches =
             true;
@@ -3469,41 +3473,27 @@ TypeChecker::checkNewExpression(
 
         for (
             std::size_t i = 0;
-            i < expression.arguments.size();
+            i < arguments.size();
             ++i
         ) {
-            const std::unique_ptr<Expression>& argument =
-                expression.arguments[i];
-
-            if (argument == nullptr) {
-                error(
-                    "Constructor argument cannot be null expression"
-                );
-            }
+            const Type originalParameterType =
+                constructor->parameters[i].type;
 
             Type parameterType =
                 substituteClassGenericType(
-                    constructor->parameters[i].type,
+                    originalParameterType,
                     classDeclaration,
                     objectType
                 );
 
-            ExpressionInfo argumentInfo =
-                checkExpression(
-                    *argument,
-                    &parameterType
+            const bool assignable =
+                isAssignable(
+                    parameterType,
+                    arguments[i]
                 );
 
-            arguments.push_back(
-                argumentInfo
-            );
+            if (!assignable) {
 
-            if (
-                !isAssignable(
-                    parameterType,
-                    argumentInfo
-                )
-            ) {
                 matches =
                     false;
 
@@ -3513,16 +3503,18 @@ TypeChecker::checkNewExpression(
             if (
                 sameType(
                     parameterType,
-                    argumentInfo.type
+                    arguments[i].type
                 )
             ) {
+
                 continue;
             }
 
             if (
-                argumentInfo.isNullLiteral
+                arguments[i].isNullLiteral
             ) {
                 ++score;
+
                 continue;
             }
 
@@ -3531,20 +3523,23 @@ TypeChecker::checkNewExpression(
                     ValueType::Byte &&
                 !parameterType.nullable &&
                 !parameterType.isArray &&
-                argumentInfo.type.valueType ==
+                arguments[i].type.valueType ==
                     ValueType::Int &&
-                !argumentInfo.type.nullable &&
-                !argumentInfo.type.isArray &&
-                argumentInfo.integerLiteral.has_value()
+                !arguments[i].type.nullable &&
+                !arguments[i].type.isArray &&
+                arguments[i].integerLiteral.has_value()
             ) {
                 ++score;
+
                 continue;
             }
 
             ++score;
+
         }
 
         if (!matches) {
+
             continue;
         }
 
@@ -3557,11 +3552,8 @@ TypeChecker::checkNewExpression(
 
             bestScore =
                 score;
-
-            continue;
         }
-
-        if (
+        else if (
             score == bestScore
         ) {
             error(
@@ -3572,165 +3564,20 @@ TypeChecker::checkNewExpression(
         }
     }
 
-    if (
-        selected == nullptr
-    ) {
-        if (classDeclaration.hasBaseClass) {
-            const ClassDeclaration& baseClass =
-                lookupClass(
-                    classDeclaration.baseClassName
-                );
+    if (selected == nullptr) {
 
-            const ConstructorDeclaration* baseSelected =
-                nullptr;
-
-            int baseBestScore =
-                std::numeric_limits<int>::max();
-
-            for (
-                const std::unique_ptr<ConstructorDeclaration>& constructor :
-                baseClass.constructors
-            ) {
-                if (constructor == nullptr) {
-                    continue;
-                }
-
-                if (
-                    constructor->parameters.size() !=
-                    expression.arguments.size()
-                ) {
-                    continue;
-                }
-
-                bool matches =
-                    true;
-
-                int score =
-                    0;
-
-                for (
-                    std::size_t i = 0;
-                    i < expression.arguments.size();
-                    ++i
-                ) {
-                    if (
-                        expression.arguments[i] == nullptr
-                    ) {
-                        error(
-                            "Constructor argument cannot be null expression"
-                        );
-                    }
-
-                    Type parameterType =
-                        substituteClassGenericType(
-                            constructor->parameters[i].type,
-                            baseClass,
-                            objectType
-                        );
-
-                    ExpressionInfo argumentInfo =
-                        checkExpression(
-                            *expression.arguments[i],
-                            &parameterType
-                        );
-
-                    if (
-                        !isAssignable(
-                            parameterType,
-                            argumentInfo
-                        )
-                    ) {
-                        matches =
-                            false;
-
-                        break;
-                    }
-
-                    if (
-                        sameType(
-                            parameterType,
-                            argumentInfo.type
-                        )
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        argumentInfo.isNullLiteral
-                    ) {
-                        ++score;
-                        continue;
-                    }
-
-                    if (
-                        parameterType.valueType ==
-                            ValueType::Byte &&
-                        !parameterType.nullable &&
-                        !parameterType.isArray &&
-                        argumentInfo.type.valueType ==
-                            ValueType::Int &&
-                        !argumentInfo.type.nullable &&
-                        !argumentInfo.type.isArray &&
-                        argumentInfo.integerLiteral.has_value()
-                    ) {
-                        ++score;
-                        continue;
-                    }
-
-                    ++score;
-                }
-
-                if (!matches) {
-                    continue;
-                }
-
-                if (
-                    baseSelected == nullptr ||
-                    score < baseBestScore
-                ) {
-                    baseSelected =
-                        constructor.get();
-
-                    baseBestScore =
-                        score;
-
-                    continue;
-                }
-
-                if (
-                    score == baseBestScore
-                ) {
-                    error(
-                        "Ambiguous constructor for base class '" +
-                        baseClass.name +
-                        "'"
-                    );
-                }
-            }
-
-            if (baseSelected != nullptr) {
-                selected =
-                    baseSelected;
-            }
-        }
-    }
-
-    if (
-        selected == nullptr
-    ) {
         error(
             "No matching constructor for class '" +
             classDeclaration.name +
             "' with " +
             std::to_string(
-                expression.arguments.size()
+                arguments.size()
             ) +
             " arguments"
         );
     }
 
     Type result;
-
     result.valueType =
         ValueType::Object;
 
