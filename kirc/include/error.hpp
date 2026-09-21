@@ -201,3 +201,9 @@ std::string formatDiagnostic(
     int column,
     int length = 1
 );
+    DiagnosticSeverity severity,
+    DiagnosticKind kind,
+    int line,
+    int column,
+    const std::string& message
+);
