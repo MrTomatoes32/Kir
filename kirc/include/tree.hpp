@@ -83,6 +83,11 @@ struct ImportDeclaration : Statement {
     std::string path;
 };
 
+struct ExternLibraryDeclaration : Statement {
+    std::string path;
+    std::vector<std::unique_ptr<FunctionDeclaration>> functions;
+};
+
 struct ExpressionStatement : Statement {
     std::unique_ptr<Expression> expression;
 };
@@ -237,6 +242,8 @@ struct FunctionParameter {
 struct FunctionDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
+
+    bool isExtern = false;
 
     std::vector<GenericParameter> genericParameters;
 

@@ -6,6 +6,7 @@ enum class TokenKind {
     Pkg,              // pkg
     Imp,              // imp
     Pub,              // pub
+    Extern,           // extern
 
     Fun,              // fun
     Return,            // return

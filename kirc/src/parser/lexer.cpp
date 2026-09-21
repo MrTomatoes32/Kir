@@ -481,6 +481,9 @@ std::vector<Token> Lexer::tokenize() {
             else if (text == "pub") {
                 kind = TokenKind::Pub;
             }
+            else if (text == "extern") {
+                kind = TokenKind::Extern;
+            }
             else if (text == "fun") {
                 kind = TokenKind::Fun;
             }
