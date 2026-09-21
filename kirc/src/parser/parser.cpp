@@ -1,7 +1,7 @@
 #include "parser.hpp"
+#include "error.hpp"
 
 #include <algorithm>
-#include <stdexcept>
 #include <string>
 
 Parser::Parser(
@@ -12,7 +12,20 @@ Parser::Parser(
 
 const Token& Parser::current() const {
     if (position >= tokens.size()) {
-        throw std::runtime_error(
+        const int line =
+            tokens.empty()
+                ? 1
+                : tokens.back().line;
+
+        const int column =
+            tokens.empty()
+                ? 1
+                : tokens.back().column;
+
+        throw CompilerError(
+            DiagnosticKind::UnexpectedEof,
+            line,
+            column,
             "Unexpected end of input"
         );
     }
@@ -31,7 +44,20 @@ bool Parser::check(TokenKind kind) const {
 
 const Token& Parser::advance() {
     if (isAtEnd()) {
-        throw std::runtime_error(
+        const int line =
+            tokens.empty()
+                ? 1
+                : tokens.back().line;
+
+        const int column =
+            tokens.empty()
+                ? 1
+                : tokens.back().column;
+
+        throw CompilerError(
+            DiagnosticKind::UnexpectedEof,
+            line,
+            column,
             "Unexpected end of input"
         );
     }
@@ -42,12 +68,28 @@ const Token& Parser::advance() {
 const Token& Parser::expect(TokenKind kind) {
     if (!check(kind)) {
         if (isAtEnd()) {
-            throw std::runtime_error(
+            const int line =
+                tokens.empty()
+                    ? 1
+                    : tokens.back().line;
+
+            const int column =
+                tokens.empty()
+                    ? 1
+                    : tokens.back().column;
+
+            throw CompilerError(
+                DiagnosticKind::UnexpectedEof,
+                line,
+                column,
                 "Unexpected end of input"
             );
         }
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
             "Unexpected token: " +
             current().text
         );
@@ -139,7 +181,10 @@ Parser::parseStatement() {
             );
         }
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
             "Expected declaration after pub"
         );
     }
@@ -322,7 +367,10 @@ Parser::parseStatement() {
         return statement;
     }
 
-    throw std::runtime_error(
+    throw CompilerError(
+        DiagnosticKind::UnexpectedToken,
+        current().line,
+        current().column,
         "Unexpected token in statement"
     );
 }
@@ -336,7 +384,10 @@ Parser::parseConstructor(
         expect(TokenKind::Identifier);
 
     if (name.text != className) {
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::InvalidConstructor,
+            name.line,
+            name.column,
             "Constructor name must match class name"
         );
     }
@@ -483,7 +534,10 @@ Parser::parseClass(
                 continue;
             }
 
-            throw std::runtime_error(
+            throw CompilerError(
+                DiagnosticKind::UnexpectedToken,
+                current().line,
+                current().column,
                 "Expected field or method after pub"
             );
         }
@@ -516,7 +570,10 @@ Parser::parseClass(
             continue;
         }
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
             "Expected field, constructor, or method in class"
         );
     }
@@ -636,7 +693,10 @@ Parser::parseEnum(
             break;
         }
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
             "Expected comma or declaration after enum constant"
         );
     }
@@ -698,7 +758,10 @@ Parser::parseEnum(
                 continue;
             }
 
-            throw std::runtime_error(
+            throw CompilerError(
+                DiagnosticKind::UnexpectedToken,
+                current().line,
+                current().column,
                 "Expected field or method after pub in enum"
             );
         }
@@ -807,7 +870,10 @@ Parser::parseEnum(
             continue;
         }
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
             "Expected field, constructor, or method in enum"
         );
     }
@@ -1062,7 +1128,10 @@ Parser::parseComparison() {
                 break;
 
             default:
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidComparison,
+                    current().line,
+                    current().column,
                     "Invalid comparison operator"
                 );
         }
@@ -1215,7 +1284,10 @@ Parser::parseMultiplication() {
                 break;
 
             default:
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidArithmetic,
+                    current().line,
+                    current().column,
                     "Invalid multiplication operator"
                 );
         }
@@ -1451,7 +1523,10 @@ Parser::parsePrimary() {
             value.back() != '"'
         ) {
 
-            throw std::runtime_error(
+            throw CompilerError(
+                DiagnosticKind::InvalidLiteral,
+                current().line,
+                current().column,
                 "Invalid string literal"
             );
         }
@@ -1482,7 +1557,10 @@ Parser::parsePrimary() {
             value.back() != '\''
         ) {
 
-            throw std::runtime_error(
+            throw CompilerError(
+                DiagnosticKind::InvalidLiteral,
+                current().line,
+                current().column,
                 "Invalid char literal"
             );
         }
@@ -1495,7 +1573,10 @@ Parser::parsePrimary() {
 
         if (value.empty()) {
 
-            throw std::runtime_error(
+            throw CompilerError(
+                DiagnosticKind::InvalidLiteral,
+                current().line,
+                current().column,
                 "Char literal cannot be empty"
             );
         }
@@ -1504,7 +1585,10 @@ Parser::parsePrimary() {
 
             if (value.size() != 2) {
 
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidEscape,
+                    current().line,
+                    current().column,
                     "Invalid char escape"
                 );
             }
@@ -1542,7 +1626,10 @@ Parser::parsePrimary() {
                     break;
 
                 default:
-                    throw std::runtime_error(
+                    throw CompilerError(
+                        DiagnosticKind::InvalidEscape,
+                        current().line,
+                        current().column,
                         "Unknown char escape"
                     );
             }
@@ -1609,14 +1696,20 @@ Parser::parsePrimary() {
             }
             else {
 
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
                     "Invalid UTF-8 char literal"
                 );
             }
 
             if (value.size() != length) {
 
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
                     "Char literal must contain exactly one Unicode character"
                 );
             }
@@ -1634,7 +1727,10 @@ Parser::parsePrimary() {
 
                 if ((byte & 0xC0) != 0x80) {
 
-                    throw std::runtime_error(
+                    throw CompilerError(
+                        DiagnosticKind::InvalidLiteral,
+                        current().line,
+                        current().column,
                         "Invalid UTF-8 char literal"
                     );
                 }
@@ -1655,7 +1751,10 @@ Parser::parsePrimary() {
                  codePoint < 0x10000)
             ) {
 
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
                     "Overlong UTF-8 encoding"
                 );
             }
@@ -1665,14 +1764,20 @@ Parser::parsePrimary() {
                 codePoint <= 0xDFFF
             ) {
 
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
                     "UTF-8 char literal is a surrogate"
                 );
             }
 
             if (codePoint > 0x10FFFF) {
 
-                throw std::runtime_error(
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
                     "UTF-8 code point out of range"
                 );
             }
@@ -1748,7 +1853,10 @@ Parser::parsePrimary() {
     }
     else {
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::ExpectedExpression,
+            current().line,
+            current().column,
             "Expected expression"
         );
     }
@@ -1930,7 +2038,10 @@ Parser::parseClassMethod(
 
     if (identifier == nullptr) {
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::ExpectedIdentifier,
+            current().line,
+            current().column,
             "Expected class name before :"
         );
     }
@@ -1978,7 +2089,10 @@ Parser::parseNew() {
     }
     else {
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::ExpectedType,
+            current().line,
+            current().column,
             "Expected type after new"
         );
     }
@@ -1986,7 +2100,10 @@ Parser::parseNew() {
     if (baseType.valueType != ValueType::Object) {
 
         if (!check(TokenKind::LBracket)) {
-            throw std::runtime_error(
+            throw CompilerError(
+                DiagnosticKind::ExpectedToken,
+                current().line,
+                current().column,
                 "Expected array dimension after new type"
             );
         }
@@ -2032,7 +2149,10 @@ Parser::parseNew() {
 
     if (!check(TokenKind::LBracket)) {
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::ExpectedToken,
+            current().line,
+            current().column,
             "Expected array dimension after new type"
         );
     }
@@ -2337,7 +2457,10 @@ Parser::parseAssignment() {
     }
     else {
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::ExpectedToken,
+            current().line,
+            current().column,
             "Expected assignment operator"
         );
     }
@@ -2556,7 +2679,10 @@ Parser::parseGenericParameters() {
     expect(TokenKind::Less);
 
     if (check(TokenKind::Greater)) {
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::InvalidGenericType,
+            current().line,
+            current().column,
             "Generic parameter list cannot be empty"
         );
     }
@@ -2679,7 +2805,10 @@ Type Parser::parseType() {
     }
     else {
 
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::ExpectedType,
+            current().line,
+            current().column,
             "Expected type"
         );
     }
@@ -2741,7 +2870,10 @@ Parser::parseTypeArguments() {
     expect(TokenKind::Less);
 
     if (check(TokenKind::Greater)) {
-        throw std::runtime_error(
+        throw CompilerError(
+            DiagnosticKind::InvalidGenericArgument,
+            current().line,
+            current().column,
             "Generic type argument list cannot be empty"
         );
     }

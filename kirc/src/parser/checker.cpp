@@ -1,4 +1,5 @@
 #include "checker.hpp"
+#include "error.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -7331,8 +7332,10 @@ std::string TypeChecker::constructorSignatureName(
 [[noreturn]] void TypeChecker::error(
     const std::string& message
 ) {
-    throw std::runtime_error(
-        "Type error: " +
-        message
+    throw CompilerError(
+        DiagnosticKind::TypeMismatch,
+        0,
+        0,
+        "Type error: " + message
     );
 }

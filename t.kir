@@ -1,26 +1,3 @@
-fun identity<T>(value: T): T {
-    return value
-}
-
-class Box<T> {
-    let value: T
-
-    Box(value: T) {
-        this.value = value
-    }
-
-    fun get(): T {
-        return this.value
-    }
-}
-
 fun main() {
-    let a = identity<float>(3.14)
-    println(a)
-
-    let box = new Box<float>(2.5)
-    println(box.get())
-
-    let values = new Box<float[]>([1.5, 2.5, 3.5])
-    println(values.get()[1])
+   # hello
 }

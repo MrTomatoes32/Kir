@@ -29,6 +29,68 @@ std::vector<Token> Lexer::tokenize() {
             continue;
         }
 
+        if (current == '#') {
+            if (
+                position + 1 < source.size() &&
+                source[position + 1] == '*'
+            ) {
+                const int startLine = line;
+                const int startColumn = column;
+
+                position += 2;
+                column += 2;
+
+                bool closed = false;
+
+                while (position < source.size()) {
+                    if (
+                        position + 1 < source.size() &&
+                        source[position] == '*' &&
+                        source[position + 1] == '#'
+                    ) {
+                        position += 2;
+                        column += 2;
+                        closed = true;
+                        break;
+                    }
+
+                    if (source[position] == '\n') {
+                        ++position;
+                        ++line;
+                        column = 1;
+                        continue;
+                    }
+
+                    ++position;
+                    ++column;
+                }
+
+                if (!closed) {
+                    throw std::runtime_error(
+                        "Unterminated comment at line " +
+                        std::to_string(startLine) +
+                        ", column " +
+                        std::to_string(startColumn)
+                    );
+                }
+
+                continue;
+            }
+
+            ++position;
+            ++column;
+
+            while (
+                position < source.size() &&
+                source[position] != '\n'
+            ) {
+                ++position;
+                ++column;
+            }
+
+            continue;
+        }
+
         if (std::isdigit(
                 static_cast<unsigned char>(current))) {
 

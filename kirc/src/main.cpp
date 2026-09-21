@@ -2,10 +2,33 @@
 #include "checker.hpp"
 #include "bytecode.hpp"
 #include "encoder.hpp"
+#include "error.hpp"
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
+
+static std::string getSourceLine(
+    const std::filesystem::path& path,
+    int line
+) {
+    std::ifstream file(path);
+
+    if (!file) {
+        return "";
+    }
+
+    std::string sourceLine;
+
+    for (int currentLine = 1; currentLine <= line; ++currentLine) {
+        if (!std::getline(file, sourceLine)) {
+            return "";
+        }
+    }
+
+    return sourceLine;
+}
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
@@ -137,6 +160,29 @@ int main(int argc, char* argv[]) {
             << '\n';
 
         return 0;
+    }
+    catch (
+        const CompilerError& error
+    ) {
+        const std::string sourceLine =
+            getSourceLine(
+                inputPath,
+                error.line()
+            );
+
+        std::cerr
+            << "kirc: compilation failed:\n"
+            << formatDiagnostic(
+                DiagnosticSeverity::Error,
+                error.kind(),
+                error.message(),
+                inputPath.string(),
+                sourceLine,
+                error.line(),
+                error.column()
+            );
+
+        return 1;
     }
     catch (
         const std::exception& error
