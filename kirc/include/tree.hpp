@@ -239,6 +239,7 @@ struct FunctionDeclaration : Statement {
     std::string name;
 
     bool isExtern = false;
+    std::string externLibraryPath;
 
     std::vector<GenericParameter> genericParameters;
 

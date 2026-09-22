@@ -2654,11 +2654,17 @@ Parser::parseExtern() {
                         true
                     );
 
+                auto* functionDeclaration =
+                    static_cast<FunctionDeclaration*>(
+                        function.release()
+                    );
+
+                functionDeclaration->externLibraryPath =
+                    library->path;
+
                 library->functions.push_back(
                     std::unique_ptr<FunctionDeclaration>(
-                        static_cast<FunctionDeclaration*>(
-                            function.release()
-                        )
+                        functionDeclaration
                     )
                 );
 

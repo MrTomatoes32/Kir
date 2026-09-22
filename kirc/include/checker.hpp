@@ -237,6 +237,10 @@ private:
     void checkFunction(
         const FunctionDeclaration& statement
     );
+    
+    void checkExternLibrary(
+        const ExternLibraryDeclaration& statement
+    );
 
     void checkConstructor(
         const ConstructorDeclaration& statement

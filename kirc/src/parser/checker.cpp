@@ -640,23 +640,17 @@ void TypeChecker::collectFunctions(
     const Program& program,
     const std::string& moduleName
 ) {
-    for (
-        const std::unique_ptr<Statement>& statement :
-        program.statements
-    ) {
-        const auto* function =
-            dynamic_cast<const FunctionDeclaration*>(
-                statement.get()
-            );
+    const DeclarationLocation location{
+        program.packageName,
+        moduleName
+    };
+
+    auto registerFunction =
+        [&](const FunctionDeclaration* function) {
 
         if (function == nullptr) {
-            continue;
+            return;
         }
-
-        const DeclarationLocation location{
-            program.packageName,
-            moduleName
-        };
 
         std::vector<FunctionInfo>& overloads =
             functions[function->name];
@@ -716,6 +710,37 @@ void TypeChecker::collectFunctions(
             function,
             location
         );
+    };
+
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        if (
+            const auto* function =
+                dynamic_cast<const FunctionDeclaration*>(
+                    statement.get()
+                )
+        ) {
+            registerFunction(function);
+            continue;
+        }
+
+        if (
+            const auto* library =
+                dynamic_cast<const ExternLibraryDeclaration*>(
+                    statement.get()
+                )
+        ) {
+            for (
+                const std::unique_ptr<FunctionDeclaration>& function :
+                library->functions
+            ) {
+                registerFunction(
+                    function.get()
+                );
+            }
+        }
     }
 }
 
@@ -964,6 +989,16 @@ void TypeChecker::checkStatement(
             )
     ) {
         checkEnum(*value);
+        return;
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const ExternLibraryDeclaration*>(
+                &statement
+            )
+    ) {
+        checkExternLibrary(*value);
         return;
     }
 
@@ -2190,30 +2225,40 @@ void TypeChecker::checkFunction(
         );
     }
 
-    pushScope();
-
-    for (
-        const FunctionParameter& parameter :
-        statement.parameters
-    ) {
-        declareVariable(
-            parameter.name,
-            resolveType(
-                parameter.type
-            )
-        );
+    if (statement.isExtern) {
+        if (!statement.body.empty()) {
+            error(
+                "Extern function cannot have a body: " +
+                statement.name
+            );
+        }
     }
+    else {
+        pushScope();
 
-    for (
-        const std::unique_ptr<Statement>& bodyStatement :
-        statement.body
-    ) {
-        checkStatement(
-            *bodyStatement
-        );
+        for (
+            const FunctionParameter& parameter :
+            statement.parameters
+        ) {
+            declareVariable(
+                parameter.name,
+                resolveType(
+                    parameter.type
+                )
+            );
+        }
+
+        for (
+            const std::unique_ptr<Statement>& bodyStatement :
+            statement.body
+        ) {
+            checkStatement(
+                *bodyStatement
+            );
+        }
+
+        popScope();
     }
-
-    popScope();
 
     currentFunction =
         previousFunction;
@@ -2223,6 +2268,47 @@ void TypeChecker::checkFunction(
 
     currentFunctionGenericParameters =
         previousFunctionGenericParameters;
+}
+
+void TypeChecker::checkExternLibrary(
+    const ExternLibraryDeclaration& statement
+) {
+    if (statement.path.empty()) {
+        error(
+            "Extern library path cannot be empty"
+        );
+    }
+
+    for (
+        const std::unique_ptr<FunctionDeclaration>& function :
+        statement.functions
+    ) {
+        if (function == nullptr) {
+            error(
+                "Extern library contains an invalid function"
+            );
+        }
+
+        if (!function->isExtern) {
+            error(
+                "Function inside extern library must be extern"
+            );
+        }
+
+        if (
+            function->externLibraryPath !=
+            statement.path
+        ) {
+            error(
+                "Extern function library path does not match "
+                "extern library declaration"
+            );
+        }
+
+        checkFunction(
+            *function
+        );
+    }
 }
 
 void TypeChecker::checkConstructor(
