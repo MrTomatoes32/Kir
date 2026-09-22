@@ -83,11 +83,6 @@ struct ImportDeclaration : Statement {
     std::string path;
 };
 
-struct ExternLibraryDeclaration : Statement {
-    std::string path;
-    std::vector<std::unique_ptr<FunctionDeclaration>> functions;
-};
-
 struct ExpressionStatement : Statement {
     std::unique_ptr<Expression> expression;
 };
@@ -251,6 +246,11 @@ struct FunctionDeclaration : Statement {
     bool hasReturnType = false;
     Type returnType;
     std::vector<std::unique_ptr<Statement>> body;
+};
+
+struct ExternLibraryDeclaration : Statement {
+    std::string path;
+    std::vector<std::unique_ptr<FunctionDeclaration>> functions;
 };
 
 struct ConstructorDeclaration : Statement {

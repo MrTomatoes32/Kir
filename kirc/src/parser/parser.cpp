@@ -192,6 +192,10 @@ Parser::parseStatement() {
     if (check(TokenKind::Let)) {
         return parseVariableDeclaration();
     }
+    
+    if (check(TokenKind::Extern)) {
+        return parseExtern();
+    }
 
     if (check(TokenKind::Fun)) {
         return parseFunction();
@@ -2598,8 +2602,94 @@ Parser::parseReturn() {
 }
 
 std::unique_ptr<Statement>
+Parser::parseExtern() {
+    expect(TokenKind::Extern);
+
+    if (check(TokenKind::Fun)) {
+        return parseFunction(
+            Visibility::Private,
+            true
+        );
+    }
+
+    if (check(TokenKind::StringLiteral)) {
+        const Token& pathToken =
+            expect(TokenKind::StringLiteral);
+
+        std::string path =
+            pathToken.text;
+
+        if (
+            path.size() < 2 ||
+            path.front() != '"' ||
+            path.back() != '"'
+        ) {
+            throw CompilerError(
+                DiagnosticKind::InvalidLiteral,
+                pathToken.line,
+                pathToken.column,
+                "Invalid extern library path"
+            );
+        }
+
+        auto library =
+            std::make_unique<ExternLibraryDeclaration>();
+
+        library->path =
+            path.substr(
+                1,
+                path.size() - 2
+            );
+
+        expect(TokenKind::LBrace);
+
+        while (
+            !check(TokenKind::RBrace) &&
+            !isAtEnd()
+        ) {
+            if (check(TokenKind::Fun)) {
+                auto function =
+                    parseFunction(
+                        Visibility::Private,
+                        true
+                    );
+
+                library->functions.push_back(
+                    std::unique_ptr<FunctionDeclaration>(
+                        static_cast<FunctionDeclaration*>(
+                            function.release()
+                        )
+                    )
+                );
+
+                continue;
+            }
+
+            throw CompilerError(
+                DiagnosticKind::UnexpectedToken,
+                current().line,
+                current().column,
+                "Expected extern function"
+            );
+        }
+
+        expect(TokenKind::RBrace);
+
+        return library;
+    }
+
+    throw CompilerError(
+        DiagnosticKind::UnexpectedToken,
+        current().line,
+        current().column,
+        "Expected extern function or library"
+    );
+}
+
+std::unique_ptr<Statement>
 Parser::parseFunction(
-    Visibility visibility
+    Visibility visibility,
+    bool isExtern
 ) {
 
     expect(TokenKind::Fun);
@@ -2615,6 +2705,9 @@ Parser::parseFunction(
 
     function->name =
         name.text;
+    
+    function->isExtern =
+        isExtern;
 
     if (check(TokenKind::Less)) {
         function->genericParameters =
@@ -2664,8 +2757,10 @@ Parser::parseFunction(
             parseReturnType();
     }
 
-    function->body =
-        parseBlock();
+    if (!isExtern) {
+        function->body =
+            parseBlock();
+    }
 
     return function;
 }

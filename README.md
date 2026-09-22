@@ -1,3 +1,3 @@
-[![Logo](./images/logo.png)](https://github.com/MrTomatoes32/Kir)
+![Logo](./images/logo.png)
 
 Kir Programming Language

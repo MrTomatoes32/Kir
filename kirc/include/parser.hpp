@@ -42,6 +42,7 @@ private:
 
     std::unique_ptr<Statement> parsePackage();
     std::unique_ptr<Statement> parseImport();
+    std::unique_ptr<Statement> parseExtern();
 
     std::unique_ptr<Expression> parseExpression();
     std::unique_ptr<Expression> parseLogicalOr();
@@ -86,7 +87,8 @@ private:
     std::unique_ptr<Statement> parseReturn();
 
     std::unique_ptr<Statement> parseFunction(
-        Visibility visibility = Visibility::Private
+        Visibility visibility = Visibility::Private,
+        bool isExtern = false
     );
 
     std::vector<std::unique_ptr<Statement>> parseBlock();
