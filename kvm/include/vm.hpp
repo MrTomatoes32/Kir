@@ -2,6 +2,7 @@
 
 #include "bytecode.hpp"
 #include "gc/gc.hpp"
+#include "kffi.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -107,6 +108,8 @@ private:
 
     std::vector<Frame> callStack;
 
+    KFFI kffi;
+
     GC gc;
 
     void checkRegister(
@@ -143,6 +146,12 @@ private:
         const RegisterValue& value,
         const char* operation
     ) const;
+
+    void invokeExtern(
+        Frame& frame,
+        const Instruction& instruction,
+        const FunctionInfo& function
+    );
 
     void execute(
         Frame& frame,

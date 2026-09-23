@@ -1,11 +1,14 @@
 #include "vm.hpp"
 
+#include <ffi.h>
+
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -146,6 +149,40 @@ ValueType decodeValueType(
     }
 }
 
+ffi_type* getFFIType(
+    ValueType type
+) {
+    switch (type) {
+        case ValueType::Int:
+            return &ffi_type_sint64;
+
+        case ValueType::Float:
+            return &ffi_type_double;
+
+        case ValueType::Byte:
+            return &ffi_type_uint8;
+
+        case ValueType::String:
+            return &ffi_type_pointer;
+
+        case ValueType::Bool:
+            return &ffi_type_uint8;
+
+        case ValueType::Char:
+            return &ffi_type_uint32;
+
+        case ValueType::Object:
+        case ValueType::Array:
+            throw std::runtime_error(
+                "KFFI: object and array types are not supported"
+            );
+    }
+
+    throw std::runtime_error(
+        "KFFI: unknown value type"
+    );
+}
+
 }
 
 void VM::checkRegister(
@@ -178,6 +215,7 @@ const FunctionInfo& VM::getFunction(
         functions[functionIndex];
 
     if (
+        !function.isExtern &&
         function.registerCount <
         function.parameterCount
     ) {
@@ -311,6 +349,385 @@ std::size_t VM::getArrayIndex(
         std::string(operation) +
         " index must be an integer"
     );
+}
+
+void VM::invokeExtern(
+    Frame& frame,
+    const Instruction& instruction,
+    const FunctionInfo& function
+) {
+    if (!function.isExtern) {
+        throw std::runtime_error(
+            "KFFI: function is not extern"
+        );
+    }
+
+    if (
+        function.parameterTypes.size() !=
+        function.parameterCount
+    ) {
+        throw std::runtime_error(
+            "KFFI: function parameter metadata mismatch"
+        );
+    }
+
+    checkRegister(
+        frame,
+        instruction.dst,
+        "CALL destination"
+    );
+
+    if (
+        instruction.src2 > 0 &&
+        static_cast<std::size_t>(
+            instruction.src1
+        ) +
+        instruction.src2 >
+        frame.registers.size()
+    ) {
+        throw std::runtime_error(
+            "Function argument register out of range"
+        );
+    }
+
+    std::vector<ffi_type*> argumentTypes;
+    std::vector<void*> arguments;
+
+    std::vector<std::int64_t> intArguments;
+    std::vector<double> floatArguments;
+    std::vector<std::uint8_t> byteArguments;
+    std::vector<std::uint32_t> charArguments;
+    std::vector<const char*> stringArguments;
+
+    argumentTypes.reserve(
+        function.parameterCount
+    );
+
+    arguments.reserve(
+        function.parameterCount
+    );
+
+    intArguments.reserve(
+        function.parameterCount
+    );
+
+    floatArguments.reserve(
+        function.parameterCount
+    );
+
+    byteArguments.reserve(
+        function.parameterCount
+    );
+
+    charArguments.reserve(
+        function.parameterCount
+    );
+
+    stringArguments.reserve(
+        function.parameterCount
+    );
+
+    for (
+        std::size_t i = 0;
+        i < function.parameterCount;
+        ++i
+    ) {
+        const ValueType type =
+            function.parameterTypes[i];
+
+        RegisterValue& value =
+            frame.registers[
+                instruction.src1 + i
+            ];
+
+        argumentTypes.push_back(
+            getFFIType(type)
+        );
+
+        switch (type) {
+            case ValueType::Int: {
+                const auto* argument =
+                    std::get_if<std::int64_t>(
+                        &value
+                    );
+
+                if (!argument) {
+                    throw std::runtime_error(
+                        "KFFI: extern Int argument type mismatch"
+                    );
+                }
+
+                intArguments.push_back(
+                    *argument
+                );
+
+                arguments.push_back(
+                    &intArguments.back()
+                );
+
+                break;
+            }
+
+            case ValueType::Float: {
+                const auto* argument =
+                    std::get_if<double>(
+                        &value
+                    );
+
+                if (!argument) {
+                    throw std::runtime_error(
+                        "KFFI: extern Float argument type mismatch"
+                    );
+                }
+
+                floatArguments.push_back(
+                    *argument
+                );
+
+                arguments.push_back(
+                    &floatArguments.back()
+                );
+
+                break;
+            }
+
+            case ValueType::Byte: {
+                const auto* argument =
+                    std::get_if<std::uint8_t>(
+                        &value
+                    );
+
+                if (!argument) {
+                    throw std::runtime_error(
+                        "KFFI: extern Byte argument type mismatch"
+                    );
+                }
+
+                byteArguments.push_back(
+                    *argument
+                );
+
+                arguments.push_back(
+                    &byteArguments.back()
+                );
+
+                break;
+            }
+
+            case ValueType::Bool: {
+                const auto* argument =
+                    std::get_if<bool>(
+                        &value
+                    );
+
+                if (!argument) {
+                    throw std::runtime_error(
+                        "KFFI: extern Bool argument type mismatch"
+                    );
+                }
+
+                byteArguments.push_back(
+                    *argument
+                        ? 1
+                        : 0
+                );
+
+                arguments.push_back(
+                    &byteArguments.back()
+                );
+
+                break;
+            }
+
+            case ValueType::Char: {
+                const auto* argument =
+                    std::get_if<char32_t>(
+                        &value
+                    );
+
+                if (!argument) {
+                    throw std::runtime_error(
+                        "KFFI: extern Char argument type mismatch"
+                    );
+                }
+
+                charArguments.push_back(
+                    static_cast<std::uint32_t>(
+                        *argument
+                    )
+                );
+
+                arguments.push_back(
+                    &charArguments.back()
+                );
+
+                break;
+            }
+
+            case ValueType::String: {
+                const auto* argument =
+                    std::get_if<std::string>(
+                        &value
+                    );
+
+                if (!argument) {
+                    throw std::runtime_error(
+                        "KFFI: extern String argument type mismatch"
+                    );
+                }
+
+                stringArguments.push_back(
+                    argument->c_str()
+                );
+
+                arguments.push_back(
+                    &stringArguments.back()
+                );
+
+                break;
+            }
+
+            case ValueType::Object:
+            case ValueType::Array:
+                throw std::runtime_error(
+                    "KFFI: object and array arguments are not supported"
+                );
+        }
+    }
+
+    ffi_type* returnType =
+        &ffi_type_void;
+
+    std::int64_t intResult = 0;
+    double floatResult = 0.0;
+    std::uint8_t byteResult = 0;
+    std::uint32_t charResult = 0;
+    const char* stringResult = nullptr;
+
+    void* result =
+        nullptr;
+
+    if (function.hasReturnType) {
+        returnType =
+            getFFIType(
+                function.returnType
+            );
+
+        switch (function.returnType) {
+            case ValueType::Int:
+                result =
+                    &intResult;
+                break;
+
+            case ValueType::Float:
+                result =
+                    &floatResult;
+                break;
+
+            case ValueType::Byte:
+                result =
+                    &byteResult;
+                break;
+
+            case ValueType::Bool:
+                result =
+                    &byteResult;
+                break;
+
+            case ValueType::Char:
+                result =
+                    &charResult;
+                break;
+
+            case ValueType::String:
+                result =
+                    &stringResult;
+                break;
+
+            case ValueType::Object:
+            case ValueType::Array:
+                throw std::runtime_error(
+                    "KFFI: object and array return types are not supported"
+                );
+        }
+    }
+
+    kffi.invoke(
+        function,
+        returnType,
+        argumentTypes,
+        arguments.empty() ? nullptr : arguments.data(),
+        result
+    );
+
+    if (!function.hasReturnType) {
+        frame.registers[
+            instruction.dst
+        ] =
+            NullValue{};
+
+        return;
+    }
+
+    switch (function.returnType) {
+        case ValueType::Int:
+            frame.registers[
+                instruction.dst
+            ] =
+                intResult;
+            break;
+
+        case ValueType::Float:
+            frame.registers[
+                instruction.dst
+            ] =
+                floatResult;
+            break;
+
+        case ValueType::Byte:
+            frame.registers[
+                instruction.dst
+            ] =
+                byteResult;
+            break;
+
+        case ValueType::Bool:
+            frame.registers[
+                instruction.dst
+            ] =
+                byteResult != 0;
+            break;
+
+        case ValueType::Char:
+            frame.registers[
+                instruction.dst
+            ] =
+                static_cast<char32_t>(
+                    charResult
+                );
+            break;
+
+        case ValueType::String:
+            if (stringResult == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern String function returned null"
+                );
+            }
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::string(
+                    stringResult
+                );
+            break;
+
+        case ValueType::Object:
+        case ValueType::Array:
+            throw std::runtime_error(
+                "KFFI: object and array return types are not supported"
+            );
+    }
 }
 
 void VM::run(
@@ -559,6 +976,20 @@ void VM::run(
                 throw std::runtime_error(
                     "Function argument count mismatch"
                 );
+            }
+
+            if (
+                function.isExtern
+            ) {
+                invokeExtern(
+                    frame,
+                    instruction,
+                    function
+                );
+
+                ++frame.instructionPointer;
+
+                continue;
             }
 
             if (
@@ -1741,7 +2172,7 @@ void VM::execute(
 
             break;
         }
-        
+
         case OpCode::NEGATE: {
             checkRegister(
                 frame,
