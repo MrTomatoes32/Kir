@@ -6,6 +6,51 @@
 #include <string>
 #include <variant>
 
+namespace {
+
+std::uint8_t encodeFunctionValueType(
+    const Type& type
+) {
+    if (type.isArray) {
+        return 7;
+    }
+
+    if (type.isGenericParameter) {
+        throw std::runtime_error(
+            "Generic parameter cannot be encoded as function value type"
+        );
+    }
+
+    switch (type.valueType) {
+        case ValueType::Int:
+            return 0;
+
+        case ValueType::Float:
+            return 1;
+
+        case ValueType::Byte:
+            return 2;
+
+        case ValueType::String:
+            return 3;
+
+        case ValueType::Bool:
+            return 4;
+
+        case ValueType::Char:
+            return 5;
+
+        case ValueType::Object:
+            return 6;
+    }
+
+    throw std::runtime_error(
+        "Unknown function value type"
+    );
+}
+
+}
+
 void Encoder::writeString(
     std::ofstream& output,
     const std::string& value
@@ -346,6 +391,77 @@ void Encoder::write(
         writeString(
             output,
             function.externLibraryPath
+        );
+
+        if (
+            function.parameterTypes.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                "Too many function parameter types"
+            );
+        }
+
+        if (
+            function.parameterTypes.size() !=
+            function.parameterCount
+        ) {
+            throw std::runtime_error(
+                "Function parameter type count mismatch"
+            );
+        }
+
+        const std::uint32_t parameterTypeCount =
+            static_cast<std::uint32_t>(
+                function.parameterTypes.size()
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &parameterTypeCount
+            ),
+            sizeof(parameterTypeCount)
+        );
+
+        for (
+            const Type& type :
+            function.parameterTypes
+        ) {
+            const std::uint8_t value =
+                encodeFunctionValueType(
+                    type
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(
+                    &value
+                ),
+                sizeof(value)
+            );
+        }
+
+        const std::uint8_t returnType =
+            encodeFunctionValueType(
+                function.returnType
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &returnType
+            ),
+            sizeof(returnType)
+        );
+
+        const std::uint8_t hasReturnType =
+            function.hasReturnType
+                ? 1
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &hasReturnType
+            ),
+            sizeof(hasReturnType)
         );
     }
 

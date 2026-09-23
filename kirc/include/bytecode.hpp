@@ -88,6 +88,12 @@ struct FunctionInfo {
     bool isExtern = false;
     std::string externLibraryPath;
 
+    std::vector<Type> parameterTypes;
+
+    Type returnType;
+
+    bool hasReturnType = false;
+
     std::vector<Type> genericArguments;
 
     std::string specializationKey;

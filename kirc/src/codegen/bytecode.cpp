@@ -102,6 +102,54 @@ Bytecode BytecodeGenerator::generate(
         ""
     );
 
+    auto makeObjectType =
+        [](const std::string& name) {
+            Type type;
+
+            type.valueType =
+                ValueType::Object;
+
+            type.className =
+                name;
+
+            return type;
+        };
+
+    auto fillFunctionInfo =
+        [](
+            FunctionInfo& info,
+            const FunctionDeclaration& function,
+            const Type* receiverType
+        ) {
+            if (receiverType != nullptr) {
+                info.parameterTypes.push_back(
+                    *receiverType
+                );
+            }
+
+            info.parameterTypes.reserve(
+                info.parameterTypes.size() +
+                function.parameters.size()
+            );
+
+            for (
+                const auto& parameter :
+                function.parameters
+            ) {
+                info.parameterTypes.push_back(
+                    parameter.type
+                );
+            }
+
+            info.hasReturnType =
+                function.hasReturnType;
+
+            if (info.hasReturnType) {
+                info.returnType =
+                    function.returnType;
+            }
+        };
+
     auto registerClassesFromProgram =
         [this](const Program& module) {
             for (
@@ -132,170 +180,196 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerConstructorsFromProgram =
-    [this](
-        const Program& module,
-        const std::string& moduleName
-    ) {
-        for (
-            const auto& statement :
-            module.statements
+        [this, &makeObjectType](
+            const Program& module,
+            const std::string& moduleName
         ) {
-            const auto* classDeclaration =
-                dynamic_cast<
-                    const ClassDeclaration*
-                >(statement.get());
-
-            if (
-                classDeclaration == nullptr
-            ) {
-                continue;
-            }
-
-            if (
-                classDeclaration->constructors.empty()
-            ) {
-                if (
-                    bytecode.functions.size() >=
-                    std::numeric_limits<
-                        std::uint16_t
-                    >::max()
-                ) {
-                    throw std::runtime_error(
-                        "Function count limit exceeded"
-                    );
-                }
-
-                auto constructor =
-                    std::make_unique<
-                        ConstructorDeclaration
-                    >();
-
-                constructor->name =
-                    classDeclaration->name;
-
-                const ConstructorDeclaration*
-                    constructorPointer =
-                        constructor.get();
-
-                implicitConstructors.push_back(
-                    std::move(constructor)
-                );
-
-                implicitConstructorDeclarations.emplace(
-                    classDeclaration,
-                    constructorPointer
-                );
-
-                const std::uint16_t index =
-                    static_cast<std::uint16_t>(
-                        bytecode.functions.size()
-                    );
-
-                registerConstructor(
-                    *classDeclaration,
-                    *constructorPointer,
-                    index
-                );
-
-                FunctionInfo info;
-
-                info.name =
-                    classDeclaration->name;
-
-                info.address = 0;
-
-                info.parameterCount = 1;
-
-                info.registerCount = 0;
-
-                bytecode.functions.push_back(
-                    std::move(info)
-                );
-
-                constructorLocations.emplace(
-                    constructorPointer,
-                    DeclarationLocation{
-                        module.packageName,
-                        moduleName
-                    }
-                );
-
-                continue;
-            }
-
             for (
-                const auto& constructor :
-                classDeclaration->constructors
+                const auto& statement :
+                module.statements
             ) {
+                const auto* classDeclaration =
+                    dynamic_cast<
+                        const ClassDeclaration*
+                    >(statement.get());
+
                 if (
-                    constructorIndices.contains(
-                        constructor.get()
-                    )
+                    classDeclaration == nullptr
                 ) {
                     continue;
                 }
 
                 if (
-                    bytecode.functions.size() >=
-                    std::numeric_limits<
-                        std::uint16_t
-                    >::max()
+                    classDeclaration->constructors.empty()
                 ) {
-                    throw std::runtime_error(
-                        "Function count limit exceeded"
-                    );
-                }
-
-                if (
-                    constructor->parameters.size() >=
-                    std::numeric_limits<
-                        std::uint8_t
-                    >::max()
-                ) {
-                    throw std::runtime_error(
-                        "Too many constructor parameters"
-                    );
-                }
-
-                const std::uint16_t index =
-                    static_cast<std::uint16_t>(
-                        bytecode.functions.size()
-                    );
-
-                registerConstructor(
-                    *classDeclaration,
-                    *constructor,
-                    index
-                );
-
-                FunctionInfo info;
-
-                info.name =
-                    constructor->name;
-
-                info.address = 0;
-
-                info.parameterCount =
-                    static_cast<std::uint8_t>(
-                        constructor->parameters.size() + 1
-                    );
-
-                info.registerCount = 0;
-
-                bytecode.functions.push_back(
-                    std::move(info)
-                );
-
-                constructorLocations.emplace(
-                    constructor.get(),
-                    DeclarationLocation{
-                        module.packageName,
-                        moduleName
+                    if (
+                        bytecode.functions.size() >=
+                        std::numeric_limits<
+                            std::uint16_t
+                        >::max()
+                    ) {
+                        throw std::runtime_error(
+                            "Function count limit exceeded"
+                        );
                     }
-                );
+
+                    auto constructor =
+                        std::make_unique<
+                            ConstructorDeclaration
+                        >();
+
+                    constructor->name =
+                        classDeclaration->name;
+
+                    const ConstructorDeclaration*
+                        constructorPointer =
+                            constructor.get();
+
+                    implicitConstructors.push_back(
+                        std::move(constructor)
+                    );
+
+                    implicitConstructorDeclarations.emplace(
+                        classDeclaration,
+                        constructorPointer
+                    );
+
+                    const std::uint16_t index =
+                        static_cast<std::uint16_t>(
+                            bytecode.functions.size()
+                        );
+
+                    registerConstructor(
+                        *classDeclaration,
+                        *constructorPointer,
+                        index
+                    );
+
+                    FunctionInfo info;
+
+                    info.name =
+                        classDeclaration->name;
+
+                    info.address = 0;
+
+                    info.parameterCount = 1;
+
+                    info.registerCount = 0;
+
+                    info.parameterTypes.push_back(
+                        makeObjectType(
+                            classDeclaration->name
+                        )
+                    );
+
+                    info.hasReturnType = false;
+
+                    bytecode.functions.push_back(
+                        std::move(info)
+                    );
+
+                    constructorLocations.emplace(
+                        constructorPointer,
+                        DeclarationLocation{
+                            module.packageName,
+                            moduleName
+                        }
+                    );
+
+                    continue;
+                }
+
+                for (
+                    const auto& constructor :
+                    classDeclaration->constructors
+                ) {
+                    if (
+                        constructorIndices.contains(
+                            constructor.get()
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        bytecode.functions.size() >=
+                        std::numeric_limits<
+                            std::uint16_t
+                        >::max()
+                    ) {
+                        throw std::runtime_error(
+                            "Function count limit exceeded"
+                        );
+                    }
+
+                    if (
+                        constructor->parameters.size() >=
+                        std::numeric_limits<
+                            std::uint8_t
+                        >::max()
+                    ) {
+                        throw std::runtime_error(
+                            "Too many constructor parameters"
+                        );
+                    }
+
+                    const std::uint16_t index =
+                        static_cast<std::uint16_t>(
+                            bytecode.functions.size()
+                        );
+
+                    registerConstructor(
+                        *classDeclaration,
+                        *constructor,
+                        index
+                    );
+
+                    FunctionInfo info;
+
+                    info.name =
+                        constructor->name;
+
+                    info.address = 0;
+
+                    info.parameterCount =
+                        static_cast<std::uint8_t>(
+                            constructor->parameters.size() +
+                            1
+                        );
+
+                    info.registerCount = 0;
+
+                    info.parameterTypes.push_back(
+                        makeObjectType(
+                            classDeclaration->name
+                        )
+                    );
+
+                    for (
+                        const auto& parameter :
+                        constructor->parameters
+                    ) {
+                        info.parameterTypes.push_back(
+                            parameter.type
+                        );
+                    }
+
+                    info.hasReturnType = false;
+
+                    bytecode.functions.push_back(
+                        std::move(info)
+                    );
+
+                    constructorLocations.emplace(
+                        constructor.get(),
+                        DeclarationLocation{
+                            module.packageName,
+                            moduleName
+                        }
+                    );
+                }
             }
-        }
-    };
+        };
 
     auto registerEnumsFromProgram =
         [this](const Program& module) {
@@ -327,9 +401,9 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerFunctionsFromProgram =
-        [this](const Program& module) {
+        [this, &fillFunctionInfo](const Program& module) {
             auto registerFunctionDeclaration =
-                [this, &module](
+                [this, &module, &fillFunctionInfo](
                     const FunctionDeclaration& function
                 ) {
                     if (
@@ -391,6 +465,12 @@ Bytecode BytecodeGenerator::generate(
 
                     info.externLibraryPath =
                         function.externLibraryPath;
+
+                    fillFunctionInfo(
+                        info,
+                        function,
+                        nullptr
+                    );
 
                     info.specializationKey =
                         function.name;
@@ -455,7 +535,9 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerMethodsFromProgram =
-        [this](const Program& module) {
+        [this, &makeObjectType, &fillFunctionInfo](
+            const Program& module
+        ) {
             for (
                 const auto& statement :
                 module.statements
@@ -523,10 +605,23 @@ Bytecode BytecodeGenerator::generate(
 
                     info.parameterCount =
                         static_cast<std::uint8_t>(
-                            method->parameters.size() + 1
+                            method->parameters.size() +
+                            1
                         );
 
                     info.registerCount = 0;
+
+                    info.parameterTypes.push_back(
+                        makeObjectType(
+                            classDeclaration->name
+                        )
+                    );
+
+                    fillFunctionInfo(
+                        info,
+                        *method,
+                        nullptr
+                    );
 
                     info.specializationKey =
                         classDeclaration->name +
@@ -546,7 +641,9 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerEnumMethodsFromProgram =
-        [this](const Program& module) {
+        [this, &makeObjectType](
+            const Program& module
+        ) {
             for (
                 const auto& statement :
                 module.statements
@@ -635,10 +732,30 @@ Bytecode BytecodeGenerator::generate(
                         static_cast<std::uint8_t>(
                             enumDeclaration->
                                 constructor->
-                                parameters.size() + 1
+                                parameters.size() +
+                            1
                         );
 
                     info.registerCount = 0;
+
+                    info.parameterTypes.push_back(
+                        makeObjectType(
+                            enumDeclaration->name
+                        )
+                    );
+
+                    for (
+                        const auto& parameter :
+                        enumDeclaration->
+                            constructor->
+                            parameters
+                    ) {
+                        info.parameterTypes.push_back(
+                            parameter.type
+                        );
+                    }
+
+                    info.hasReturnType = false;
 
                     bytecode.functions.push_back(
                         std::move(info)
@@ -708,10 +825,36 @@ Bytecode BytecodeGenerator::generate(
 
                     info.parameterCount =
                         static_cast<std::uint8_t>(
-                            method->parameters.size() + 1
+                            method->parameters.size() +
+                            1
                         );
 
                     info.registerCount = 0;
+
+                    info.parameterTypes.push_back(
+                        makeObjectType(
+                            enumDeclaration->name
+                        )
+                    );
+
+                    for (
+                        const auto& parameter :
+                        method->parameters
+                    ) {
+                        info.parameterTypes.push_back(
+                            parameter.type
+                        );
+                    }
+
+                    info.hasReturnType =
+                        method->hasReturnType;
+
+                    if (
+                        info.hasReturnType
+                    ) {
+                        info.returnType =
+                            method->returnType;
+                    }
 
                     bytecode.functions.push_back(
                         std::move(info)
@@ -908,86 +1051,87 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto generateConstructorsFromProgram =
-    [this](const Program& module) {
-        for (
-            const auto& statement :
-            module.statements
-        ) {
-            const auto* classDeclaration =
-                dynamic_cast<
-                    const ClassDeclaration*
-                >(statement.get());
-
-            if (
-                classDeclaration == nullptr
-            ) {
-                continue;
-            }
-
+        [this](const Program& module) {
             for (
-                const auto& constructor :
-                classDeclaration->constructors
+                const auto& statement :
+                module.statements
             ) {
-                const auto it =
-                    constructorIndices.find(
-                        constructor.get()
-                    );
+                const auto* classDeclaration =
+                    dynamic_cast<
+                        const ClassDeclaration*
+                    >(statement.get());
 
                 if (
-                    it ==
-                    constructorIndices.end()
+                    classDeclaration == nullptr
                 ) {
-                    throw std::runtime_error(
-                        "Internal error: constructor not registered"
+                    continue;
+                }
+
+                for (
+                    const auto& constructor :
+                    classDeclaration->constructors
+                ) {
+                    const auto it =
+                        constructorIndices.find(
+                            constructor.get()
+                        );
+
+                    if (
+                        it ==
+                        constructorIndices.end()
+                    ) {
+                        throw std::runtime_error(
+                            "Internal error: constructor not registered"
+                        );
+                    }
+
+                    generateConstructor(
+                        *constructor,
+                        it->second,
+                        *classDeclaration
                     );
                 }
 
-                generateConstructor(
-                    *constructor,
-                    it->second,
-                    *classDeclaration
-                );
+                if (
+                    classDeclaration->
+                        constructors.empty()
+                ) {
+                    const auto implicitIt =
+                        implicitConstructorDeclarations.find(
+                            classDeclaration
+                        );
+
+                    if (
+                        implicitIt ==
+                        implicitConstructorDeclarations.end()
+                    ) {
+                        throw std::runtime_error(
+                            "Internal error: implicit constructor not registered"
+                        );
+                    }
+
+                    const auto constructorIt =
+                        constructorIndices.find(
+                            implicitIt->second
+                        );
+
+                    if (
+                        constructorIt ==
+                        constructorIndices.end()
+                    ) {
+                        throw std::runtime_error(
+                            "Internal error: implicit constructor index not registered"
+                        );
+                    }
+
+                    generateConstructor(
+                        *implicitIt->second,
+                        constructorIt->second,
+                        *classDeclaration
+                    );
+                }
             }
-
-            if (
-                classDeclaration->constructors.empty()
-            ) {
-                const auto implicitIt =
-                    implicitConstructorDeclarations.find(
-                        classDeclaration
-                    );
-
-                if (
-                    implicitIt ==
-                    implicitConstructorDeclarations.end()
-                ) {
-                    throw std::runtime_error(
-                        "Internal error: implicit constructor not registered"
-                    );
-                }
-
-                const auto constructorIt =
-                    constructorIndices.find(
-                        implicitIt->second
-                    );
-
-                if (
-                    constructorIt ==
-                    constructorIndices.end()
-                ) {
-                    throw std::runtime_error(
-                        "Internal error: implicit constructor index not registered"
-                    );
-                }
-
-                generateConstructor(
-                    *implicitIt->second,
-                    constructorIt->second,
-                    *classDeclaration
-                );
-            }
-        }
-    };
+        };
 
     auto generateMethodsFromProgram =
         [this](const Program& module) {
@@ -1000,7 +1144,9 @@ Bytecode BytecodeGenerator::generate(
                         const ClassDeclaration*
                     >(statement.get());
 
-                if (classDeclaration == nullptr) {
+                if (
+                    classDeclaration == nullptr
+                ) {
                     continue;
                 }
 
@@ -1053,7 +1199,8 @@ Bytecode BytecodeGenerator::generate(
                 );
 
                 if (
-                    enumDeclaration->constructor !=
+                    enumDeclaration->
+                        constructor !=
                     nullptr
                 ) {
                     const auto it =
@@ -1072,7 +1219,8 @@ Bytecode BytecodeGenerator::generate(
                     }
 
                     generateFunction(
-                        *enumDeclaration->constructor,
+                        *enumDeclaration->
+                            constructor,
                         it->second,
                         nullptr,
                         enumDeclaration,
@@ -1272,8 +1420,9 @@ Bytecode BytecodeGenerator::generate(
             );
         }
 
-        const FunctionSpecialization& specialization =
-            it->second;
+        const FunctionSpecialization&
+            specialization =
+                it->second;
 
         generateFunction(
             *specialization.declaration,
