@@ -171,7 +171,7 @@ static ValueType readValueType(
     if (
         value >
         static_cast<std::uint8_t>(
-            ValueType::Object
+            ValueType::Array
         )
     ) {
         throw std::runtime_error(
@@ -219,6 +219,82 @@ static FieldInfo readField(
     }
 
     return field;
+}
+
+static FunctionInfo readFunction(
+    std::ifstream& input
+) {
+    FunctionInfo function;
+
+    function.name =
+        readString(input);
+
+    function.address =
+        readUInt16(input);
+
+    function.parameterCount =
+        readUInt8(input);
+
+    function.registerCount =
+        readUInt8(input);
+
+    const std::uint8_t isExtern =
+        readUInt8(input);
+
+    if (isExtern > 1) {
+        throw std::runtime_error(
+            "Invalid extern flag"
+        );
+    }
+
+    function.isExtern =
+        isExtern != 0;
+
+    function.externLibraryPath =
+        readString(input);
+
+    const std::uint32_t parameterTypeCount =
+        readUInt32(input);
+
+    if (
+        parameterTypeCount !=
+        function.parameterCount
+    ) {
+        throw std::runtime_error(
+            "Function parameter type count mismatch"
+        );
+    }
+
+    function.parameterTypes.reserve(
+        parameterTypeCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < parameterTypeCount;
+        ++i
+    ) {
+        function.parameterTypes.push_back(
+            readValueType(input)
+        );
+    }
+
+    function.returnType =
+        readValueType(input);
+
+    const std::uint8_t hasReturnType =
+        readUInt8(input);
+
+    if (hasReturnType > 1) {
+        throw std::runtime_error(
+            "Invalid return type flag"
+        );
+    }
+
+    function.hasReturnType =
+        hasReturnType != 0;
+
+    return function;
 }
 
 static Bytecode readBytecode(
@@ -342,22 +418,8 @@ static Bytecode readBytecode(
         i < functionCount;
         ++i
     ) {
-        FunctionInfo function;
-
-        function.name =
-            readString(input);
-
-        function.address =
-            readUInt16(input);
-
-        function.parameterCount =
-            readUInt8(input);
-
-        function.registerCount =
-            readUInt8(input);
-
         bytecode.functions.push_back(
-            std::move(function)
+            readFunction(input)
         );
     }
 

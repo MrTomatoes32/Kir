@@ -69,15 +69,6 @@ struct Instruction {
     std::uint16_t operand = 0;
 };
 
-struct FunctionInfo {
-    std::string name;
-
-    std::uint16_t address = 0;
-
-    std::uint8_t parameterCount = 0;
-    std::uint8_t registerCount = 0;
-};
-
 enum class ValueType : std::uint8_t {
     Int,
     Float,
@@ -87,6 +78,23 @@ enum class ValueType : std::uint8_t {
     Char,
     Object,
     Array
+};
+
+struct FunctionInfo {
+    std::string name;
+
+    std::uint16_t address = 0;
+
+    std::uint8_t parameterCount = 0;
+    std::uint8_t registerCount = 0;
+
+    bool isExtern = false;
+    std::string externLibraryPath;
+
+    std::vector<ValueType> parameterTypes;
+
+    ValueType returnType = ValueType::Int;
+    bool hasReturnType = false;
 };
 
 struct FieldInfo {

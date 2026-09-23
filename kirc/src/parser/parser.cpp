@@ -2647,10 +2647,19 @@ Parser::parseExtern() {
             !check(TokenKind::RBrace) &&
             !isAtEnd()
         ) {
+            Visibility visibility =
+                Visibility::Private;
+
+            if (check(TokenKind::Pub)) {
+                advance();
+                visibility =
+                    Visibility::Public;
+            }
+
             if (check(TokenKind::Fun)) {
                 auto function =
                     parseFunction(
-                        Visibility::Private,
+                        visibility,
                         true
                     );
 
@@ -2697,7 +2706,6 @@ Parser::parseFunction(
     Visibility visibility,
     bool isExtern
 ) {
-
     expect(TokenKind::Fun);
 
     const Token& name =
@@ -2711,7 +2719,7 @@ Parser::parseFunction(
 
     function->name =
         name.text;
-    
+
     function->isExtern =
         isExtern;
 
@@ -2723,9 +2731,7 @@ Parser::parseFunction(
     expect(TokenKind::LParen);
 
     if (!check(TokenKind::RParen)) {
-
         while (true) {
-
             const Token& parameterName =
                 expect(TokenKind::Identifier);
 
@@ -2754,10 +2760,10 @@ Parser::parseFunction(
     expect(TokenKind::RParen);
 
     if (check(TokenKind::Colon)) {
-
         advance();
 
-        function->hasReturnType = true;
+        function->hasReturnType =
+            true;
 
         function->returnType =
             parseReturnType();

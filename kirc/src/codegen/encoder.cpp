@@ -332,6 +332,21 @@ void Encoder::write(
             ),
             sizeof(function.registerCount)
         );
+
+        const std::uint8_t isExtern =
+            function.isExtern
+                ? 1
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(&isExtern),
+            sizeof(isExtern)
+        );
+
+        writeString(
+            output,
+            function.externLibraryPath
+        );
     }
 
     if (

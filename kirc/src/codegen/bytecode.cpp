@@ -328,88 +328,129 @@ Bytecode BytecodeGenerator::generate(
 
     auto registerFunctionsFromProgram =
         [this](const Program& module) {
+            auto registerFunctionDeclaration =
+                [this, &module](
+                    const FunctionDeclaration& function
+                ) {
+                    if (
+                        functionIndices.contains(
+                            &function
+                        )
+                    ) {
+                        return;
+                    }
+
+                    if (
+                        bytecode.functions.size() >=
+                        std::numeric_limits<
+                            std::uint16_t
+                        >::max()
+                    ) {
+                        throw std::runtime_error(
+                            "Function count limit exceeded"
+                        );
+                    }
+
+                    if (
+                        function.parameters.size() >
+                        std::numeric_limits<
+                            std::uint8_t
+                        >::max()
+                    ) {
+                        throw std::runtime_error(
+                            "Too many function parameters"
+                        );
+                    }
+
+                    const std::uint16_t index =
+                        static_cast<std::uint16_t>(
+                            bytecode.functions.size()
+                        );
+
+                    registerFunction(
+                        function,
+                        index
+                    );
+
+                    FunctionInfo info;
+
+                    info.name =
+                        function.name;
+
+                    info.address = 0;
+
+                    info.parameterCount =
+                        static_cast<std::uint8_t>(
+                            function.parameters.size()
+                        );
+
+                    info.registerCount = 0;
+
+                    info.isExtern =
+                        function.isExtern;
+
+                    info.externLibraryPath =
+                        function.externLibraryPath;
+
+                    info.specializationKey =
+                        function.name;
+
+                    bytecode.functions.push_back(
+                        std::move(info)
+                    );
+
+                    functionIndices.emplace(
+                        &function,
+                        index
+                    );
+
+                    functionLocations.emplace(
+                        &function,
+                        DeclarationLocation{
+                            module.packageName,
+                            ""
+                        }
+                    );
+                };
+
             for (
                 const auto& statement :
                 module.statements
             ) {
-                const auto* function =
+                if (
+                    const auto* function =
+                        dynamic_cast<
+                            const FunctionDeclaration*
+                        >(statement.get())
+                ) {
+                    registerFunctionDeclaration(
+                        *function
+                    );
+
+                    continue;
+                }
+
+                const auto* library =
                     dynamic_cast<
-                        const FunctionDeclaration*
+                        const ExternLibraryDeclaration*
                     >(statement.get());
 
-                if (function == nullptr) {
+                if (library == nullptr) {
                     continue;
                 }
 
-                if (
-                    functionIndices.contains(
-                        function
-                    )
+                for (
+                    const auto& function :
+                    library->functions
                 ) {
-                    continue;
-                }
-
-                if (
-                    bytecode.functions.size() >=
-                    std::numeric_limits<std::uint16_t>::max()
-                ) {
-                    throw std::runtime_error(
-                        "Function count limit exceeded"
-                    );
-                }
-
-                if (
-                    function->parameters.size() >
-                    std::numeric_limits<std::uint8_t>::max()
-                ) {
-                    throw std::runtime_error(
-                        "Too many function parameters"
-                    );
-                }
-
-                const std::uint16_t index =
-                    static_cast<std::uint16_t>(
-                        bytecode.functions.size()
-                    );
-
-                registerFunction(
-                    *function,
-                    index
-                );
-
-                FunctionInfo info;
-
-                info.name =
-                    function->name;
-
-                info.address = 0;
-
-                info.parameterCount =
-                    static_cast<std::uint8_t>(
-                        function->parameters.size()
-                    );
-
-                info.registerCount = 0;
-
-                info.specializationKey =
-                    function->name;
-
-                bytecode.functions.push_back(
-                    std::move(info)
-                );
-
-                functionIndices.emplace(
-                    function,
-                    index
-                );
-
-                functionLocations.emplace(
-                    function,
-                    DeclarationLocation{
-                        module.packageName,
-                        ""
+                    if (function == nullptr) {
+                        continue;
                     }
-                );
+
+                    registerFunctionDeclaration(
+                        *function
+                    );
+                }
             }
         };
 
@@ -442,7 +483,9 @@ Bytecode BytecodeGenerator::generate(
 
                     if (
                         bytecode.functions.size() >=
-                        std::numeric_limits<std::uint16_t>::max()
+                        std::numeric_limits<
+                            std::uint16_t
+                        >::max()
                     ) {
                         throw std::runtime_error(
                             "Function count limit exceeded"
@@ -451,7 +494,9 @@ Bytecode BytecodeGenerator::generate(
 
                     if (
                         method->parameters.size() >=
-                        std::numeric_limits<std::uint8_t>::max()
+                        std::numeric_limits<
+                            std::uint8_t
+                        >::max()
                     ) {
                         throw std::runtime_error(
                             "Too many method parameters"
@@ -550,7 +595,9 @@ Bytecode BytecodeGenerator::generate(
 
                     if (
                         bytecode.functions.size() >=
-                        std::numeric_limits<std::uint16_t>::max()
+                        std::numeric_limits<
+                            std::uint16_t
+                        >::max()
                     ) {
                         throw std::runtime_error(
                             "Function count limit exceeded"
@@ -561,7 +608,9 @@ Bytecode BytecodeGenerator::generate(
                         enumDeclaration->
                             constructor->
                             parameters.size() >=
-                        std::numeric_limits<std::uint8_t>::max()
+                        std::numeric_limits<
+                            std::uint8_t
+                        >::max()
                     ) {
                         throw std::runtime_error(
                             "Too many enum constructor parameters"
@@ -619,7 +668,9 @@ Bytecode BytecodeGenerator::generate(
 
                     if (
                         bytecode.functions.size() >=
-                        std::numeric_limits<std::uint16_t>::max()
+                        std::numeric_limits<
+                            std::uint16_t
+                        >::max()
                     ) {
                         throw std::runtime_error(
                             "Function count limit exceeded"
@@ -628,7 +679,9 @@ Bytecode BytecodeGenerator::generate(
 
                     if (
                         method->parameters.size() >=
-                        std::numeric_limits<std::uint8_t>::max()
+                        std::numeric_limits<
+                            std::uint8_t
+                        >::max()
                     ) {
                         throw std::runtime_error(
                             "Too many enum method parameters"
@@ -823,6 +876,10 @@ Bytecode BytecodeGenerator::generate(
                     >(statement.get());
 
                 if (function == nullptr) {
+                    continue;
+                }
+
+                if (function->isExtern) {
                     continue;
                 }
 
@@ -1160,6 +1217,14 @@ Bytecode BytecodeGenerator::generate(
 
         if (
             dynamic_cast<
+                const ExternLibraryDeclaration*
+            >(statement.get()) != nullptr
+        ) {
+            continue;
+        }
+
+        if (
+            dynamic_cast<
                 const ClassDeclaration*
             >(statement.get()) != nullptr
         ) {
@@ -1199,7 +1264,8 @@ Bytecode BytecodeGenerator::generate(
             );
 
         if (
-            it == functionSpecializations.end()
+            it ==
+            functionSpecializations.end()
         ) {
             throw std::runtime_error(
                 "Internal error: pending function specialization not registered"
@@ -1325,22 +1391,46 @@ void BytecodeGenerator::collectFunctions(
         const auto& statement :
         program.statements
     ) {
-        const auto* function =
-            dynamic_cast<
-                const FunctionDeclaration*
-            >(statement.get());
+        if (
+            const auto* function =
+                dynamic_cast<
+                    const FunctionDeclaration*
+                >(statement.get())
+        ) {
+            functionLocations.emplace(
+                function,
+                DeclarationLocation{
+                    program.packageName,
+                    moduleName
+                }
+            );
 
-        if (function == nullptr) {
             continue;
         }
 
-        functionLocations.emplace(
-            function,
-            DeclarationLocation{
-                program.packageName,
-                moduleName
+        if (
+            const auto* library =
+                dynamic_cast<
+                    const ExternLibraryDeclaration*
+                >(statement.get())
+        ) {
+            for (
+                const auto& function :
+                library->functions
+            ) {
+                if (function == nullptr) {
+                    continue;
+                }
+
+                functionLocations.emplace(
+                    function.get(),
+                    DeclarationLocation{
+                        program.packageName,
+                        moduleName
+                    }
+                );
             }
-        );
+        }
     }
 }
 
@@ -1473,6 +1563,14 @@ void BytecodeGenerator::generateModule(
 
         if (
             dynamic_cast<
+                const ExternLibraryDeclaration*
+            >(statement.get()) != nullptr
+        ) {
+            continue;
+        }
+
+        if (
+            dynamic_cast<
                 const ClassDeclaration*
             >(statement.get()) != nullptr
         ) {
@@ -1500,6 +1598,20 @@ void BytecodeGenerator::generateFunction(
     const EnumDeclaration* enumDeclaration,
     const std::vector<Type>* genericArguments
 ) {
+    if (statement.isExtern) {
+        bytecode.functions[
+            functionIndex
+        ].isExtern =
+            true;
+
+        bytecode.functions[
+            functionIndex
+        ].externLibraryPath =
+            statement.externLibraryPath;
+
+        return;
+    }
+
     bytecode.functions[
         functionIndex
     ].address =

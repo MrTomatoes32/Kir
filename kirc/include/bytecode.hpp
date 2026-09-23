@@ -85,6 +85,9 @@ struct FunctionInfo {
     std::uint8_t parameterCount = 0;
     std::uint8_t registerCount = 0;
 
+    bool isExtern = false;
+    std::string externLibraryPath;
+
     std::vector<Type> genericArguments;
 
     std::string specializationKey;
