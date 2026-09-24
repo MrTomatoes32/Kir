@@ -73,7 +73,8 @@ int main(int argc, char* argv[]) {
         TypeChecker checker;
 
         checker.check(
-            program
+            program,
+            loader.getModules()
         );
 
         BytecodeGenerator generator;

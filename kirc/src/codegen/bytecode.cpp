@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <filesystem>
 
 namespace {
 
@@ -54,6 +55,60 @@ std::string genericSpecializationName(
     return output.str();
 }
 
+std::string graphModuleName(
+    const Program& program,
+    const std::string& modulePath
+) {
+    const std::string filename =
+        std::filesystem::path(
+            modulePath
+        ).stem().string();
+
+    if (filename.empty()) {
+        return "";
+    }
+
+    std::ostringstream output;
+
+    if (!program.packageName.empty()) {
+        std::size_t start = 0;
+        bool first = true;
+
+        while (start < program.packageName.size()) {
+            const std::size_t separator =
+                program.packageName.find('.', start);
+
+            const std::size_t length =
+                separator == std::string::npos
+                    ? program.packageName.size() - start
+                    : separator - start;
+
+            if (!first) {
+                output << '/';
+            }
+
+            output << program.packageName.substr(
+                start,
+                length
+            );
+
+            first = false;
+
+            if (separator == std::string::npos) {
+                break;
+            }
+
+            start =
+                separator + 1;
+        }
+
+        output << '/';
+    }
+
+    output << filename;
+
+    return output.str();
+}
 }
 
 Bytecode BytecodeGenerator::generate(
@@ -78,6 +133,14 @@ Bytecode BytecodeGenerator::generate(
     >& modules
 ) {
     reset();
+
+    moduleGraph =
+        &modules;
+
+    setModuleContext(
+        program,
+        ""
+    );
 
     collectDeclarations(
         program,
@@ -1162,46 +1225,10 @@ Bytecode BytecodeGenerator::generate(
             mainAddress
         );
 
-    for (
-        const auto& statement :
-        program.statements
-    ) {
-        if (
-            dynamic_cast<
-                const FunctionDeclaration*
-            >(statement.get()) != nullptr
-        ) {
-            continue;
-        }
-
-        if (
-            dynamic_cast<
-                const ExternLibraryDeclaration*
-            >(statement.get()) != nullptr
-        ) {
-            continue;
-        }
-
-        if (
-            dynamic_cast<
-                const ClassDeclaration*
-            >(statement.get()) != nullptr
-        ) {
-            continue;
-        }
-
-        if (
-            dynamic_cast<
-                const EnumDeclaration*
-            >(statement.get()) != nullptr
-        ) {
-            continue;
-        }
-
-        generateStatement(
-            *statement
-        );
-    }
+    generateModule(
+        program,
+        ""
+    );
 
     bytecode.instructions.push_back({
         OpCode::RETURN
@@ -1249,6 +1276,394 @@ Bytecode BytecodeGenerator::generate(
     );
 }
 
+void BytecodeGenerator::setModuleContext(
+    const Program& program,
+    const std::string& moduleName
+) {
+    currentPackageName =
+        program.packageName;
+
+    currentModuleName =
+        moduleName;
+
+    currentImports.clear();
+    currentImportAliases.clear();
+
+    for (
+        const auto& import :
+        program.imports
+    ) {
+        if (import == nullptr) {
+            continue;
+        }
+
+        const std::string resolvedModuleName =
+            resolveImportedModuleName(
+                import->path
+            );
+
+        if (resolvedModuleName.empty()) {
+            throw std::runtime_error(
+                "Imported module not found: " +
+                import->path
+            );
+        }
+
+        currentImports.insert(
+            resolvedModuleName
+        );
+
+        std::string alias;
+
+        if (import->hasAlias) {
+            alias =
+                import->alias;
+        }
+        else {
+            alias =
+                std::filesystem::path(
+                    import->path
+                ).stem().string();
+        }
+
+        if (alias.empty()) {
+            throw std::runtime_error(
+                "Invalid module alias for import: " +
+                import->path
+            );
+        }
+
+        if (
+            currentImportAliases.contains(
+                alias
+            )
+        ) {
+            throw std::runtime_error(
+                "Duplicate module alias: " +
+                alias
+            );
+        }
+
+        currentImportAliases.emplace(
+            alias,
+            resolvedModuleName
+        );
+    }
+}
+
+std::string BytecodeGenerator::resolveImportedModuleName(
+    const std::string& importPath
+) const {
+    if (moduleGraph == nullptr) {
+        return "";
+    }
+
+    std::string expected =
+        importPath;
+
+    if (
+        expected.size() < 4 ||
+        expected.substr(
+            expected.size() - 4
+        ) != ".kir"
+    ) {
+        expected += ".kir";
+    }
+
+    for (
+        const auto& [modulePath, module] :
+        *moduleGraph
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        const std::string normalized =
+            std::filesystem::path(
+                modulePath
+            ).generic_string();
+
+        if (
+            normalized ==
+            expected
+        ) {
+            return graphModuleName(
+                *module,
+                modulePath
+            );
+        }
+
+        const std::string suffix =
+            "/" + expected;
+
+        if (
+            normalized.size() >=
+            suffix.size()
+        ) {
+            const std::size_t offset =
+                normalized.size() -
+                suffix.size();
+
+            if (
+                normalized.compare(
+                    offset,
+                    suffix.size(),
+                    suffix
+                ) == 0
+            ) {
+                return graphModuleName(
+                    *module,
+                    modulePath
+                );
+            }
+        }
+    }
+
+    return "";
+}
+
+const Program& BytecodeGenerator::resolveImportedModule(
+    const std::string& moduleName
+) const {
+    if (moduleGraph == nullptr) {
+        throw std::runtime_error(
+            "Module graph is not available"
+        );
+    }
+
+    for (
+        const auto& [modulePath, module] :
+        *moduleGraph
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        if (
+            graphModuleName(
+                *module,
+                modulePath
+            ) ==
+            moduleName
+        ) {
+            return *module;
+        }
+    }
+
+    throw std::runtime_error(
+        "Imported module not found: " +
+        moduleName
+    );
+}
+
+const FunctionDeclaration&
+BytecodeGenerator::resolveImportedFunction(
+    const Program& module,
+    const std::string& name,
+    const std::vector<ExpressionInfo>& arguments,
+    const std::vector<Type>& typeArguments
+) const {
+    const FunctionDeclaration* selected =
+        nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    std::string moduleName;
+
+    if (moduleGraph != nullptr) {
+        for (
+            const auto& [modulePath, modulePointer] :
+            *moduleGraph
+        ) {
+            if (
+                modulePointer != nullptr &&
+                modulePointer.get() == &module
+            ) {
+                moduleName =
+                    graphModuleName(
+                        module,
+                        modulePath
+                    );
+
+                break;
+            }
+        }
+    }
+
+    auto tryFunction =
+        [&](const FunctionDeclaration* function) {
+            if (function == nullptr) {
+                return;
+            }
+
+            if (
+                function->name != name
+            ) {
+                return;
+            }
+
+            if (
+                function->parameters.size() !=
+                arguments.size()
+            ) {
+                return;
+            }
+
+            if (
+                function->genericParameters.size() !=
+                typeArguments.size()
+            ) {
+                return;
+            }
+
+            if (
+                !canAccess(
+                    function->visibility,
+                    module.packageName,
+                    moduleName,
+                    nullptr
+                )
+            ) {
+                return;
+            }
+
+            int score = 0;
+            bool matches = true;
+
+            for (
+                std::size_t i = 0;
+                i < arguments.size();
+                ++i
+            ) {
+                Type target =
+                    substituteGenericType(
+                        function->parameters[i].type,
+                        function->genericParameters,
+                        typeArguments
+                    );
+
+                const ExpressionInfo& argument =
+                    arguments[i];
+
+                if (
+                    !isAssignable(
+                        target,
+                        argument
+                    )
+                ) {
+                    matches = false;
+                    break;
+                }
+
+                if (
+                    sameType(
+                        target,
+                        argument.type
+                    )
+                ) {
+                    continue;
+                }
+
+                if (
+                    argument.isNullLiteral
+                ) {
+                    ++score;
+                    continue;
+                }
+
+                if (
+                    target.valueType ==
+                        ValueType::Byte &&
+                    !target.nullable &&
+                    !target.isArray &&
+                    argument.type.valueType ==
+                        ValueType::Int &&
+                    !argument.type.nullable &&
+                    !argument.type.isArray &&
+                    argument.integerLiteral.has_value()
+                ) {
+                    ++score;
+                    continue;
+                }
+
+                ++score;
+            }
+
+            if (!matches) {
+                return;
+            }
+
+            if (score < bestScore) {
+                selected =
+                    function;
+
+                bestScore =
+                    score;
+
+                return;
+            }
+
+            if (score == bestScore) {
+                throw std::runtime_error(
+                    "Ambiguous call to overloaded imported function '" +
+                    name +
+                    "' in module '" +
+                    moduleName +
+                    "'"
+                );
+            }
+        };
+
+    for (
+        const auto& statement :
+        module.statements
+    ) {
+        if (
+            const auto* function =
+                dynamic_cast<
+                    const FunctionDeclaration*
+                >(statement.get())
+        ) {
+            tryFunction(
+                function
+            );
+
+            continue;
+        }
+
+        const auto* library =
+            dynamic_cast<
+                const ExternLibraryDeclaration*
+            >(statement.get());
+
+        if (library == nullptr) {
+            continue;
+        }
+
+        for (
+            const auto& function :
+            library->functions
+        ) {
+            tryFunction(
+                function.get()
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        throw std::runtime_error(
+            "No accessible matching overload for imported function '" +
+            name +
+            "' in module '" +
+            moduleName +
+            "'"
+        );
+    }
+
+    return *selected;
+}
+
 void BytecodeGenerator::reset() {
     bytecode = Bytecode{};
 
@@ -1268,6 +1683,13 @@ void BytecodeGenerator::reset() {
     currentEnum = nullptr;
 
     thisRegister = 0;
+
+    currentPackageName.clear();
+    currentModuleName.clear();
+    currentImports.clear();
+    currentImportAliases.clear();
+
+    moduleGraph = nullptr;
 
     functions.clear();
     functionDeclarations.clear();
@@ -1488,26 +1910,10 @@ void BytecodeGenerator::generateModule(
     const Program& program,
     const std::string& moduleName
 ) {
-    currentPackageName =
-        program.packageName;
-
-    currentModuleName =
-        moduleName;
-
-    currentImports.clear();
-
-    for (
-        const auto& import :
-        program.imports
-    ) {
-        if (import == nullptr) {
-            continue;
-        }
-
-        currentImports.insert(
-            import->path
-        );
-    }
+    setModuleContext(
+        program,
+        moduleName
+    );
 
     for (
         const auto& statement :

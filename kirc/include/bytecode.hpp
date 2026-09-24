@@ -99,6 +99,13 @@ struct FunctionInfo {
     std::string specializationKey;
 };
 
+struct BytecodeImport {
+    std::uint16_t functionIndex = 0;
+
+    std::string moduleName;
+    std::string functionName;
+};
+
 struct FieldInfo {
     std::string name;
 
@@ -168,6 +175,8 @@ struct Bytecode {
     std::vector<EnumInfo> enums;
 
     std::vector<ArrayTypeInfo> arrayTypes;
+
+    std::vector<BytecodeImport> imports;
 };
 
 class BytecodeGenerator {
@@ -374,6 +383,36 @@ private:
 
     const EnumDeclaration* currentEnum =
         nullptr;
+
+    const std::unordered_map<
+        std::string,
+        std::unique_ptr<Program>
+    >* moduleGraph = nullptr;
+
+    std::unordered_map<
+        std::string,
+        std::string
+    > currentImportAliases;
+
+    void setModuleContext(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    std::string resolveImportedModuleName(
+        const std::string& importPath
+    ) const;
+
+    const Program& resolveImportedModule(
+        const std::string& moduleName
+    ) const;
+
+    const FunctionDeclaration& resolveImportedFunction(
+        const Program& module,
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments,
+        const std::vector<Type>& typeArguments
+    ) const;
 
     std::uint8_t thisRegister = 0;
 

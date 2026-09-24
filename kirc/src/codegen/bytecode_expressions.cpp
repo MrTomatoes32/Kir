@@ -1340,7 +1340,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     const CallExpression& expression,
     bool allowNoReturn
 ) {
-    if (expression.callee == nullptr) {
+    if (
+        expression.callee == nullptr
+    ) {
         throw std::runtime_error(
             "Call expression requires a callee"
         );
@@ -1358,7 +1360,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         const auto& argument :
         expression.arguments
     ) {
-        if (argument == nullptr) {
+        if (
+            argument == nullptr
+        ) {
             throw std::runtime_error(
                 "Function argument cannot be null"
             );
@@ -1389,8 +1393,44 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             expression.callee.get()
         );
 
+    bool isImportedCall =
+        false;
+
+    std::string importedModuleName;
+
+    if (
+        member != nullptr &&
+        member->object != nullptr
+    ) {
+        if (
+            const auto* identifier =
+                dynamic_cast<
+                    const Identifier*
+                >(
+                    member->object.get()
+                )
+        ) {
+            const auto importIt =
+                currentImportAliases.find(
+                    identifier->name
+                );
+
+            if (
+                importIt !=
+                currentImportAliases.end()
+            ) {
+                isImportedCall =
+                    true;
+
+                importedModuleName =
+                    importIt->second;
+            }
+        }
+    }
+
     const std::uint8_t objectRegister =
-        member != nullptr
+        member != nullptr &&
+        !isImportedCall
             ? generateExpression(
                 *member->object
             )
@@ -1407,6 +1447,26 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         const FunctionDeclaration& function =
             resolveFunction(
                 identifier->name,
+                arguments,
+                expression.typeArguments
+            );
+
+        functionDeclaration =
+            &function;
+    }
+    else if (
+        member != nullptr &&
+        isImportedCall
+    ) {
+        const Program& importedModule =
+            resolveImportedModule(
+                importedModuleName
+            );
+    
+        const FunctionDeclaration& function =
+            resolveImportedFunction(
+                importedModule,
+                member->member,
                 arguments,
                 expression.typeArguments
             );
@@ -1514,9 +1574,165 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     const bool isGenericSpecialization =
         !expression.typeArguments.empty();
 
-    std::uint16_t functionIndex = 0;
+    std::uint16_t functionIndex =
+        0;
 
     if (
+        isImportedCall
+    ) {
+        std::vector<
+            Type
+        > importedParameterTypes;
+
+        importedParameterTypes.reserve(
+            function.parameters.size()
+        );
+
+        for (
+            const auto& parameter :
+            function.parameters
+        ) {
+            importedParameterTypes.push_back(
+                substituteGenericType(
+                    parameter.type,
+                    function.genericParameters,
+                    expression.typeArguments
+                )
+            );
+        }
+
+        const std::string importKey =
+            importedModuleName +
+            "::" +
+            signatureName(
+                function.name,
+                importedParameterTypes
+            );
+
+        bool foundImport =
+            false;
+
+        for (
+            const BytecodeImport& import :
+            bytecode.imports
+        ) {
+            if (
+                import.functionIndex >=
+                bytecode.functions.size()
+            ) {
+                continue;
+            }
+
+            const FunctionInfo& info =
+                bytecode.functions[
+                    import.functionIndex
+                ];
+
+            if (
+                import.moduleName ==
+                    importedModuleName &&
+                import.functionName ==
+                    function.name &&
+                info.specializationKey ==
+                    importKey
+            ) {
+                functionIndex =
+                    import.functionIndex;
+
+                foundImport =
+                    true;
+
+                break;
+            }
+        }
+
+        if (
+            !foundImport
+        ) {
+            if (
+                bytecode.functions.size() >=
+                std::numeric_limits<
+                    std::uint16_t
+                >::max()
+            ) {
+                throw std::runtime_error(
+                    "Function count limit exceeded"
+                );
+            }
+
+            functionIndex =
+                static_cast<
+                    std::uint16_t
+                >(
+                    bytecode.functions.size()
+                );
+
+            FunctionInfo info;
+
+            info.name =
+                function.name;
+
+            info.address =
+                0;
+
+            info.parameterCount =
+                static_cast<
+                    std::uint8_t
+                >(
+                    function.parameters.size()
+                );
+
+            info.registerCount =
+                0;
+
+            info.parameterTypes =
+                importedParameterTypes;
+
+            info.hasReturnType =
+                function.hasReturnType;
+
+            if (
+                function.hasReturnType
+            ) {
+                info.returnType =
+                    substituteGenericType(
+                        function.returnType,
+                        function.genericParameters,
+                        expression.typeArguments
+                    );
+            }
+
+            info.genericArguments =
+                expression.typeArguments;
+
+            info.specializationKey =
+                importKey;
+
+            bytecode.functions.push_back(
+                std::move(
+                    info
+                )
+            );
+
+            BytecodeImport import;
+
+            import.functionIndex =
+                functionIndex;
+
+            import.moduleName =
+                importedModuleName;
+
+            import.functionName =
+                function.name;
+
+            bytecode.imports.push_back(
+                std::move(
+                    import
+                )
+            );
+        }
+    }
+    else if (
         !isGenericSpecialization
     ) {
         if (
@@ -1680,7 +1896,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
         }
         else if (
-            member != nullptr
+            member != nullptr &&
+            !isImportedCall
         ) {
             const ExpressionInfo objectInfo =
                 expressionInfo(
@@ -1708,6 +1925,162 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     expression.typeArguments
                 );
         }
+        else if (
+            member != nullptr &&
+            isImportedCall
+        ) {
+            bool foundImport =
+                false;
+
+            std::vector<
+                Type
+            > importedParameterTypes;
+
+            importedParameterTypes.reserve(
+                function.parameters.size()
+            );
+
+            for (
+                const auto& parameter :
+                function.parameters
+            ) {
+                importedParameterTypes.push_back(
+                    substituteGenericType(
+                        parameter.type,
+                        function.genericParameters,
+                        expression.typeArguments
+                    )
+                );
+            }
+
+            const std::string importKey =
+                importedModuleName +
+                "::" +
+                signatureName(
+                    function.name,
+                    importedParameterTypes
+                );
+
+            for (
+                const BytecodeImport& import :
+                bytecode.imports
+            ) {
+                if (
+                    import.functionIndex >=
+                    bytecode.functions.size()
+                ) {
+                    continue;
+                }
+
+                const FunctionInfo& info =
+                    bytecode.functions[
+                        import.functionIndex
+                    ];
+
+                if (
+                    import.moduleName ==
+                        importedModuleName &&
+                    import.functionName ==
+                        function.name &&
+                    info.specializationKey ==
+                        importKey
+                ) {
+                    functionIndex =
+                        import.functionIndex;
+
+                    foundImport =
+                        true;
+
+                    break;
+                }
+            }
+
+            if (
+                !foundImport
+            ) {
+                if (
+                    bytecode.functions.size() >=
+                    std::numeric_limits<
+                        std::uint16_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Function count limit exceeded"
+                    );
+                }
+
+                functionIndex =
+                    static_cast<
+                        std::uint16_t
+                    >(
+                        bytecode.functions.size()
+                    );
+
+                FunctionInfo info;
+
+                info.name =
+                    function.name;
+
+                info.address =
+                    0;
+
+                info.parameterCount =
+                    static_cast<
+                        std::uint8_t
+                    >(
+                        function.parameters.size()
+                    );
+
+                info.registerCount =
+                    0;
+
+                info.parameterTypes =
+                    importedParameterTypes;
+
+                info.hasReturnType =
+                    function.hasReturnType;
+
+                if (
+                    function.hasReturnType
+                ) {
+                    info.returnType =
+                        substituteGenericType(
+                            function.returnType,
+                            function.genericParameters,
+                            expression.typeArguments
+                        );
+                }
+
+                info.genericArguments =
+                    expression.typeArguments;
+
+                info.specializationKey =
+                    importKey;
+
+                bytecode.functions.push_back(
+                    std::move(
+                        info
+                    )
+                );
+
+                BytecodeImport import;
+
+                import.functionIndex =
+                    functionIndex;
+
+                import.moduleName =
+                    importedModuleName;
+
+                import.functionName =
+                    function.name;
+
+                bytecode.imports.push_back(
+                    std::move(
+                        import
+                    )
+                );
+            }
+        }
         else {
             throw std::runtime_error(
                 "Unsupported generic call target"
@@ -1722,7 +2095,10 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     argumentRegisters.reserve(
         expression.arguments.size() +
         (
-            member != nullptr ||
+            (
+                member != nullptr &&
+                !isImportedCall
+            ) ||
             classMethod != nullptr
                 ? 1
                 : 0
@@ -1730,7 +2106,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     );
 
     if (
-        member != nullptr
+        member != nullptr &&
+        !isImportedCall
     ) {
         argumentRegisters.push_back(
             objectRegister
@@ -1773,7 +2150,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
     if (
         argumentRegisters.size() >
-        std::numeric_limits<std::uint8_t>::max()
+        std::numeric_limits<
+            std::uint8_t
+        >::max()
     ) {
         throw std::runtime_error(
             "Too many function arguments"
@@ -1821,7 +2200,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         OpCode::CALL,
         result,
         argumentBase,
-        static_cast<std::uint8_t>(
+        static_cast<
+            std::uint8_t
+        >(
             callRegisters.size()
         ),
         functionIndex
