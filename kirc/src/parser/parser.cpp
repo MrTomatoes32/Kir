@@ -2072,27 +2072,43 @@ Parser::parseClassMethod(
 
 std::unique_ptr<Expression>
 Parser::parseNew() {
-
     expect(TokenKind::New);
 
     Type baseType;
 
-    if (
-        check(TokenKind::Int) ||
-        check(TokenKind::Float) ||
-        check(TokenKind::Byte) ||
-        check(TokenKind::String) ||
-        check(TokenKind::Bool) ||
-        check(TokenKind::Char) ||
-        check(TokenKind::Identifier)
-    ) {
+    if (check(TokenKind::Int)) {
+        baseType.valueType = ValueType::Int;
+        advance();
+    }
+    else if (check(TokenKind::Float)) {
+        baseType.valueType = ValueType::Float;
+        advance();
+    }
+    else if (check(TokenKind::Byte)) {
+        baseType.valueType = ValueType::Byte;
+        advance();
+    }
+    else if (check(TokenKind::String)) {
+        baseType.valueType = ValueType::String;
+        advance();
+    }
+    else if (check(TokenKind::Bool)) {
+        baseType.valueType = ValueType::Bool;
+        advance();
+    }
+    else if (check(TokenKind::Char)) {
+        baseType.valueType = ValueType::Char;
+        advance();
+    }
+    else if (check(TokenKind::Identifier)) {
+        baseType.valueType = ValueType::Object;
+        baseType.className = advance().text;
 
-        baseType =
-            parseType();
-
+        if (check(TokenKind::Less)) {
+            baseType.genericArguments = parseTypeArguments();
+        }
     }
     else {
-
         throw CompilerError(
             DiagnosticKind::ExpectedType,
             current().line,
@@ -2101,24 +2117,15 @@ Parser::parseNew() {
         );
     }
 
-    if (baseType.valueType != ValueType::Object) {
-
-        if (!check(TokenKind::LBracket)) {
-            throw CompilerError(
-                DiagnosticKind::ExpectedToken,
-                current().line,
-                current().column,
-                "Expected array dimension after new type"
-            );
-        }
+    if (check(TokenKind::Question)) {
+        advance();
+        baseType.nullable = true;
     }
 
     if (
-        baseType.valueType ==
-            ValueType::Object &&
+        baseType.valueType == ValueType::Object &&
         check(TokenKind::LParen)
     ) {
-
         auto newExpression =
             std::make_unique<NewExpression>();
 
@@ -2131,9 +2138,7 @@ Parser::parseNew() {
         expect(TokenKind::LParen);
 
         if (!check(TokenKind::RParen)) {
-
             while (true) {
-
                 newExpression->arguments.push_back(
                     parseExpression()
                 );
@@ -2152,7 +2157,6 @@ Parser::parseNew() {
     }
 
     if (!check(TokenKind::LBracket)) {
-
         throw CompilerError(
             DiagnosticKind::ExpectedToken,
             current().line,
@@ -2168,7 +2172,6 @@ Parser::parseNew() {
         baseType;
 
     while (check(TokenKind::LBracket)) {
-
         advance();
 
         newArray->dimensions.push_back(

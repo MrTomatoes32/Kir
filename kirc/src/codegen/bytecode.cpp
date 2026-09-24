@@ -79,24 +79,6 @@ Bytecode BytecodeGenerator::generate(
 ) {
     reset();
 
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        collectDeclarations(
-            *module,
-            moduleName
-        );
-    }
-
     collectDeclarations(
         program,
         ""
@@ -868,129 +850,26 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        registerClassesFromProgram(
-            *module
-        );
-    }
-
     registerClassesFromProgram(
         program
     );
-
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        registerConstructorsFromProgram(
-            *module,
-            moduleName
-        );
-    }
 
     registerConstructorsFromProgram(
         program,
         ""
     );
 
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        registerEnumsFromProgram(
-            *module
-        );
-    }
-
     registerEnumsFromProgram(
         program
     );
-
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        registerFunctionsFromProgram(
-            *module
-        );
-    }
 
     registerFunctionsFromProgram(
         program
     );
 
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        registerMethodsFromProgram(
-            *module
-        );
-    }
-
     registerMethodsFromProgram(
         program
     );
-
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        registerEnumMethodsFromProgram(
-            *module
-        );
-    }
 
     registerEnumMethodsFromProgram(
         program
@@ -1257,85 +1136,17 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        generateFunctionsFromProgram(
-            *module
-        );
-    }
-
     generateFunctionsFromProgram(
         program
     );
-
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        generateConstructorsFromProgram(
-            *module
-        );
-    }
 
     generateConstructorsFromProgram(
         program
     );
 
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        generateMethodsFromProgram(
-            *module
-        );
-    }
-
     generateMethodsFromProgram(
         program
     );
-
-    for (
-        const auto& [moduleName, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (module.get() == &program) {
-            continue;
-        }
-
-        generateEnumsFromProgram(
-            *module
-        );
-    }
 
     generateEnumsFromProgram(
         program

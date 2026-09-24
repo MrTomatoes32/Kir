@@ -84,11 +84,6 @@ ModuleLoader::load(
 
         loadImports(*program);
 
-        loadSamePackage(
-            *program,
-            absolutePath
-        );
-
         auto [iterator, inserted] =
             modules.emplace(
                 moduleName,
@@ -288,11 +283,6 @@ void ModuleLoader::loadImports(
 
             loadImports(
                 *importedProgram
-            );
-
-            loadSamePackage(
-                *importedProgram,
-                importedPath
             );
 
             modules.emplace(

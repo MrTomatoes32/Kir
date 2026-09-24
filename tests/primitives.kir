@@ -1,0 +1,11 @@
+# all primitives:
+
+fun main() {
+    let a: int = 0 # integer
+    let b: float = 0.0 # float
+    let c: byte = 0 # byte
+    let d: bool = true # boolean(true)
+    let e: bool = false # boolean(false)
+    let f: string = "string" # string
+    let g: char = 'g' # character
+}

@@ -73,16 +73,14 @@ int main(int argc, char* argv[]) {
         TypeChecker checker;
 
         checker.check(
-            program,
-            loader.getModules()
+            program
         );
 
         BytecodeGenerator generator;
 
         const Bytecode bytecode =
             generator.generate(
-                program,
-                loader.getModules()
+                program
             );
 
         std::filesystem::path outputDirectory =

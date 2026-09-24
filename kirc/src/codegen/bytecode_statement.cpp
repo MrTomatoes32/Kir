@@ -301,24 +301,6 @@ void BytecodeGenerator::generateVariableDeclaration(
             ? statement.type
             : info.type;
 
-    if (
-        statement.hasExplicitType &&
-        !isAssignable(
-            statement.type,
-            info
-        )
-    ) {
-        throw std::runtime_error(
-            "Initializer type '" +
-            typeName(info.type) +
-            "' is not assignable to variable '" +
-            statement.name +
-            "' of type '" +
-            typeName(statement.type) +
-            "'"
-        );
-    }
-
     const std::uint8_t valueRegister =
         generateExpression(
             *statement.initializer,
