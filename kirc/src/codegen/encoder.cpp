@@ -466,6 +466,56 @@ void Encoder::write(
     }
 
     if (
+        bytecode.imports.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many imports"
+        );
+    }
+
+    const std::uint32_t importCount =
+        static_cast<std::uint32_t>(
+            bytecode.imports.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&importCount),
+        sizeof(importCount)
+    );
+
+    for (
+        const auto& import :
+        bytecode.imports
+    ) {
+        if (
+            import.functionIndex >=
+            bytecode.functions.size()
+        ) {
+            throw std::runtime_error(
+                "Invalid import function index"
+            );
+        }
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &import.functionIndex
+            ),
+            sizeof(import.functionIndex)
+        );
+
+        writeString(
+            output,
+            import.moduleName
+        );
+
+        writeString(
+            output,
+            import.functionName
+        );
+    }
+
+    if (
         bytecode.classes.size() >
         std::numeric_limits<std::uint32_t>::max()
     ) {

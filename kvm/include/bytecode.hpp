@@ -97,6 +97,13 @@ struct FunctionInfo {
     bool hasReturnType = false;
 };
 
+struct BytecodeImport {
+    std::uint16_t functionIndex = 0;
+
+    std::string moduleName;
+    std::string functionName;
+};
+
 struct FieldInfo {
     std::string name;
 
@@ -129,6 +136,8 @@ struct Bytecode {
     ConstantPool constantPool;
 
     std::vector<FunctionInfo> functions;
+
+    std::vector<BytecodeImport> imports;
 
     std::vector<ClassInfo> classes;
 

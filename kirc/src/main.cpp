@@ -30,6 +30,72 @@ static std::string getSourceLine(
     return sourceLine;
 }
 
+static std::filesystem::path getOutputPath(
+    const std::filesystem::path& sourceRoot,
+    const std::string& modulePath,
+    const Program& program
+) {
+    std::filesystem::path outputDirectory =
+        sourceRoot;
+
+    if (!program.packageName.empty()) {
+        std::size_t start = 0;
+
+        while (
+            start <
+            program.packageName.size()
+        ) {
+            const std::size_t separator =
+                program.packageName.find(
+                    '.',
+                    start
+                );
+
+            const std::size_t length =
+                separator == std::string::npos
+                    ? program.packageName.size() - start
+                    : separator - start;
+
+            const std::string component =
+                program.packageName.substr(
+                    start,
+                    length
+                );
+
+            outputDirectory /=
+                component;
+
+            if (
+                separator ==
+                std::string::npos
+            ) {
+                break;
+            }
+
+            start =
+                separator + 1;
+        }
+    }
+
+    std::filesystem::path outputPath =
+        outputDirectory /
+        std::filesystem::path(modulePath).filename();
+
+    if (
+        outputPath.extension() ==
+        ".kir"
+    ) {
+        outputPath.replace_extension(
+            ".bkir"
+        );
+    }
+    else {
+        outputPath += ".bkir";
+    }
+
+    return outputPath;
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         std::cerr
@@ -79,84 +145,43 @@ int main(int argc, char* argv[]) {
 
         BytecodeGenerator generator;
 
-        const Bytecode bytecode =
-            generator.generate(
-                program
-            );
-
-        std::filesystem::path outputDirectory =
-            sourceRoot;
-
-        if (!program.packageName.empty()) {
-            std::size_t start = 0;
-
-            while (
-                start <
-                program.packageName.size()
-            ) {
-                const std::size_t separator =
-                    program.packageName.find(
-                        '.',
-                        start
-                    );
-
-                const std::size_t length =
-                    separator == std::string::npos
-                        ? program.packageName.size() - start
-                        : separator - start;
-
-                const std::string component =
-                    program.packageName.substr(
-                        start,
-                        length
-                    );
-
-                outputDirectory /=
-                    component;
-
-                if (
-                    separator ==
-                    std::string::npos
-                ) {
-                    break;
-                }
-
-                start =
-                    separator + 1;
-            }
-        }
-
-        std::filesystem::create_directories(
-            outputDirectory
-        );
-
-        std::filesystem::path outputPath =
-            outputDirectory /
-            inputPath.filename();
-
-        if (
-            outputPath.extension() ==
-            ".kir"
+        for (
+            const auto& [modulePath, module] :
+            loader.getModules()
         ) {
-            outputPath.replace_extension(
-                ".bkir"
+            if (module == nullptr) {
+                continue;
+            }
+
+            const Bytecode bytecode =
+                generator.generate(
+                    *module,
+                    loader.getModules()
+                );
+
+            const std::filesystem::path outputPath =
+                getOutputPath(
+                    sourceRoot,
+                    modulePath,
+                    *module
+                );
+
+            std::filesystem::create_directories(
+                outputPath.parent_path()
             );
-        }
-        else {
-            outputPath += ".bkir";
-        }
 
-        Encoder::write(
-            bytecode,
-            outputPath.string()
-        );
+            Encoder::write(
+                bytecode,
+                outputPath.string()
+            );
 
-        std::cout
-            << "Compiled: "
-            << inputPath.string()
-            << " -> "
-            << outputPath.string()
-            << '\n';
+            std::cout
+                << "Compiled: "
+                << modulePath
+                << " -> "
+                << outputPath.string()
+                << '\n';
+        }
 
         return 0;
     }
