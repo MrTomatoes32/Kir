@@ -81,6 +81,8 @@ struct Statement : TreeNode {};
 
 struct ImportDeclaration : Statement {
     std::string path;
+    std::string alias;
+    bool hasAlias = false;
 };
 
 struct ExpressionStatement : Statement {

@@ -133,6 +133,11 @@ private:
 
     std::unordered_set<std::string> currentImports;
 
+    std::unordered_map<
+        std::string,
+        std::string
+    > currentImportAliases;
+
     GenericParameterTable currentClassGenericParameters;
     GenericParameterTable currentFunctionGenericParameters;
 
@@ -237,7 +242,7 @@ private:
     void checkFunction(
         const FunctionDeclaration& statement
     );
-    
+
     void checkExternLibrary(
         const ExternLibraryDeclaration& statement
     );
@@ -340,10 +345,16 @@ private:
         const CallExpression& expression
     );
 
+    ExpressionInfo checkFunctionCallResult(
+        const FunctionDeclaration& function,
+        const std::vector<Type>& typeArguments
+    ) const;
+
     const FunctionDeclaration& resolveFunction(
         const std::string& name,
         const std::vector<ExpressionInfo>& arguments,
-        const std::vector<Type>& typeArguments
+        const std::vector<Type>& typeArguments,
+        const std::string& moduleName = ""
     ) const;
 
     const FunctionDeclaration& resolveMethod(
@@ -490,6 +501,10 @@ private:
         const Program& program,
         const std::string& modulePath
     );
+
+    std::string resolveImportedModuleName(
+        const ImportDeclaration& import
+    ) const;
 
     static bool sameSignature(
         const FunctionDeclaration& left,

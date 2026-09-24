@@ -574,16 +574,40 @@ std::vector<Token> Lexer::tokenize() {
             ++position;
             ++column;
 
-            while (position < source.size() &&
-                   source[position] != '"') {
+            bool closed = false;
+
+            while (position < source.size()) {
+                if (source[position] == '\\') {
+                    ++position;
+                    ++column;
+
+                    if (position >= source.size()) {
+                        break;
+                    }
+
+                    ++position;
+                    ++column;
+                    continue;
+                }
+
+                if (source[position] == '"') {
+                    ++position;
+                    ++column;
+                    closed = true;
+                    break;
+                }
 
                 ++position;
                 ++column;
             }
 
-            if (position < source.size()) {
-                ++position;
-                ++column;
+            if (!closed) {
+                throw std::runtime_error(
+                    "Unterminated string literal at line " +
+                    std::to_string(line) +
+                    ", column " +
+                    std::to_string(startColumn)
+                );
             }
 
             tokens.push_back({

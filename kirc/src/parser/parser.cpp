@@ -135,6 +135,23 @@ std::unique_ptr<Program> Parser::parse() {
         import->path =
             parseQualifiedName();
 
+        if (
+            current().kind == TokenKind::Identifier &&
+            current().text == "as"
+        ) {
+
+            advance();
+
+            const Token& alias =
+                expect(TokenKind::Identifier);
+
+            import->alias =
+                alias.text;
+
+            import->hasAlias =
+                true;
+        }
+
         program->imports.push_back(
             std::move(import)
         );
@@ -1514,7 +1531,6 @@ Parser::parsePrimary() {
     else if (
         check(TokenKind::StringLiteral)
     ) {
-
         auto string =
             std::make_unique<StringLiteral>();
 
@@ -1526,7 +1542,6 @@ Parser::parsePrimary() {
             value.front() != '"' ||
             value.back() != '"'
         ) {
-
             throw CompilerError(
                 DiagnosticKind::InvalidLiteral,
                 current().line,
@@ -1535,15 +1550,69 @@ Parser::parsePrimary() {
             );
         }
 
-        string->value =
-            value.substr(
-                1,
-                value.size() - 2
-            );
+        value = value.substr(
+            1,
+            value.size() - 2
+        );
 
-        expression =
-            std::move(string);
+        std::string decoded;
 
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            if (value[i] != '\\') {
+                decoded += value[i];
+                continue;
+            }
+
+            if (i + 1 >= value.size()) {
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
+                    "Invalid escape sequence"
+                );
+            }
+
+            const char escape = value[++i];
+
+            switch (escape) {
+                case 'n':
+                    decoded += '\n';
+                    break;
+
+                case 't':
+                    decoded += '\t';
+                    break;
+
+                case '"':
+                    decoded += '"';
+                    break;
+
+                case '\\':
+                    decoded += '\\';
+                    break;
+
+                case 'b':
+                    decoded += '\b';
+                    break;
+
+                case 'r':
+                    decoded += '\r';
+                    break;
+
+                default:
+                    throw CompilerError(
+                        DiagnosticKind::InvalidLiteral,
+                        current().line,
+                        current().column,
+                        "Unknown escape sequence: \\" +
+                        std::string(1, escape)
+                    );
+            }
+        }
+
+        string->value = std::move(decoded);
+
+        expression = std::move(string);
     }
     else if (
         check(TokenKind::CharLiteral)
@@ -3012,22 +3081,28 @@ Type Parser::parseReturnType() {
 
 std::string Parser::parseQualifiedName() {
 
-    const Token& first =
-        expect(TokenKind::Identifier);
+    const Token& pathToken =
+        expect(TokenKind::StringLiteral);
 
-    std::string name =
-        first.text;
+    std::string path =
+        pathToken.text;
 
-    while (check(TokenKind::Slash)) {
+    if (
+        path.size() < 2 ||
+        path.front() != '"' ||
+        path.back() != '"'
+    ) {
 
-        advance();
-
-        const Token& part =
-            expect(TokenKind::Identifier);
-
-        name += "/";
-        name += part.text;
+        throw CompilerError(
+            DiagnosticKind::InvalidLiteral,
+            pathToken.line,
+            pathToken.column,
+            "Invalid module path"
+        );
     }
 
-    return name;
+    return path.substr(
+        1,
+        path.size() - 2
+    );
 }
