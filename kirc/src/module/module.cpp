@@ -160,12 +160,66 @@ ModuleLoader::resolveModulePath(
             break;
         }
 
-        start = separator + 1;
+        start =
+            separator + 1;
     }
 
-    path += ".kir";
+    return resolveModuleCandidate(path);
+}
 
-    return path.lexically_normal();
+std::filesystem::path
+ModuleLoader::resolveModuleCandidate(
+    const std::filesystem::path& path
+) const {
+    if (!path.extension().empty()) {
+        if (
+            path.extension() != ".kir" &&
+            path.extension() != ".bkir"
+        ) {
+            throw std::runtime_error(
+                "Unsupported module extension: " +
+                path.extension().string()
+            );
+        }
+
+        if (
+            std::filesystem::is_regular_file(path)
+        ) {
+            return path.lexically_normal();
+        }
+
+        throw std::runtime_error(
+            "Module file not found: " +
+            path.string()
+        );
+    }
+
+    const std::filesystem::path sourcePath =
+        path.string() + ".kir";
+
+    if (
+        std::filesystem::is_regular_file(
+            sourcePath
+        )
+    ) {
+        return sourcePath.lexically_normal();
+    }
+
+    const std::filesystem::path binaryPath =
+        path.string() + ".bkir";
+
+    if (
+        std::filesystem::is_regular_file(
+            binaryPath
+        )
+    ) {
+        return binaryPath.lexically_normal();
+    }
+
+    throw std::runtime_error(
+        "Module file not found: " +
+        path.string()
+    );
 }
 
 std::string

@@ -979,6 +979,17 @@ std::string TypeChecker::resolveImportedModuleName(
         return "";
     }
 
+    std::string expected =
+        import.path;
+
+    const std::filesystem::path importPath(
+        expected
+    );
+
+    if (importPath.extension().empty()) {
+        expected += ".kir";
+    }
+
     for (
         const auto& [modulePath, module] :
         *moduleGraph
@@ -993,18 +1004,6 @@ std::string TypeChecker::resolveImportedModuleName(
 
         const std::string normalized =
             path.generic_string();
-
-        std::string expected =
-            import.path;
-
-        if (
-            expected.size() < 4 ||
-            expected.substr(
-                expected.size() - 4
-            ) != ".kir"
-        ) {
-            expected += ".kir";
-        }
 
         if (
             normalized == expected

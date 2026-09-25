@@ -23,7 +23,8 @@ public:
         std::unique_ptr<Program>
     >& getModules() const;
 
-    const std::filesystem::path& getSourceRoot() const;
+    const std::filesystem::path&
+    getSourceRoot() const;
 
 private:
     std::filesystem::path sourceRoot;
@@ -42,6 +43,10 @@ private:
 
     std::filesystem::path resolveModulePath(
         const std::string& importPath
+    ) const;
+
+    std::filesystem::path resolveModuleCandidate(
+        const std::filesystem::path& path
     ) const;
 
     std::string normalizeModuleName(
