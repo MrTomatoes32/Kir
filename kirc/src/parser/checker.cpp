@@ -1413,12 +1413,20 @@ std::string TypeChecker::resolveImportedModuleName(
 
     std::cerr
         << "[checker] moduleGraph = "
-        << (moduleGraph != nullptr ? "yes" : "no")
+        << (
+            moduleGraph != nullptr
+                ? "yes"
+                : "no"
+        )
         << "\n";
 
     std::cerr
         << "[checker] moduleInfoGraph = "
-        << (moduleInfoGraph != nullptr ? "yes" : "no")
+        << (
+            moduleInfoGraph != nullptr
+                ? "yes"
+                : "no"
+        )
         << "\n";
 
     if (
@@ -1429,6 +1437,7 @@ std::string TypeChecker::resolveImportedModuleName(
             << "[checker] FAILED to resolve import '"
             << import.path
             << "'\n";
+
         return "";
     }
 
@@ -1468,8 +1477,7 @@ std::string TypeChecker::resolveImportedModuleName(
             importPath.extension() == ".kir" ||
             importPath.extension() == ".bkir"
         ) {
-            std::filesystem::path
-            withoutExtension =
+            std::filesystem::path withoutExtension =
                 importPath;
 
             withoutExtension.replace_extension();
@@ -1538,19 +1546,43 @@ std::string TypeChecker::resolveImportedModuleName(
                     continue;
                 }
 
-                if (
-                    !matchesPath(
+                const bool match =
+                    matchesPath(
                         modulePath,
                         expected
+                    );
+
+                std::cerr
+                    << "[checker] moduleGraph "
+                    << "modulePath='"
+                    << modulePath
+                    << "' expected='"
+                    << expected
+                    << "' match="
+                    << (
+                        match
+                            ? "YES"
+                            : "NO"
                     )
-                ) {
+                    << "\n";
+
+                if (!match) {
                     continue;
                 }
 
-                return moduleNameFromProgram(
-                    *module,
-                    modulePath
-                );
+                const std::string moduleName =
+                    moduleNameFromProgram(
+                        *module,
+                        modulePath
+                    );
+
+                std::cerr
+                    << "[checker] moduleGraph "
+                    << "MATCH -> '"
+                    << moduleName
+                    << "'\n";
+
+                return moduleName;
             }
         }
     }
@@ -1569,47 +1601,73 @@ std::string TypeChecker::resolveImportedModuleName(
                 moduleInfo.moduleName.empty()
             ) {
                 std::cerr
-                    << "  key='"
+                    << "[checker] empty moduleName "
+                    << "for key='"
                     << modulePath
-                    << "' moduleName='"
-                    << moduleInfo.moduleName
                     << "'\n";
-                continue;
-            }
 
-            if (
-                moduleInfo.moduleName ==
-                normalizedImport ||
-                moduleInfo.moduleName ==
-                stem
-            ) {
-                return moduleInfo.moduleName;
+                continue;
             }
 
             for (
                 const std::string& expected :
                 expectedNames
             ) {
-                if (
+                const bool pathMatch =
                     matchesPath(
                         modulePath,
                         expected
+                    );
+
+                std::cerr
+                    << "[checker] checking "
+                    << "modulePath='"
+                    << modulePath
+                    << "' expected='"
+                    << expected
+                    << "' moduleName='"
+                    << moduleInfo.moduleName
+                    << "' match="
+                    << (
+                        pathMatch
+                            ? "YES"
+                            : "NO"
                     )
-                ) {
+                    << "\n";
+
+                if (pathMatch) {
+                    std::cerr
+                        << "[checker] moduleInfo "
+                        << "MATCH -> '"
+                        << moduleInfo.moduleName
+                        << "'\n";
+
                     return moduleInfo.moduleName;
                 }
 
-                if (
+                const bool moduleNameMatch =
                     matchesPath(
                         moduleInfo.moduleName,
                         expected
-                    )
-                ) {
+                    );
+
+                if (moduleNameMatch) {
+                    std::cerr
+                        << "[checker] moduleInfo "
+                        << "NAME MATCH -> '"
+                        << moduleInfo.moduleName
+                        << "'\n";
+
                     return moduleInfo.moduleName;
                 }
             }
         }
     }
+
+    std::cerr
+        << "[checker] FAILED to resolve import '"
+        << import.path
+        << "'\n";
 
     return "";
 }

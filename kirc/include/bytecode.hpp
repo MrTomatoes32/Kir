@@ -179,6 +179,8 @@ struct Bytecode {
     std::vector<BytecodeImport> imports;
 };
 
+struct ModuleInfo;
+
 class BytecodeGenerator {
 public:
     BytecodeGenerator() = default;
@@ -194,6 +196,19 @@ public:
             std::unique_ptr<Program>
         >& modules
     );
+
+    Bytecode generate(
+        const Program& program,
+        const std::unordered_map<
+            std::string,
+            std::unique_ptr<Program>
+        >& modules,
+        const std::unordered_map<
+            std::string,
+            ModuleInfo
+        >& moduleInfos
+    );
+
     static std::string typeName(
         const Type& type
     );
@@ -388,6 +403,11 @@ private:
         std::string,
         std::unique_ptr<Program>
     >* moduleGraph = nullptr;
+
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >* moduleInfoGraph = nullptr;
 
     std::unordered_map<
         std::string,

@@ -188,7 +188,8 @@ int main(
             const Bytecode bytecode =
                 generator.generate(
                     *module,
-                    loader.getModules()
+                    loader.getModules(),
+                    loader.getModuleInfos()
                 );
 
             const std::filesystem::path outputPath =
