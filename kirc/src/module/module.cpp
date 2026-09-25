@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -1121,6 +1122,26 @@ ModuleLoader::load(
 
         loadImports(*program);
 
+        std::cerr
+            << "[loader] after loadImports:"
+            << " modules="
+            << modules.size()
+            << " moduleInfos="
+            << moduleInfos.size()
+            << "\n";
+
+        for (
+            const auto& [name, info] :
+            moduleInfos
+        ) {
+            std::cerr
+                << "[loader] moduleInfo key='"
+                << name
+                << "' moduleName='"
+                << info.moduleName
+                << "'\n";
+        }
+
         auto [iterator, inserted] =
             modules.emplace(
                 moduleName,
@@ -1327,16 +1348,47 @@ ModuleLoader::parseFile(
 void ModuleLoader::loadImports(
     Program& program
 ) {
+    std::cerr
+        << "[loader] loadImports() imports="
+        << program.imports.size()
+        << "\n";
+
     for (
         const std::unique_ptr<ImportDeclaration>& import :
         program.imports
     ) {
+        std::cerr
+            << "[loader] import.path='"
+            << import->path
+            << "'\n";
+
         validateImport(*import);
 
         const std::filesystem::path importedPath =
             resolveModulePath(
                 import->path
             );
+
+        std::cerr
+            << "[loader] resolved path='"
+            << importedPath.string()
+            << "'\n";
+
+        std::cerr
+            << "[loader] exists="
+            << (
+                std::filesystem::exists(
+                    importedPath
+                )
+                    ? "yes"
+                    : "no"
+            )
+            << "\n";
+
+        std::cerr
+            << "[loader] extension='"
+            << importedPath.extension().string()
+            << "'\n";
 
         const std::string moduleName =
             normalizeModuleName(
@@ -1396,8 +1448,22 @@ void ModuleLoader::loadImports(
                         moduleName
                     );
 
+                std::cerr
+                    << "[loader] readModuleInfo OK"
+                    << " moduleName='"
+                    << moduleInfo.moduleName
+                    << "'"
+                    << " functions="
+                    << moduleInfo.functions.size()
+                    << "\n";
+
                 moduleInfos[moduleName] =
                     std::move(moduleInfo);
+
+                std::cerr
+                    << "[loader] moduleInfos size="
+                    << moduleInfos.size()
+                    << "\n";
 
                 loadingStack.pop_back();
 

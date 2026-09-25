@@ -7,6 +7,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <iostream>
 
 namespace {
 
@@ -1405,74 +1406,119 @@ std::string TypeChecker::moduleNameFromPath(
 std::string TypeChecker::resolveImportedModuleName(
     const ImportDeclaration& import
 ) const {
+    std::cerr
+        << "[checker] import.path = '"
+        << import.path
+        << "'\n";
+
+    std::cerr
+        << "[checker] moduleGraph = "
+        << (moduleGraph != nullptr ? "yes" : "no")
+        << "\n";
+
+    std::cerr
+        << "[checker] moduleInfoGraph = "
+        << (moduleInfoGraph != nullptr ? "yes" : "no")
+        << "\n";
+
     if (
         moduleGraph == nullptr &&
         moduleInfoGraph == nullptr
     ) {
+        std::cerr
+            << "[checker] FAILED to resolve import '"
+            << import.path
+            << "'\n";
         return "";
     }
-
-    std::vector<std::string> expectedNames;
 
     const std::filesystem::path importPath(
         import.path
     );
 
+    std::vector<std::string> expectedNames;
+
+    const std::string normalizedImport =
+        importPath.generic_string();
+
+    const std::string stem =
+        importPath.stem().string();
+
     if (
         importPath.extension().empty()
     ) {
         expectedNames.push_back(
-            import.path + ".kir"
+            normalizedImport
         );
 
         expectedNames.push_back(
-            import.path + ".bkir"
+            normalizedImport + ".kir"
+        );
+
+        expectedNames.push_back(
+            normalizedImport + ".bkir"
         );
     }
     else {
         expectedNames.push_back(
-            import.path
+            normalizedImport
         );
+
+        if (
+            importPath.extension() == ".kir" ||
+            importPath.extension() == ".bkir"
+        ) {
+            std::filesystem::path
+            withoutExtension =
+                importPath;
+
+            withoutExtension.replace_extension();
+
+            expectedNames.push_back(
+                withoutExtension.generic_string()
+            );
+        }
     }
 
-    auto matches =
+    auto matchesPath =
         [](
-            const std::string& modulePath,
+            const std::string& actual,
             const std::string& expected
         ) {
-            const std::string normalized =
+            const std::string normalizedActual =
                 std::filesystem::path(
-                    modulePath
+                    actual
+                ).generic_string();
+
+            const std::string normalizedExpected =
+                std::filesystem::path(
+                    expected
                 ).generic_string();
 
             if (
-                normalized ==
-                expected
+                normalizedActual ==
+                normalizedExpected
             ) {
                 return true;
             }
 
             const std::string suffix =
-                "/" + expected;
+                "/" +
+                normalizedExpected;
 
             if (
-                normalized.size() <
+                normalizedActual.size() <
                 suffix.size()
             ) {
                 return false;
             }
 
-            const std::size_t offset =
-                normalized.size() -
-                suffix.size();
-
-            return (
-                normalized.compare(
-                    offset,
+            return normalizedActual.compare(
+                normalizedActual.size() -
                     suffix.size(),
-                    suffix
-                ) == 0
-            );
+                suffix.size(),
+                suffix
+            ) == 0;
         };
 
     if (
@@ -1493,7 +1539,7 @@ std::string TypeChecker::resolveImportedModuleName(
                 }
 
                 if (
-                    !matches(
+                    !matchesPath(
                         modulePath,
                         expected
                     )
@@ -1509,33 +1555,58 @@ std::string TypeChecker::resolveImportedModuleName(
         }
     }
 
+    std::cerr
+        << "[checker] moduleInfoGraph entries:\n";
+
     if (
         moduleInfoGraph != nullptr
     ) {
         for (
-            const std::string& expected :
-            expectedNames
+            const auto& [modulePath, moduleInfo] :
+            *moduleInfoGraph
         ) {
+            if (
+                moduleInfo.moduleName.empty()
+            ) {
+                std::cerr
+                    << "  key='"
+                    << modulePath
+                    << "' moduleName='"
+                    << moduleInfo.moduleName
+                    << "'\n";
+                continue;
+            }
+
+            if (
+                moduleInfo.moduleName ==
+                normalizedImport ||
+                moduleInfo.moduleName ==
+                stem
+            ) {
+                return moduleInfo.moduleName;
+            }
+
             for (
-                const auto& [modulePath, moduleInfo] :
-                *moduleInfoGraph
+                const std::string& expected :
+                expectedNames
             ) {
                 if (
-                    !matches(
+                    matchesPath(
                         modulePath,
                         expected
                     )
                 ) {
-                    continue;
-                }
-
-                if (
-                    !moduleInfo.moduleName.empty()
-                ) {
                     return moduleInfo.moduleName;
                 }
 
-                return modulePath;
+                if (
+                    matchesPath(
+                        moduleInfo.moduleName,
+                        expected
+                    )
+                ) {
+                    return moduleInfo.moduleName;
+                }
             }
         }
     }
