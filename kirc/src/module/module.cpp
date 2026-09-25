@@ -9,6 +9,418 @@
 #include <stdexcept>
 #include <utility>
 
+static ModuleInfo createModuleInfo(
+    const Program& program,
+    const std::string& moduleName
+) {
+    ModuleInfo info;
+
+    info.moduleName =
+        moduleName;
+
+    for (
+        const auto& statement :
+        program.statements
+    ) {
+        if (
+            const auto* function =
+                dynamic_cast<
+                    const FunctionDeclaration*
+                >(statement.get())
+        ) {
+            FunctionInfo functionInfo;
+
+            functionInfo.name =
+                function->name;
+
+            functionInfo.parameterCount =
+                static_cast<std::uint8_t>(
+                    function->parameters.size()
+                );
+
+            functionInfo.isExtern =
+                function->isExtern;
+
+            functionInfo.externLibraryPath =
+                function->externLibraryPath;
+
+            functionInfo.parameterTypes.reserve(
+                function->parameters.size()
+            );
+
+            for (
+                const auto& parameter :
+                function->parameters
+            ) {
+                functionInfo.parameterTypes.push_back(
+                    parameter.type
+                );
+            }
+
+            functionInfo.hasReturnType =
+                function->hasReturnType;
+
+            if (function->hasReturnType) {
+                functionInfo.returnType =
+                    function->returnType;
+            }
+
+            functionInfo.specializationKey =
+                function->name;
+
+            info.functions.push_back(
+                std::move(functionInfo)
+            );
+
+            continue;
+        }
+
+        if (
+            const auto* externLibrary =
+                dynamic_cast<
+                    const ExternLibraryDeclaration*
+                >(statement.get())
+        ) {
+            for (
+                const auto& function :
+                externLibrary->functions
+            ) {
+                if (function == nullptr) {
+                    continue;
+                }
+
+                FunctionInfo functionInfo;
+
+                functionInfo.name =
+                    function->name;
+
+                functionInfo.parameterCount =
+                    static_cast<std::uint8_t>(
+                        function->parameters.size()
+                    );
+
+                functionInfo.isExtern =
+                    true;
+
+                functionInfo.externLibraryPath =
+                    externLibrary->path;
+
+                functionInfo.parameterTypes.reserve(
+                    function->parameters.size()
+                );
+
+                for (
+                    const auto& parameter :
+                    function->parameters
+                ) {
+                    functionInfo.parameterTypes.push_back(
+                        parameter.type
+                    );
+                }
+
+                functionInfo.hasReturnType =
+                    function->hasReturnType;
+
+                if (function->hasReturnType) {
+                    functionInfo.returnType =
+                        function->returnType;
+                }
+
+                functionInfo.specializationKey =
+                    function->name;
+
+                info.functions.push_back(
+                    std::move(functionInfo)
+                );
+            }
+
+            continue;
+        }
+
+        if (
+            const auto* classDeclaration =
+                dynamic_cast<
+                    const ClassDeclaration*
+                >(statement.get())
+        ) {
+            ClassInfo classInfo;
+
+            classInfo.name =
+                classDeclaration->name;
+
+            classInfo.genericArguments.reserve(
+                classDeclaration->genericParameters.size()
+            );
+
+            std::uint16_t fieldIndex = 0;
+
+            for (
+                const auto& field :
+                classDeclaration->fields
+            ) {
+                if (field == nullptr) {
+                    continue;
+                }
+
+                FieldInfo fieldInfo;
+
+                fieldInfo.name =
+                    field->name;
+
+                fieldInfo.index =
+                    fieldIndex++;
+
+                fieldInfo.type =
+                    field->type;
+
+                classInfo.fields.push_back(
+                    fieldInfo
+                );
+
+                classInfo.fieldIndices.emplace(
+                    fieldInfo.name,
+                    fieldInfo.index
+                );
+            }
+
+            classInfo.specializationKey =
+                classDeclaration->name;
+
+            info.classes.push_back(
+                std::move(classInfo)
+            );
+
+            for (
+                const auto& method :
+                classDeclaration->methods
+            ) {
+                if (method == nullptr) {
+                    continue;
+                }
+
+                FunctionInfo functionInfo;
+
+                functionInfo.name =
+                    method->name;
+
+                functionInfo.parameterCount =
+                    static_cast<std::uint8_t>(
+                        method->parameters.size() + 1
+                    );
+
+                functionInfo.parameterTypes.push_back(
+                    Type{
+                        ValueType::Object,
+                        false,
+                        false,
+                        classDeclaration->name
+                    }
+                );
+
+                for (
+                    const auto& parameter :
+                    method->parameters
+                ) {
+                    functionInfo.parameterTypes.push_back(
+                        parameter.type
+                    );
+                }
+
+                functionInfo.hasReturnType =
+                    method->hasReturnType;
+
+                if (method->hasReturnType) {
+                    functionInfo.returnType =
+                        method->returnType;
+                }
+
+                functionInfo.specializationKey =
+                    classDeclaration->name +
+                    "::" +
+                    method->name;
+
+                info.functions.push_back(
+                    std::move(functionInfo)
+                );
+            }
+
+            continue;
+        }
+
+        if (
+            const auto* enumDeclaration =
+                dynamic_cast<
+                    const EnumDeclaration*
+                >(statement.get())
+        ) {
+            EnumInfo enumInfo;
+
+            enumInfo.name =
+                enumDeclaration->name;
+
+            std::uint16_t fieldIndex = 0;
+
+            for (
+                const auto& field :
+                enumDeclaration->fields
+            ) {
+                if (field == nullptr) {
+                    continue;
+                }
+
+                FieldInfo fieldInfo;
+
+                fieldInfo.name =
+                    field->name;
+
+                fieldInfo.index =
+                    fieldIndex++;
+
+                fieldInfo.type =
+                    field->type;
+
+                enumInfo.fields.push_back(
+                    fieldInfo
+                );
+
+                enumInfo.fieldIndices.emplace(
+                    fieldInfo.name,
+                    fieldInfo.index
+                );
+            }
+
+            std::uint16_t constantIndex = 0;
+
+            for (
+                const auto& constant :
+                enumDeclaration->constants
+            ) {
+                EnumConstantInfo constantInfo;
+
+                constantInfo.name =
+                    constant.name;
+
+                constantInfo.index =
+                    constantIndex++;
+
+                enumInfo.constants.push_back(
+                    constantInfo
+                );
+
+                enumInfo.constantIndices.emplace(
+                    constantInfo.name,
+                    constantInfo.index
+                );
+            }
+
+            info.enums.push_back(
+                std::move(enumInfo)
+            );
+
+            if (
+                enumDeclaration->constructor !=
+                nullptr
+            ) {
+                const auto& constructor =
+                    enumDeclaration->constructor;
+
+                FunctionInfo functionInfo;
+
+                functionInfo.name =
+                    constructor->name;
+
+                functionInfo.parameterCount =
+                    static_cast<std::uint8_t>(
+                        constructor->parameters.size() + 1
+                    );
+
+                functionInfo.parameterTypes.push_back(
+                    Type{
+                        ValueType::Object,
+                        false,
+                        false,
+                        enumDeclaration->name
+                    }
+                );
+
+                for (
+                    const auto& parameter :
+                    constructor->parameters
+                ) {
+                    functionInfo.parameterTypes.push_back(
+                        parameter.type
+                    );
+                }
+
+                functionInfo.specializationKey =
+                    enumDeclaration->name +
+                    "::" +
+                    constructor->name;
+
+                info.functions.push_back(
+                    std::move(functionInfo)
+                );
+            }
+
+            for (
+                const auto& method :
+                enumDeclaration->methods
+            ) {
+                if (method == nullptr) {
+                    continue;
+                }
+
+                FunctionInfo functionInfo;
+
+                functionInfo.name =
+                    method->name;
+
+                functionInfo.parameterCount =
+                    static_cast<std::uint8_t>(
+                        method->parameters.size() + 1
+                    );
+
+                functionInfo.parameterTypes.push_back(
+                    Type{
+                        ValueType::Object,
+                        false,
+                        false,
+                        enumDeclaration->name
+                    }
+                );
+
+                for (
+                    const auto& parameter :
+                    method->parameters
+                ) {
+                    functionInfo.parameterTypes.push_back(
+                        parameter.type
+                    );
+                }
+
+                functionInfo.hasReturnType =
+                    method->hasReturnType;
+
+                if (method->hasReturnType) {
+                    functionInfo.returnType =
+                        method->returnType;
+                }
+
+                functionInfo.specializationKey =
+                    enumDeclaration->name +
+                    "::" +
+                    method->name;
+
+                info.functions.push_back(
+                    std::move(functionInfo)
+                );
+            }
+        }
+    }
+
+    return info;
+}
+
 ModuleLoader::ModuleLoader(
     std::filesystem::path sourceRoot
 )
@@ -26,6 +438,13 @@ const std::unordered_map<
     return modules;
 }
 
+const std::unordered_map<
+    std::string,
+    ModuleInfo
+>& ModuleLoader::getModuleInfos() const {
+    return moduleInfos;
+}
+
 const std::filesystem::path&
 ModuleLoader::getSourceRoot() const {
     return sourceRoot;
@@ -36,6 +455,7 @@ ModuleLoader::load(
     const std::filesystem::path& entryFile
 ) {
     modules.clear();
+    moduleInfos.clear();
     filePackages.clear();
     loadingStack.clear();
 
@@ -68,6 +488,15 @@ ModuleLoader::load(
         );
     }
 
+    if (
+        absolutePath.extension() != ".kir"
+    ) {
+        throw std::runtime_error(
+            "Entry module must be a .kir source file: " +
+            absolutePath.string()
+        );
+    }
+
     loadingStack.push_back(moduleName);
 
     try {
@@ -81,6 +510,12 @@ ModuleLoader::load(
 
         filePackages[moduleName] =
             program->packageName;
+
+        moduleInfos[moduleName] =
+            createModuleInfo(
+                *program,
+                moduleName
+            );
 
         loadImports(*program);
 
@@ -251,6 +686,13 @@ ModuleLoader::parseFile(
         );
     }
 
+    if (path.extension() != ".kir") {
+        throw std::runtime_error(
+            "Cannot parse non-source module: " +
+            path.string()
+        );
+    }
+
     std::ifstream input(
         path,
         std::ios::binary
@@ -324,6 +766,16 @@ void ModuleLoader::loadImports(
         );
 
         try {
+            if (
+                importedPath.extension() == ".bkir"
+            ) {
+                throw std::runtime_error(
+                    "Precompiled module metadata loading "
+                    "is not implemented yet: " +
+                    importedPath.string()
+                );
+            }
+
             auto importedProgram =
                 parseFile(importedPath);
 
@@ -334,6 +786,12 @@ void ModuleLoader::loadImports(
 
             filePackages[moduleName] =
                 importedProgram->packageName;
+
+            moduleInfos[moduleName] =
+                createModuleInfo(
+                    *importedProgram,
+                    moduleName
+                );
 
             loadImports(
                 *importedProgram
@@ -421,6 +879,12 @@ void ModuleLoader::loadSamePackage(
 
         filePackages[moduleName] =
             samePackageProgram->packageName;
+
+        moduleInfos[moduleName] =
+            createModuleInfo(
+                *samePackageProgram,
+                moduleName
+            );
 
         loadingStack.push_back(
             moduleName
@@ -542,7 +1006,7 @@ void ModuleLoader::validateImport(
         throw std::runtime_error(
             "Invalid import path: " +
             import.path
-        );
+    );
     }
 
     if (

@@ -13,7 +13,9 @@ static std::string getSourceLine(
     const std::filesystem::path& path,
     int line
 ) {
-    std::ifstream file(path);
+    std::ifstream file(
+        path
+    );
 
     if (!file) {
         return "";
@@ -21,8 +23,17 @@ static std::string getSourceLine(
 
     std::string sourceLine;
 
-    for (int currentLine = 1; currentLine <= line; ++currentLine) {
-        if (!std::getline(file, sourceLine)) {
+    for (
+        int currentLine = 1;
+        currentLine <= line;
+        ++currentLine
+    ) {
+        if (
+            !std::getline(
+                file,
+                sourceLine
+            )
+        ) {
             return "";
         }
     }
@@ -38,7 +49,9 @@ static std::filesystem::path getOutputPath(
     std::filesystem::path outputDirectory =
         sourceRoot;
 
-    if (!program.packageName.empty()) {
+    if (
+        !program.packageName.empty()
+    ) {
         std::size_t start = 0;
 
         while (
@@ -56,14 +69,11 @@ static std::filesystem::path getOutputPath(
                     ? program.packageName.size() - start
                     : separator - start;
 
-            const std::string component =
+            outputDirectory /=
                 program.packageName.substr(
                     start,
                     length
                 );
-
-            outputDirectory /=
-                component;
 
             if (
                 separator ==
@@ -79,7 +89,9 @@ static std::filesystem::path getOutputPath(
 
     std::filesystem::path outputPath =
         outputDirectory /
-        std::filesystem::path(modulePath).filename();
+        std::filesystem::path(
+            modulePath
+        ).filename();
 
     if (
         outputPath.extension() ==
@@ -90,21 +102,32 @@ static std::filesystem::path getOutputPath(
         );
     }
     else {
-        outputPath += ".bkir";
+        outputPath +=
+            ".bkir";
     }
 
     return outputPath;
 }
 
-int main(int argc, char* argv[]) {
-    if (argc < 2) {
+int main(
+    int argc,
+    char* argv[]
+) {
+    if (
+        argc < 2
+    ) {
         std::cerr
             << "Usage: kirc -c <file.kir>\n";
 
         return 1;
     }
 
-    if (std::string(argv[1]) != "-c") {
+    if (
+        std::string(
+            argv[1]
+        ) !=
+        "-c"
+    ) {
         std::cerr
             << "kirc: unknown option: "
             << argv[1]
@@ -113,7 +136,9 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    if (argc < 3) {
+    if (
+        argc < 3
+    ) {
         std::cerr
             << "kirc: missing input file\n"
             << "Usage: kirc -c <file.kir>\n";
@@ -128,13 +153,14 @@ int main(int argc, char* argv[]) {
         const std::filesystem::path sourceRoot =
             std::filesystem::current_path();
 
-        const std::filesystem::path entryFile =
-            inputPath;
-
-        ModuleLoader loader(sourceRoot);
+        ModuleLoader loader(
+            sourceRoot
+        );
 
         Program& program =
-            loader.load(entryFile);
+            loader.load(
+                inputPath
+            );
 
         TypeChecker checker;
 
@@ -146,10 +172,15 @@ int main(int argc, char* argv[]) {
         BytecodeGenerator generator;
 
         for (
-            const auto& [modulePath, module] :
+            const auto& [
+                modulePath,
+                module
+            ] :
             loader.getModules()
         ) {
-            if (module == nullptr) {
+            if (
+                module == nullptr
+            ) {
                 continue;
             }
 
@@ -161,7 +192,7 @@ int main(int argc, char* argv[]) {
 
             const std::filesystem::path outputPath =
                 getOutputPath(
-                    sourceRoot,
+                    loader.getSourceRoot(),
                     modulePath,
                     *module
                 );
