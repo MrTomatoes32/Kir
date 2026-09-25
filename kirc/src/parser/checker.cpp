@@ -101,6 +101,331 @@ Type substituteClassGenericType(
     return result;
 }
 
+static std::unique_ptr<FunctionDeclaration>
+createPrecompiledFunction(
+    const ::FunctionInfo& info,
+    bool hasReceiver
+) {
+    if (
+        info.parameterTypes.size() !=
+        info.parameterCount
+    ) {
+        throw std::runtime_error(
+            "Invalid precompiled function metadata for '" +
+            info.name +
+            "'"
+        );
+    }
+
+    if (
+        hasReceiver &&
+        info.parameterCount == 0
+    ) {
+        throw std::runtime_error(
+            "Invalid precompiled method metadata for '" +
+            info.name +
+            "'"
+        );
+    }
+
+    auto function =
+        std::make_unique<FunctionDeclaration>();
+
+    function->visibility =
+        Visibility::Public;
+
+    function->name =
+        info.name;
+
+    function->isExtern =
+        info.isExtern;
+
+    function->externLibraryPath =
+        info.externLibraryPath;
+
+    function->hasReturnType =
+        info.hasReturnType;
+
+    if (
+        info.hasReturnType
+    ) {
+        function->returnType =
+            info.returnType;
+    }
+
+    const std::size_t start =
+        hasReceiver
+            ? 1
+            : 0;
+
+    function->parameters.reserve(
+        info.parameterTypes.size() -
+        start
+    );
+
+    for (
+        std::size_t i = start;
+        i < info.parameterTypes.size();
+        ++i
+    ) {
+        FunctionParameter parameter;
+
+        parameter.name =
+            "arg" +
+            std::to_string(
+                i - start
+            );
+
+        parameter.type =
+            info.parameterTypes[i];
+
+        function->parameters.push_back(
+            std::move(parameter)
+        );
+    }
+
+    return function;
+}
+
+static std::unique_ptr<VariableDeclaration>
+createPrecompiledField(
+    const ::FieldInfo& info
+) {
+    auto field =
+        std::make_unique<VariableDeclaration>();
+
+    field->visibility =
+        Visibility::Public;
+
+    field->name =
+        info.name;
+
+    field->hasExplicitType =
+        true;
+
+    field->type =
+        info.type;
+
+    return field;
+}
+
+static std::unique_ptr<Program>
+createPrecompiledProgram(
+    const ModuleInfo& info
+) {
+    if (
+        info.moduleName.empty()
+    ) {
+        throw std::runtime_error(
+            "Precompiled module has no module name"
+        );
+    }
+
+    auto program =
+        std::make_unique<Program>();
+
+    std::unordered_map<
+        std::string,
+        ClassDeclaration*
+    > classDeclarations;
+
+    std::unordered_map<
+        std::string,
+        EnumDeclaration*
+    > enumDeclarations;
+
+    for (
+        const ::ClassInfo& classInfo :
+        info.classes
+    ) {
+        auto classDeclaration =
+            std::make_unique<ClassDeclaration>();
+
+        classDeclaration->visibility =
+            Visibility::Public;
+
+        classDeclaration->name =
+            classInfo.name;
+
+        for (
+            const ::FieldInfo& fieldInfo :
+            classInfo.fields
+        ) {
+            classDeclaration->fields.push_back(
+                createPrecompiledField(
+                    fieldInfo
+                )
+            );
+        }
+
+        ClassDeclaration* pointer =
+            classDeclaration.get();
+
+        classDeclarations.emplace(
+            classInfo.name,
+            pointer
+        );
+
+        program->statements.push_back(
+            std::move(classDeclaration)
+        );
+    }
+
+    for (
+        const ::EnumInfo& enumInfo :
+        info.enums
+    ) {
+        auto enumDeclaration =
+            std::make_unique<EnumDeclaration>();
+
+        enumDeclaration->visibility =
+            Visibility::Public;
+
+        enumDeclaration->name =
+            enumInfo.name;
+
+        for (
+            const ::FieldInfo& fieldInfo :
+            enumInfo.fields
+        ) {
+            enumDeclaration->fields.push_back(
+                createPrecompiledField(
+                    fieldInfo
+                )
+            );
+        }
+
+        for (
+            const ::EnumConstantInfo& constantInfo :
+            enumInfo.constants
+        ) {
+            EnumConstant constant;
+
+            constant.name =
+                constantInfo.name;
+
+            enumDeclaration->constants.push_back(
+                std::move(constant)
+            );
+        }
+
+        EnumDeclaration* pointer =
+            enumDeclaration.get();
+
+        enumDeclarations.emplace(
+            enumInfo.name,
+            pointer
+        );
+
+        program->statements.push_back(
+            std::move(enumDeclaration)
+        );
+    }
+
+    for (
+        const ::FunctionInfo& functionInfo :
+        info.functions
+    ) {
+        const std::string& specializationKey =
+            functionInfo.specializationKey;
+
+        const std::size_t separator =
+            specializationKey.find(
+                "::"
+            );
+
+        if (
+            separator ==
+            std::string::npos
+        ) {
+            auto function =
+                createPrecompiledFunction(
+                    functionInfo,
+                    false
+                );
+
+            program->statements.push_back(
+                std::move(function)
+            );
+
+            continue;
+        }
+
+        const std::string ownerName =
+            specializationKey.substr(
+                0,
+                separator
+            );
+
+        const auto classIterator =
+            classDeclarations.find(
+                ownerName
+            );
+
+        if (
+            classIterator !=
+            classDeclarations.end()
+        ) {
+            auto method =
+                createPrecompiledFunction(
+                    functionInfo,
+                    true
+                );
+
+            classIterator->second->methods.push_back(
+                std::move(method)
+            );
+
+            continue;
+        }
+
+        const auto enumIterator =
+            enumDeclarations.find(
+                ownerName
+            );
+
+        if (
+            enumIterator !=
+            enumDeclarations.end()
+        ) {
+            auto method =
+                createPrecompiledFunction(
+                    functionInfo,
+                    true
+                );
+
+            if (
+                enumIterator->second->constructor ==
+                nullptr &&
+                functionInfo.name ==
+                    ownerName
+            ) {
+                enumIterator->second->constructor =
+                    std::move(method);
+            }
+            else {
+                enumIterator->second->methods.push_back(
+                    std::move(method)
+                );
+            }
+
+            continue;
+        }
+
+        auto function =
+            createPrecompiledFunction(
+                functionInfo,
+                false
+            );
+
+        program->statements.push_back(
+            std::move(function)
+        );
+    }
+
+    return program;
+}
+
 }
 
 void TypeChecker::check(
@@ -131,7 +456,13 @@ void TypeChecker::check(
     currentImports.clear();
     currentImportAliases.clear();
 
+    currentClassGenericParameters.clear();
+    currentFunctionGenericParameters.clear();
+
     moduleGraph = nullptr;
+    moduleInfoGraph = nullptr;
+
+    precompiledModules.clear();
 
     collectClasses(
         program,
@@ -171,7 +502,9 @@ void TypeChecker::check(
         );
     }
 
-    checkProgram(program);
+    checkProgram(
+        program
+    );
 
     currentProgram = nullptr;
     currentPackageName.clear();
@@ -185,7 +518,11 @@ void TypeChecker::check(
     const std::unordered_map<
         std::string,
         std::unique_ptr<Program>
-    >& modules
+    >& modules,
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >& moduleInfos
 ) {
     functions.clear();
     classes.clear();
@@ -211,25 +548,43 @@ void TypeChecker::check(
     currentModuleName.clear();
     currentImports.clear();
     currentImportAliases.clear();
+
     currentClassGenericParameters.clear();
     currentFunctionGenericParameters.clear();
 
-    moduleGraph = &modules;
+    moduleGraph =
+        &modules;
 
-    prepareModules(modules);
+    moduleInfoGraph =
+        &moduleInfos;
 
-    bool entryFound = false;
+    precompiledModules.clear();
+
+    prepareModules(
+        modules,
+        moduleInfos
+    );
+
+    bool entryFound =
+        false;
 
     for (
         const auto& [modulePath, module] :
         modules
     ) {
-        if (module == nullptr) {
+        if (
+            module == nullptr
+        ) {
             continue;
         }
 
-        if (module.get() == &program) {
-            entryFound = true;
+        if (
+            module.get() ==
+            &program
+        ) {
+            entryFound =
+                true;
+
             break;
         }
     }
@@ -241,21 +596,30 @@ void TypeChecker::check(
         );
     }
 
-    checkProgram(program);
+    checkProgram(
+        program
+    );
 
     for (
         const auto& [modulePath, module] :
         modules
     ) {
-        if (module == nullptr) {
+        if (
+            module == nullptr
+        ) {
             continue;
         }
 
-        if (module.get() == &program) {
+        if (
+            module.get() ==
+            &program
+        ) {
             continue;
         }
 
-        checkProgram(*module);
+        checkProgram(
+            *module
+        );
     }
 
     currentProgram = nullptr;
@@ -263,7 +627,12 @@ void TypeChecker::check(
     currentModuleName.clear();
     currentImports.clear();
     currentImportAliases.clear();
-    moduleGraph = nullptr;
+
+    moduleGraph =
+        nullptr;
+
+    moduleInfoGraph =
+        nullptr;
 }
 
 void TypeChecker::checkProgram(
@@ -406,13 +775,19 @@ void TypeChecker::prepareModules(
     const std::unordered_map<
         std::string,
         std::unique_ptr<Program>
-    >& modules
+    >& modules,
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >& moduleInfos
 ) {
     for (
         const auto& [modulePath, module] :
         modules
     ) {
-        if (module == nullptr) {
+        if (
+            module == nullptr
+        ) {
             continue;
         }
 
@@ -445,6 +820,61 @@ void TypeChecker::prepareModules(
         collectGlobalVariables(
             *module,
             moduleName
+        );
+    }
+
+    for (
+        const auto& [modulePath, moduleInfo] :
+        moduleInfos
+    ) {
+        if (
+            moduleInfo.moduleName.empty()
+        ) {
+            error(
+                "Precompiled module has no module name: " +
+                modulePath
+            );
+        }
+
+        if (
+            modules.find(
+                modulePath
+            ) != modules.end()
+        ) {
+            continue;
+        }
+
+        auto precompiled =
+            createPrecompiledProgram(
+                moduleInfo
+            );
+
+        Program* program =
+            precompiled.get();
+
+        precompiledModules.emplace(
+            moduleInfo.moduleName,
+            std::move(precompiled)
+        );
+
+        collectClasses(
+            *program,
+            moduleInfo.moduleName
+        );
+
+        collectConstructors(
+            *program,
+            moduleInfo.moduleName
+        );
+
+        collectEnums(
+            *program,
+            moduleInfo.moduleName
+        );
+
+        collectFunctions(
+            *program,
+            moduleInfo.moduleName
         );
     }
 }
@@ -975,67 +1405,137 @@ std::string TypeChecker::moduleNameFromPath(
 std::string TypeChecker::resolveImportedModuleName(
     const ImportDeclaration& import
 ) const {
-    if (moduleGraph == nullptr) {
+    if (
+        moduleGraph == nullptr &&
+        moduleInfoGraph == nullptr
+    ) {
         return "";
     }
 
-    std::string expected =
-        import.path;
+    std::vector<std::string> expectedNames;
 
     const std::filesystem::path importPath(
-        expected
+        import.path
     );
 
-    if (importPath.extension().empty()) {
-        expected += ".kir";
-    }
-
-    for (
-        const auto& [modulePath, module] :
-        *moduleGraph
+    if (
+        importPath.extension().empty()
     ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        const std::filesystem::path path(
-            modulePath
+        expectedNames.push_back(
+            import.path + ".kir"
         );
 
-        const std::string normalized =
-            path.generic_string();
+        expectedNames.push_back(
+            import.path + ".bkir"
+        );
+    }
+    else {
+        expectedNames.push_back(
+            import.path
+        );
+    }
 
-        if (
-            normalized == expected
+    auto matches =
+        [](
+            const std::string& modulePath,
+            const std::string& expected
         ) {
-            return moduleNameFromProgram(
-                *module,
-                modulePath
-            );
-        }
+            const std::string normalized =
+                std::filesystem::path(
+                    modulePath
+                ).generic_string();
 
-        const std::string suffix =
-            "/" + expected;
+            if (
+                normalized ==
+                expected
+            ) {
+                return true;
+            }
 
-        if (
-            normalized.size() >=
-            suffix.size()
-        ) {
+            const std::string suffix =
+                "/" + expected;
+
+            if (
+                normalized.size() <
+                suffix.size()
+            ) {
+                return false;
+            }
+
             const std::size_t offset =
                 normalized.size() -
                 suffix.size();
 
-            if (
+            return (
                 normalized.compare(
                     offset,
                     suffix.size(),
                     suffix
                 ) == 0
+            );
+        };
+
+    if (
+        moduleGraph != nullptr
+    ) {
+        for (
+            const std::string& expected :
+            expectedNames
+        ) {
+            for (
+                const auto& [modulePath, module] :
+                *moduleGraph
             ) {
+                if (
+                    module == nullptr
+                ) {
+                    continue;
+                }
+
+                if (
+                    !matches(
+                        modulePath,
+                        expected
+                    )
+                ) {
+                    continue;
+                }
+
                 return moduleNameFromProgram(
                     *module,
                     modulePath
                 );
+            }
+        }
+    }
+
+    if (
+        moduleInfoGraph != nullptr
+    ) {
+        for (
+            const std::string& expected :
+            expectedNames
+        ) {
+            for (
+                const auto& [modulePath, moduleInfo] :
+                *moduleInfoGraph
+            ) {
+                if (
+                    !matches(
+                        modulePath,
+                        expected
+                    )
+                ) {
+                    continue;
+                }
+
+                if (
+                    !moduleInfo.moduleName.empty()
+                ) {
+                    return moduleInfo.moduleName;
+                }
+
+                return modulePath;
             }
         }
     }

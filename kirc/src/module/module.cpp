@@ -4,10 +4,610 @@
 #include "parser.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
+
+namespace {
+
+void readBytes(
+    std::ifstream& input,
+    char* data,
+    std::streamsize size
+) {
+    input.read(data, size);
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of precompiled module"
+        );
+    }
+}
+
+std::uint8_t readUInt8(
+    std::ifstream& input
+) {
+    std::uint8_t value = 0;
+
+    readBytes(
+        input,
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    return value;
+}
+
+std::uint16_t readUInt16(
+    std::ifstream& input
+) {
+    std::uint16_t value = 0;
+
+    readBytes(
+        input,
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    return value;
+}
+
+std::uint32_t readUInt32(
+    std::ifstream& input
+) {
+    std::uint32_t value = 0;
+
+    readBytes(
+        input,
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    return value;
+}
+
+std::int64_t readInt64(
+    std::ifstream& input
+) {
+    std::int64_t value = 0;
+
+    readBytes(
+        input,
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    return value;
+}
+
+double readDouble(
+    std::ifstream& input
+) {
+    double value = 0.0;
+
+    readBytes(
+        input,
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    return value;
+}
+
+char32_t readChar32(
+    std::ifstream& input
+) {
+    char32_t value = 0;
+
+    readBytes(
+        input,
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    return value;
+}
+
+std::string readString(
+    std::ifstream& input
+) {
+    const std::uint32_t size =
+        readUInt32(input);
+
+    std::string value(
+        size,
+        '\0'
+    );
+
+    if (size != 0) {
+        readBytes(
+            input,
+            value.data(),
+            static_cast<std::streamsize>(size)
+        );
+    }
+
+    return value;
+}
+
+ValueType readValueType(
+    std::ifstream& input
+) {
+    const std::uint8_t raw =
+        readUInt8(input);
+
+    if (
+        raw >
+        static_cast<std::uint8_t>(
+            ValueType::Object
+        )
+    ) {
+        throw std::runtime_error(
+            "Invalid value type in precompiled module"
+        );
+    }
+
+    return static_cast<ValueType>(raw);
+}
+
+Type readType(
+    std::ifstream& input
+) {
+    Type type;
+
+    type.valueType =
+        readValueType(input);
+
+    type.nullable =
+        readUInt8(input) != 0;
+
+    type.isArray =
+        readUInt8(input) != 0;
+
+    type.isGenericParameter =
+        readUInt8(input) != 0;
+
+    if (
+        type.valueType ==
+        ValueType::Object
+    ) {
+        type.className =
+            readString(input);
+    }
+
+    if (
+        type.isGenericParameter
+    ) {
+        type.genericParameterName =
+            readString(input);
+    }
+
+    if (
+        type.isArray
+    ) {
+        type.elementType =
+            std::make_shared<Type>(
+                readType(input)
+            );
+    }
+
+    const std::uint32_t genericArgumentCount =
+        readUInt32(input);
+
+    type.genericArguments.reserve(
+        genericArgumentCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < genericArgumentCount;
+        ++i
+    ) {
+        type.genericArguments.push_back(
+            readType(input)
+        );
+    }
+
+    return type;
+}
+
+FunctionInfo readFunctionInfo(
+    std::ifstream& input
+) {
+    FunctionInfo functionInfo;
+
+    functionInfo.name =
+        readString(input);
+
+    functionInfo.address =
+        readUInt16(input);
+
+    functionInfo.parameterCount =
+        readUInt8(input);
+
+    functionInfo.registerCount =
+        readUInt8(input);
+
+    functionInfo.isExtern =
+        readUInt8(input) != 0;
+
+    functionInfo.externLibraryPath =
+        readString(input);
+
+    const std::uint32_t parameterTypeCount =
+        readUInt32(input);
+
+    if (
+        parameterTypeCount !=
+        functionInfo.parameterCount
+    ) {
+        throw std::runtime_error(
+            "Function parameter type count mismatch "
+            "in precompiled module"
+        );
+    }
+
+    functionInfo.parameterTypes.reserve(
+        parameterTypeCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < parameterTypeCount;
+        ++i
+    ) {
+        functionInfo.parameterTypes.push_back(
+            readType(input)
+        );
+    }
+
+    functionInfo.returnType =
+        readType(input);
+
+    functionInfo.hasReturnType =
+        readUInt8(input) != 0;
+
+    const std::uint32_t genericArgumentCount =
+        readUInt32(input);
+
+    functionInfo.genericArguments.reserve(
+        genericArgumentCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < genericArgumentCount;
+        ++i
+    ) {
+        functionInfo.genericArguments.push_back(
+            readType(input)
+        );
+    }
+
+    functionInfo.specializationKey =
+        readString(input);
+
+    return functionInfo;
+}
+
+FieldInfo readFieldInfo(
+    std::ifstream& input
+) {
+    FieldInfo fieldInfo;
+
+    fieldInfo.name =
+        readString(input);
+
+    fieldInfo.index =
+        readUInt16(input);
+
+    fieldInfo.type =
+        readType(input);
+
+    return fieldInfo;
+}
+
+ClassInfo readClassInfo(
+    std::ifstream& input
+) {
+    ClassInfo classInfo;
+
+    classInfo.name =
+        readString(input);
+
+    classInfo.id =
+        readUInt16(input);
+
+    const std::uint32_t fieldCount =
+        readUInt32(input);
+
+    classInfo.fields.reserve(
+        fieldCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < fieldCount;
+        ++i
+    ) {
+        FieldInfo field =
+            readFieldInfo(input);
+
+        classInfo.fieldIndices.emplace(
+            field.name,
+            field.index
+        );
+
+        classInfo.fields.push_back(
+            std::move(field)
+        );
+    }
+
+    const std::uint32_t genericArgumentCount =
+        readUInt32(input);
+
+    classInfo.genericArguments.reserve(
+        genericArgumentCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < genericArgumentCount;
+        ++i
+    ) {
+        classInfo.genericArguments.push_back(
+            readType(input)
+        );
+    }
+
+    classInfo.specializationKey =
+        readString(input);
+
+    return classInfo;
+}
+
+EnumInfo readEnumInfo(
+    std::ifstream& input
+) {
+    EnumInfo enumInfo;
+
+    enumInfo.name =
+        readString(input);
+
+    enumInfo.id =
+        readUInt16(input);
+
+    const std::uint32_t fieldCount =
+        readUInt32(input);
+
+    enumInfo.fields.reserve(
+        fieldCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < fieldCount;
+        ++i
+    ) {
+        FieldInfo field =
+            readFieldInfo(input);
+
+        enumInfo.fieldIndices.emplace(
+            field.name,
+            field.index
+        );
+
+        enumInfo.fields.push_back(
+            std::move(field)
+        );
+    }
+
+    const std::uint32_t constantCount =
+        readUInt32(input);
+
+    enumInfo.constants.reserve(
+        constantCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < constantCount;
+        ++i
+    ) {
+        EnumConstantInfo constantInfo;
+
+        constantInfo.name =
+            readString(input);
+
+        constantInfo.index =
+            readUInt16(input);
+
+        enumInfo.constantIndices.emplace(
+            constantInfo.name,
+            constantInfo.index
+        );
+
+        enumInfo.constants.push_back(
+            std::move(constantInfo)
+        );
+    }
+
+    enumInfo.constructorFunctionIndex =
+        readUInt16(input);
+
+    return enumInfo;
+}
+
+void skipConstant(
+    std::ifstream& input
+) {
+    const std::uint8_t type =
+        readUInt8(input);
+
+    switch (type) {
+        case 0:
+            readInt64(input);
+            break;
+
+        case 1:
+            readDouble(input);
+            break;
+
+        case 2:
+            readString(input);
+            break;
+
+        case 3:
+            readUInt8(input);
+            break;
+
+        case 4:
+            readChar32(input);
+            break;
+
+        case 5:
+            break;
+
+        case 6:
+            readUInt8(input);
+            break;
+
+        default:
+            throw std::runtime_error(
+                "Invalid constant type in precompiled module"
+            );
+    }
+}
+
+ModuleInfo readModuleInfo(
+    std::ifstream& input,
+    const std::string& moduleName
+) {
+    char magic[4] = {};
+
+    readBytes(
+        input,
+        magic,
+        sizeof(magic)
+    );
+
+    if (
+        magic[0] != 'B' ||
+        magic[1] != 'K' ||
+        magic[2] != 'I' ||
+        magic[3] != 'R'
+    ) {
+        throw std::runtime_error(
+            "Invalid BKIR magic in precompiled module"
+        );
+    }
+
+    const std::uint16_t version =
+        readUInt16(input);
+
+    if (version != 1) {
+        throw std::runtime_error(
+            "Unsupported BKIR version: " +
+            std::to_string(version)
+        );
+    }
+
+    const std::uint32_t constantCount =
+        readUInt32(input);
+
+    for (
+        std::uint32_t i = 0;
+        i < constantCount;
+        ++i
+    ) {
+        skipConstant(input);
+    }
+
+    ModuleInfo info;
+
+    info.moduleName =
+        moduleName;
+
+    const std::uint32_t functionCount =
+        readUInt32(input);
+
+    info.functions.reserve(
+        functionCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < functionCount;
+        ++i
+    ) {
+        info.functions.push_back(
+            readFunctionInfo(input)
+        );
+    }
+
+    const std::uint32_t importCount =
+        readUInt32(input);
+
+    for (
+        std::uint32_t i = 0;
+        i < importCount;
+        ++i
+    ) {
+        readUInt16(input);
+        readString(input);
+        readString(input);
+    }
+
+    const std::uint32_t classCount =
+        readUInt32(input);
+
+    info.classes.reserve(
+        classCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < classCount;
+        ++i
+    ) {
+        info.classes.push_back(
+            readClassInfo(input)
+        );
+    }
+
+    const std::uint32_t enumCount =
+        readUInt32(input);
+
+    info.enums.reserve(
+        enumCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < enumCount;
+        ++i
+    ) {
+        info.enums.push_back(
+            readEnumInfo(input)
+        );
+    }
+
+    const std::uint32_t arrayTypeCount =
+        readUInt32(input);
+
+    for (
+        std::uint32_t i = 0;
+        i < arrayTypeCount;
+        ++i
+    ) {
+        readType(input);
+    }
+
+    return info;
+}
 
 static ModuleInfo createModuleInfo(
     const Program& program,
@@ -421,6 +1021,8 @@ static ModuleInfo createModuleInfo(
     return info;
 }
 
+}
+
 ModuleLoader::ModuleLoader(
     std::filesystem::path sourceRoot
 )
@@ -761,6 +1363,13 @@ void ModuleLoader::loadImports(
             continue;
         }
 
+        if (
+            moduleInfos.find(moduleName) !=
+            moduleInfos.end()
+        ) {
+            continue;
+        }
+
         loadingStack.push_back(
             moduleName
         );
@@ -769,11 +1378,30 @@ void ModuleLoader::loadImports(
             if (
                 importedPath.extension() == ".bkir"
             ) {
-                throw std::runtime_error(
-                    "Precompiled module metadata loading "
-                    "is not implemented yet: " +
-                    importedPath.string()
+                std::ifstream input(
+                    importedPath,
+                    std::ios::binary
                 );
+
+                if (!input) {
+                    throw std::runtime_error(
+                        "Cannot open precompiled module: " +
+                        importedPath.string()
+                    );
+                }
+
+                ModuleInfo moduleInfo =
+                    readModuleInfo(
+                        input,
+                        moduleName
+                    );
+
+                moduleInfos[moduleName] =
+                    std::move(moduleInfo);
+
+                loadingStack.pop_back();
+
+                continue;
             }
 
             auto importedProgram =
@@ -1006,7 +1634,7 @@ void ModuleLoader::validateImport(
         throw std::runtime_error(
             "Invalid import path: " +
             import.path
-    );
+        );
     }
 
     if (

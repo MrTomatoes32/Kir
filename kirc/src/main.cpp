@@ -166,7 +166,8 @@ int main(
 
         checker.check(
             program,
-            loader.getModules()
+            loader.getModules(),
+            loader.getModuleInfos()
         );
 
         BytecodeGenerator generator;
