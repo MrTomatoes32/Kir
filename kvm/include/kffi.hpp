@@ -25,15 +25,61 @@ public:
         void* result
     );
 
-private:
-    std::unordered_map<std::string, void*> libraries;
+    void invokeVariadic(
+        const FunctionInfo& function,
+        ffi_type* returnType,
+        std::vector<ffi_type*>& fixedArgumentTypes,
+        std::vector<ffi_type*>& variadicArgumentTypes,
+        void** arguments,
+        std::size_t fixedArgumentCount,
+        void* result
+    );
 
-    void* getLibrary(
+    void* loadLibrary(
+        const std::string& path
+    );
+
+    void unloadLibrary(
+        const std::string& path
+    );
+
+    void* resolveSymbol(
+        const std::string& libraryPath,
+        const std::string& functionName
+    );
+
+private:
+    using LibraryHandle = void*;
+
+    std::unordered_map<
+        std::string,
+        LibraryHandle
+    > libraries;
+
+    LibraryHandle getLibrary(
         const std::string& path
     );
 
     void* getSymbol(
         const std::string& libraryPath,
         const std::string& functionName
+    );
+
+    void invokeCif(
+        void* function,
+        ffi_type* returnType,
+        std::vector<ffi_type*>& argumentTypes,
+        void** arguments,
+        void* result
+    );
+
+    void invokeVariadicCif(
+        void* function,
+        ffi_type* returnType,
+        std::vector<ffi_type*>& fixedArgumentTypes,
+        std::vector<ffi_type*>& variadicArgumentTypes,
+        void** arguments,
+        std::size_t fixedArgumentCount,
+        void* result
     );
 };
