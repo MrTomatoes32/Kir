@@ -8,145 +8,44 @@
 
 namespace {
 
-void writeUInt8(
-    std::ofstream& output,
-    std::uint8_t value
+std::uint8_t encodeFunctionValueType(
+    const Type& type
 ) {
-    output.write(
-        reinterpret_cast<const char*>(&value),
-        sizeof(value)
-    );
-}
+    if (type.isArray) {
+        return 7;
+    }
 
-void writeUInt16(
-    std::ofstream& output,
-    std::uint16_t value
-) {
-    output.write(
-        reinterpret_cast<const char*>(&value),
-        sizeof(value)
-    );
-}
-
-void writeUInt32(
-    std::ofstream& output,
-    std::uint32_t value
-) {
-    output.write(
-        reinterpret_cast<const char*>(&value),
-        sizeof(value)
-    );
-}
-
-void writeInt64(
-    std::ofstream& output,
-    std::int64_t value
-) {
-    output.write(
-        reinterpret_cast<const char*>(&value),
-        sizeof(value)
-    );
-}
-
-void writeDouble(
-    std::ofstream& output,
-    double value
-) {
-    output.write(
-        reinterpret_cast<const char*>(&value),
-        sizeof(value)
-    );
-}
-
-void writeChar32(
-    std::ofstream& output,
-    char32_t value
-) {
-    output.write(
-        reinterpret_cast<const char*>(&value),
-        sizeof(value)
-    );
-}
-
-std::uint32_t checkedSize(
-    std::size_t size,
-    const char* message
-) {
-    if (
-        size >
-        std::numeric_limits<std::uint32_t>::max()
-    ) {
+    if (type.isGenericParameter) {
         throw std::runtime_error(
-            message
+            "Generic parameter cannot be encoded as function value type"
         );
     }
 
-    return static_cast<std::uint32_t>(
-        size
-    );
-}
+    switch (type.valueType) {
+        case ValueType::Int:
+            return 0;
 
-std::uint8_t encodeConstantType(
-    const Constant& constant
-) {
-    if (
-        std::holds_alternative<std::int64_t>(
-            constant
-        )
-    ) {
-        return 0;
-    }
+        case ValueType::Float:
+            return 1;
 
-    if (
-        std::holds_alternative<double>(
-            constant
-        )
-    ) {
-        return 1;
-    }
+        case ValueType::Byte:
+            return 2;
 
-    if (
-        std::holds_alternative<std::string>(
-            constant
-        )
-    ) {
-        return 2;
-    }
+        case ValueType::String:
+            return 3;
 
-    if (
-        std::holds_alternative<bool>(
-            constant
-        )
-    ) {
-        return 3;
-    }
+        case ValueType::Bool:
+            return 4;
 
-    if (
-        std::holds_alternative<char32_t>(
-            constant
-        )
-    ) {
-        return 4;
-    }
+        case ValueType::Char:
+            return 5;
 
-    if (
-        std::holds_alternative<NullValue>(
-            constant
-        )
-    ) {
-        return 5;
-    }
-
-    if (
-        std::holds_alternative<std::uint8_t>(
-            constant
-        )
-    ) {
-        return 6;
+        case ValueType::Object:
+            return 6;
     }
 
     throw std::runtime_error(
-        "Unknown constant type"
+        "Unknown function value type"
     );
 }
 
@@ -156,15 +55,23 @@ void Encoder::writeString(
     std::ofstream& output,
     const std::string& value
 ) {
-    const std::uint32_t size =
-        checkedSize(
-            value.size(),
+    if (
+        value.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
             "String is too long"
         );
+    }
 
-    writeUInt32(
-        output,
-        size
+    const std::uint32_t size =
+        static_cast<std::uint32_t>(
+            value.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&size),
+        sizeof(size)
     );
 
     output.write(
@@ -179,89 +86,30 @@ void Encoder::writeType(
     std::ofstream& output,
     const Type& type
 ) {
-    writeUInt8(
-        output,
+    const std::uint8_t valueType =
         static_cast<std::uint8_t>(
             type.valueType
-        )
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&valueType),
+        sizeof(valueType)
     );
 
-    writeUInt8(
-        output,
+    const std::uint8_t nullable =
         type.nullable
             ? 1
-            : 0
+            : 0;
+
+    output.write(
+        reinterpret_cast<const char*>(&nullable),
+        sizeof(nullable)
     );
 
-    writeUInt8(
-        output,
-        type.isArray
-            ? 1
-            : 0
-    );
-
-    writeUInt8(
-        output,
-        type.isGenericParameter
-            ? 1
-            : 0
-    );
-
-    if (
-        type.valueType ==
-        ValueType::Object
-    ) {
+    if (type.valueType == ValueType::Object) {
         writeString(
             output,
             type.className
-        );
-    }
-
-    if (
-        type.isGenericParameter
-    ) {
-        writeString(
-            output,
-            type.genericParameterName
-        );
-    }
-
-    if (
-        type.isArray
-    ) {
-        if (
-            type.elementType ==
-            nullptr
-        ) {
-            throw std::runtime_error(
-                "Array type has no element type"
-            );
-        }
-
-        writeType(
-            output,
-            *type.elementType
-        );
-    }
-
-    const std::uint32_t genericArgumentCount =
-        checkedSize(
-            type.genericArguments.size(),
-            "Too many generic type arguments"
-        );
-
-    writeUInt32(
-        output,
-        genericArgumentCount
-    );
-
-    for (
-        const Type& argument :
-        type.genericArguments
-    ) {
-        writeType(
-            output,
-            argument
         );
     }
 }
@@ -296,116 +144,212 @@ void Encoder::write(
 
     const std::uint16_t version = 1;
 
-    writeUInt16(
-        output,
-        version
+    output.write(
+        reinterpret_cast<const char*>(&version),
+        sizeof(version)
     );
 
-    const std::uint32_t constantCount =
-        checkedSize(
-            bytecode.constantPool.constants.size(),
+    if (
+        bytecode.constantPool.constants.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
             "Too many constants"
         );
+    }
 
-    writeUInt32(
-        output,
-        constantCount
+    const std::uint32_t constantCount =
+        static_cast<std::uint32_t>(
+            bytecode.constantPool.constants.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&constantCount),
+        sizeof(constantCount)
     );
 
     for (
-        const Constant& constant :
+        const auto& constant :
         bytecode.constantPool.constants
     ) {
-        const std::uint8_t type =
-            encodeConstantType(
+        if (
+            std::holds_alternative<std::int64_t>(
                 constant
+            )
+        ) {
+            const std::uint8_t type = 0;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
             );
 
-        writeUInt8(
-            output,
-            type
-        );
-
-        switch (type) {
-            case 0:
-                writeInt64(
-                    output,
-                    std::get<std::int64_t>(
-                        constant
-                    )
+            const std::int64_t value =
+                std::get<std::int64_t>(
+                    constant
                 );
-                break;
 
-            case 1:
-                writeDouble(
-                    output,
-                    std::get<double>(
-                        constant
-                    )
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<double>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 1;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const double value =
+                std::get<double>(
+                    constant
                 );
-                break;
 
-            case 2:
-                writeString(
-                    output,
-                    std::get<std::string>(
-                        constant
-                    )
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::string>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 2;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            writeString(
+                output,
+                std::get<std::string>(
+                    constant
+                )
+            );
+        }
+
+        else if (
+            std::holds_alternative<bool>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 3;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uint8_t value =
+                std::get<bool>(
+                    constant
+                )
+                    ? 1
+                    : 0;
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<char32_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 4;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const char32_t value =
+                std::get<char32_t>(
+                    constant
                 );
-                break;
 
-            case 3:
-                writeUInt8(
-                    output,
-                    std::get<bool>(
-                        constant
-                    )
-                        ? 1
-                        : 0
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<NullValue>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 5;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::uint8_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 6;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uint8_t value =
+                std::get<std::uint8_t>(
+                    constant
                 );
-                break;
 
-            case 4:
-                writeChar32(
-                    output,
-                    std::get<char32_t>(
-                        constant
-                    )
-                );
-                break;
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
 
-            case 5:
-                break;
-
-            case 6:
-                writeUInt8(
-                    output,
-                    std::get<std::uint8_t>(
-                        constant
-                    )
-                );
-                break;
-
-            default:
-                throw std::runtime_error(
-                    "Unknown constant type"
-                );
+        else {
+            throw std::runtime_error(
+                "Unknown constant type"
+            );
         }
     }
 
-    const std::uint32_t functionCount =
-        checkedSize(
-            bytecode.functions.size(),
+    if (
+        bytecode.functions.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
             "Too many functions"
         );
+    }
 
-    writeUInt32(
-        output,
-        functionCount
+    const std::uint32_t functionCount =
+        static_cast<std::uint32_t>(
+            bytecode.functions.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&functionCount),
+        sizeof(functionCount)
     );
 
     for (
-        const FunctionInfo& function :
+        const auto& function :
         bytecode.functions
     ) {
         writeString(
@@ -413,26 +357,35 @@ void Encoder::write(
             function.name
         );
 
-        writeUInt16(
-            output,
-            function.address
+        output.write(
+            reinterpret_cast<const char*>(
+                &function.address
+            ),
+            sizeof(function.address)
         );
 
-        writeUInt8(
-            output,
-            function.parameterCount
+        output.write(
+            reinterpret_cast<const char*>(
+                &function.parameterCount
+            ),
+            sizeof(function.parameterCount)
         );
 
-        writeUInt8(
-            output,
-            function.registerCount
+        output.write(
+            reinterpret_cast<const char*>(
+                &function.registerCount
+            ),
+            sizeof(function.registerCount)
         );
 
-        writeUInt8(
-            output,
+        const std::uint8_t isExtern =
             function.isExtern
                 ? 1
-                : 0
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(&isExtern),
+            sizeof(isExtern)
         );
 
         writeString(
@@ -440,11 +393,14 @@ void Encoder::write(
             function.externLibraryPath
         );
 
-        const std::uint32_t parameterTypeCount =
-            checkedSize(
-                function.parameterTypes.size(),
+        if (
+            function.parameterTypes.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
                 "Too many function parameter types"
             );
+        }
 
         if (
             function.parameterTypes.size() !=
@@ -455,73 +411,81 @@ void Encoder::write(
             );
         }
 
-        writeUInt32(
-            output,
-            parameterTypeCount
+        const std::uint32_t parameterTypeCount =
+            static_cast<std::uint32_t>(
+                function.parameterTypes.size()
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &parameterTypeCount
+            ),
+            sizeof(parameterTypeCount)
         );
 
         for (
             const Type& type :
             function.parameterTypes
         ) {
-            writeType(
-                output,
-                type
+            const std::uint8_t value =
+                encodeFunctionValueType(
+                    type
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(
+                    &value
+                ),
+                sizeof(value)
             );
         }
 
-        writeType(
-            output,
-            function.returnType
+        const std::uint8_t returnType =
+            encodeFunctionValueType(
+                function.returnType
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &returnType
+            ),
+            sizeof(returnType)
         );
 
-        writeUInt8(
-            output,
+        const std::uint8_t hasReturnType =
             function.hasReturnType
                 ? 1
-                : 0
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &hasReturnType
+            ),
+            sizeof(hasReturnType)
         );
+    }
 
-        const std::uint32_t genericArgumentCount =
-            checkedSize(
-                function.genericArguments.size(),
-                "Too many function generic arguments"
-            );
-
-        writeUInt32(
-            output,
-            genericArgumentCount
-        );
-
-        for (
-            const Type& argument :
-            function.genericArguments
-        ) {
-            writeType(
-                output,
-                argument
-            );
-        }
-
-        writeString(
-            output,
-            function.specializationKey
+    if (
+        bytecode.imports.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many imports"
         );
     }
 
     const std::uint32_t importCount =
-        checkedSize(
-            bytecode.imports.size(),
-            "Too many imports"
+        static_cast<std::uint32_t>(
+            bytecode.imports.size()
         );
 
-    writeUInt32(
-        output,
-        importCount
+    output.write(
+        reinterpret_cast<const char*>(&importCount),
+        sizeof(importCount)
     );
 
     for (
-        const BytecodeImport& import :
+        const auto& import :
         bytecode.imports
     ) {
         if (
@@ -533,9 +497,11 @@ void Encoder::write(
             );
         }
 
-        writeUInt16(
-            output,
-            import.functionIndex
+        output.write(
+            reinterpret_cast<const char*>(
+                &import.functionIndex
+            ),
+            sizeof(import.functionIndex)
         );
 
         writeString(
@@ -549,19 +515,27 @@ void Encoder::write(
         );
     }
 
-    const std::uint32_t classCount =
-        checkedSize(
-            bytecode.classes.size(),
+    if (
+        bytecode.classes.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
             "Too many classes"
         );
+    }
 
-    writeUInt32(
-        output,
-        classCount
+    const std::uint32_t classCount =
+        static_cast<std::uint32_t>(
+            bytecode.classes.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&classCount),
+        sizeof(classCount)
     );
 
     for (
-        const ClassInfo& classInfo :
+        const auto& classInfo :
         bytecode.classes
     ) {
         writeString(
@@ -569,24 +543,34 @@ void Encoder::write(
             classInfo.name
         );
 
-        writeUInt16(
-            output,
-            classInfo.id
+        output.write(
+            reinterpret_cast<const char*>(&classInfo.id),
+            sizeof(classInfo.id)
         );
 
+        if (
+            classInfo.fields.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                "Too many fields in class '" +
+                classInfo.name +
+                "'"
+            );
+        }
+
         const std::uint32_t fieldCount =
-            checkedSize(
-                classInfo.fields.size(),
-                "Too many fields in class"
+            static_cast<std::uint32_t>(
+                classInfo.fields.size()
             );
 
-        writeUInt32(
-            output,
-            fieldCount
+        output.write(
+            reinterpret_cast<const char*>(&fieldCount),
+            sizeof(fieldCount)
         );
 
         for (
-            const FieldInfo& field :
+            const auto& field :
             classInfo.fields
         ) {
             writeString(
@@ -594,9 +578,9 @@ void Encoder::write(
                 field.name
             );
 
-            writeUInt16(
-                output,
-                field.index
+            output.write(
+                reinterpret_cast<const char*>(&field.index),
+                sizeof(field.index)
             );
 
             writeType(
@@ -604,183 +588,59 @@ void Encoder::write(
                 field.type
             );
         }
-
-        const std::uint32_t genericArgumentCount =
-            checkedSize(
-                classInfo.genericArguments.size(),
-                "Too many class generic arguments"
-            );
-
-        writeUInt32(
-            output,
-            genericArgumentCount
-        );
-
-        for (
-            const Type& argument :
-            classInfo.genericArguments
-        ) {
-            writeType(
-                output,
-                argument
-            );
-        }
-
-        writeString(
-            output,
-            classInfo.specializationKey
-        );
     }
 
-    const std::uint32_t enumCount =
-        checkedSize(
-            bytecode.enums.size(),
-            "Too many enums"
-        );
-
-    writeUInt32(
-        output,
-        enumCount
-    );
-
-    for (
-        const EnumInfo& enumInfo :
-        bytecode.enums
+    if (
+        bytecode.instructions.size() >
+        std::numeric_limits<std::uint32_t>::max()
     ) {
-        writeString(
-            output,
-            enumInfo.name
-        );
-
-        writeUInt16(
-            output,
-            enumInfo.id
-        );
-
-        const std::uint32_t fieldCount =
-            checkedSize(
-                enumInfo.fields.size(),
-                "Too many enum fields"
-            );
-
-        writeUInt32(
-            output,
-            fieldCount
-        );
-
-        for (
-            const FieldInfo& field :
-            enumInfo.fields
-        ) {
-            writeString(
-                output,
-                field.name
-            );
-
-            writeUInt16(
-                output,
-                field.index
-            );
-
-            writeType(
-                output,
-                field.type
-            );
-        }
-
-        const std::uint32_t constantCount =
-            checkedSize(
-                enumInfo.constants.size(),
-                "Too many enum constants"
-            );
-
-        writeUInt32(
-            output,
-            constantCount
-        );
-
-        for (
-            const EnumConstantInfo& constant :
-            enumInfo.constants
-        ) {
-            writeString(
-                output,
-                constant.name
-            );
-
-            writeUInt16(
-                output,
-                constant.index
-            );
-        }
-
-        writeUInt16(
-            output,
-            enumInfo.constructorFunctionIndex
-        );
-    }
-
-    const std::uint32_t arrayTypeCount =
-        checkedSize(
-            bytecode.arrayTypes.size(),
-            "Too many array types"
-        );
-
-    writeUInt32(
-        output,
-        arrayTypeCount
-    );
-
-    for (
-        const ArrayTypeInfo& arrayType :
-        bytecode.arrayTypes
-    ) {
-        writeType(
-            output,
-            arrayType.type
+        throw std::runtime_error(
+            "Too many instructions"
         );
     }
 
     const std::uint32_t instructionCount =
-        checkedSize(
-            bytecode.instructions.size(),
-            "Too many instructions"
+        static_cast<std::uint32_t>(
+            bytecode.instructions.size()
         );
 
-    writeUInt32(
-        output,
-        instructionCount
+    output.write(
+        reinterpret_cast<const char*>(&instructionCount),
+        sizeof(instructionCount)
     );
 
     for (
-        const Instruction& instruction :
+        const auto& instruction :
         bytecode.instructions
     ) {
-        writeUInt8(
-            output,
+        const std::uint8_t opcode =
             static_cast<std::uint8_t>(
                 instruction.opcode
-            )
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(&opcode),
+            sizeof(opcode)
         );
 
-        writeUInt8(
-            output,
-            instruction.dst
+        output.write(
+            reinterpret_cast<const char*>(&instruction.dst),
+            sizeof(instruction.dst)
         );
 
-        writeUInt8(
-            output,
-            instruction.src1
+        output.write(
+            reinterpret_cast<const char*>(&instruction.src1),
+            sizeof(instruction.src1)
         );
 
-        writeUInt8(
-            output,
-            instruction.src2
+        output.write(
+            reinterpret_cast<const char*>(&instruction.src2),
+            sizeof(instruction.src2)
         );
 
-        writeUInt16(
-            output,
-            instruction.operand
+        output.write(
+            reinterpret_cast<const char*>(&instruction.operand),
+            sizeof(instruction.operand)
         );
     }
 

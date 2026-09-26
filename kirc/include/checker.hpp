@@ -1,7 +1,6 @@
 #pragma once
 
 #include "tree.hpp"
-#include "module_info.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -25,11 +24,7 @@ public:
         const std::unordered_map<
             std::string,
             std::unique_ptr<Program>
-        >& modules,
-        const std::unordered_map<
-            std::string,
-            ModuleInfo
-        >& moduleInfos
+        >& modules
     );
 
 private:
@@ -150,16 +145,6 @@ private:
         std::string,
         std::unique_ptr<Program>
     >* moduleGraph = nullptr;
-    
-    const std::unordered_map<
-        std::string,
-        ModuleInfo
-    >* moduleInfoGraph = nullptr;
-
-    std::unordered_map<
-        std::string,
-        std::unique_ptr<Program>
-    > precompiledModules;
 
     void checkProgram(
         const Program& program
@@ -169,11 +154,7 @@ private:
         const std::unordered_map<
             std::string,
             std::unique_ptr<Program>
-        >& modules,
-        const std::unordered_map<
-            std::string,
-            ModuleInfo
-        >& moduleInfos
+        >& modules
     );
 
     void collectFunctions(

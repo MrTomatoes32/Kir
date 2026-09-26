@@ -1,5 +1,4 @@
 #include "bytecode.hpp"
-#include "module_info.hpp"
 
 #include <limits>
 #include <sstream>
@@ -113,21 +112,16 @@ std::string graphModuleName(
 }
 
 Bytecode BytecodeGenerator::generate(
-    const Program& program,
-    const std::unordered_map<
-        std::string,
-        std::unique_ptr<Program>
-    >& modules
+    const Program& program
 ) {
     static const std::unordered_map<
         std::string,
-        ModuleInfo
-    > emptyModuleInfos;
+        std::unique_ptr<Program>
+    > emptyModules;
 
     return generate(
         program,
-        modules,
-        emptyModuleInfos
+        emptyModules
     );
 }
 
@@ -136,16 +130,12 @@ Bytecode BytecodeGenerator::generate(
     const std::unordered_map<
         std::string,
         std::unique_ptr<Program>
-    >& modules,
-    const std::unordered_map<
-        std::string,
-        ModuleInfo
-    >& moduleInfos
+    >& modules
 ) {
     reset();
 
-    moduleGraph = &modules;
-    moduleInfoGraph = &moduleInfos;
+    moduleGraph =
+        &modules;
 
     setModuleContext(
         program,
@@ -156,33 +146,6 @@ Bytecode BytecodeGenerator::generate(
         program,
         ""
     );
-
-    for (
-        const auto& [modulePath, module] :
-        modules
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        if (
-            module.get() ==
-            &program
-        ) {
-            continue;
-        }
-
-        const std::string moduleName =
-            graphModuleName(
-                *module,
-                modulePath
-            );
-
-        collectDeclarations(
-            *module,
-            moduleName
-        );
-    }
 
     auto makeObjectType =
         [](const std::string& name) {
@@ -1391,139 +1354,67 @@ void BytecodeGenerator::setModuleContext(
 std::string BytecodeGenerator::resolveImportedModuleName(
     const std::string& importPath
 ) const {
-    std::vector<std::string> expectedNames;
+    if (moduleGraph == nullptr) {
+        return "";
+    }
 
-    const bool hasKirExtension =
-        importPath.size() >= 4 &&
-        importPath.substr(
-            importPath.size() - 4
-        ) == ".kir";
-
-    const bool hasBkirExtension =
-        importPath.size() >= 5 &&
-        importPath.substr(
-            importPath.size() - 5
-        ) == ".bkir";
+    std::string expected =
+        importPath;
 
     if (
-        hasKirExtension ||
-        hasBkirExtension
+        expected.size() < 4 ||
+        expected.substr(
+            expected.size() - 4
+        ) != ".kir"
     ) {
-        expectedNames.push_back(
-            importPath
-        );
-    } else {
-        expectedNames.push_back(
-            importPath + ".kir"
-        );
-
-        expectedNames.push_back(
-            importPath + ".bkir"
-        );
+        expected += ".kir";
     }
 
-    if (moduleGraph != nullptr) {
-        for (
-            const auto& [modulePath, module] :
-            *moduleGraph
-        ) {
-            if (module == nullptr) {
-                continue;
-            }
-
-            const std::string normalized =
-                std::filesystem::path(
-                    modulePath
-                ).generic_string();
-
-            for (
-                const std::string& expected :
-                expectedNames
-            ) {
-                if (
-                    normalized ==
-                    expected
-                ) {
-                    return graphModuleName(
-                        *module,
-                        modulePath
-                    );
-                }
-
-                const std::string suffix =
-                    "/" + expected;
-
-                if (
-                    normalized.size() >=
-                    suffix.size()
-                ) {
-                    const std::size_t offset =
-                        normalized.size() -
-                        suffix.size();
-
-                    if (
-                        normalized.compare(
-                            offset,
-                            suffix.size(),
-                            suffix
-                        ) == 0
-                    ) {
-                        return graphModuleName(
-                            *module,
-                            modulePath
-                        );
-                    }
-                }
-            }
+    for (
+        const auto& [modulePath, module] :
+        *moduleGraph
+    ) {
+        if (module == nullptr) {
+            continue;
         }
-    }
 
-    if (moduleInfoGraph != nullptr) {
-        for (
-            const auto& [modulePath, moduleInfo] :
-            *moduleInfoGraph
+        const std::string normalized =
+            std::filesystem::path(
+                modulePath
+            ).generic_string();
+
+        if (
+            normalized ==
+            expected
         ) {
-            const std::string normalized =
-                std::filesystem::path(
-                    modulePath
-                ).generic_string();
+            return graphModuleName(
+                *module,
+                modulePath
+            );
+        }
 
-            for (
-                const std::string& expected :
-                expectedNames
+        const std::string suffix =
+            "/" + expected;
+
+        if (
+            normalized.size() >=
+            suffix.size()
+        ) {
+            const std::size_t offset =
+                normalized.size() -
+                suffix.size();
+
+            if (
+                normalized.compare(
+                    offset,
+                    suffix.size(),
+                    suffix
+                ) == 0
             ) {
-                if (
-                    normalized ==
-                    expected
-                ) {
-                    return std::filesystem::path(
-                        modulePath
-                    ).stem().string();
-                }
-
-                const std::string suffix =
-                    "/" + expected;
-
-                if (
-                    normalized.size() >=
-                    suffix.size()
-                ) {
-                    const std::size_t offset =
-                        normalized.size() -
-                        suffix.size();
-
-                    if (
-                        normalized.compare(
-                            offset,
-                            suffix.size(),
-                            suffix
-                        ) == 0
-                    ) {
-                        return std::filesystem::path(
-                            modulePath
-                        ).stem().string();
-                    }
-                }
+                return graphModuleName(
+                    *module,
+                    modulePath
+                );
             }
         }
     }

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "module_info.hpp"
 #include "tree.hpp"
 
 #include <filesystem>
@@ -24,13 +23,7 @@ public:
         std::unique_ptr<Program>
     >& getModules() const;
 
-    const std::unordered_map<
-        std::string,
-        ModuleInfo
-    >& getModuleInfos() const;
-
-    const std::filesystem::path&
-    getSourceRoot() const;
+    const std::filesystem::path& getSourceRoot() const;
 
 private:
     std::filesystem::path sourceRoot;
@@ -42,11 +35,6 @@ private:
 
     std::unordered_map<
         std::string,
-        ModuleInfo
-    > moduleInfos;
-
-    std::unordered_map<
-        std::string,
         std::string
     > filePackages;
 
@@ -54,10 +42,6 @@ private:
 
     std::filesystem::path resolveModulePath(
         const std::string& importPath
-    ) const;
-
-    std::filesystem::path resolveModuleCandidate(
-        const std::filesystem::path& path
     ) const;
 
     std::string normalizeModuleName(

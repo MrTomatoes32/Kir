@@ -1,5 +1,0 @@
-imp "math"
-
-fun main() {
-   println(math.add(2, 3))
-}

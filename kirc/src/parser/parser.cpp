@@ -136,7 +136,6 @@ std::unique_ptr<Program> Parser::parse() {
             parseQualifiedName();
 
         if (
-            !isAtEnd() &&
             current().kind == TokenKind::Identifier &&
             current().text == "as"
         ) {
