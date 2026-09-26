@@ -1496,7 +1496,9 @@ std::string BytecodeGenerator::resolveImportedModuleName(
                     normalized ==
                     expected
                 ) {
-                    return moduleInfo.moduleName;
+                    return std::filesystem::path(
+                        modulePath
+                    ).stem().string();
                 }
 
                 const std::string suffix =
@@ -1517,7 +1519,9 @@ std::string BytecodeGenerator::resolveImportedModuleName(
                             suffix
                         ) == 0
                     ) {
-                        return moduleInfo.moduleName;
+                        return std::filesystem::path(
+                            modulePath
+                        ).stem().string();
                     }
                 }
             }

@@ -1284,11 +1284,7 @@ std::string
 ModuleLoader::normalizeModuleName(
     const std::filesystem::path& path
 ) const {
-    return normalizePath(
-        std::filesystem::absolute(
-            path
-        )
-    );
+    return path.stem().string();
 }
 
 std::unique_ptr<Program>
