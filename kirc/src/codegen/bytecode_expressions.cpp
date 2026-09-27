@@ -275,44 +275,244 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
     const std::uint8_t result =
         allocateRegister();
 
+    ValueType type =
+        ValueType::Int;
+
     if (
         expectedType != nullptr &&
-        expectedType->valueType ==
-            ValueType::Byte &&
         !expectedType->isArray
     ) {
-        if (
-            expression.value < 0 ||
-            expression.value > 255
-        ) {
-            throw std::runtime_error(
-                "Integer literal is outside byte range"
-            );
-        }
-
-        const std::uint16_t constant =
-            bytecode.constantPool.add(
-                static_cast<std::uint8_t>(
-                    expression.value
-                )
-            );
-
-        bytecode.instructions.push_back({
-            OpCode::LOAD_CONST,
-            result,
-            0,
-            0,
-            constant
-        });
-
-        return result;
+        type =
+            expectedType->valueType;
     }
 
-    const std::uint16_t constant =
+    switch (type) {
+        case ValueType::Byte:
+            if (
+                expression.value <
+                    std::numeric_limits<std::int8_t>::min() ||
+                expression.value >
+                    std::numeric_limits<std::int8_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside byte range"
+                );
+            }
+
+            break;
+
+        case ValueType::UByte:
+            if (
+                expression.value < 0 ||
+                expression.value >
+                    std::numeric_limits<std::uint8_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside ubyte range"
+                );
+            }
+
+            break;
+
+        case ValueType::Short:
+            if (
+                expression.value <
+                    std::numeric_limits<std::int16_t>::min() ||
+                expression.value >
+                    std::numeric_limits<std::int16_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside short range"
+                );
+            }
+
+            break;
+
+        case ValueType::UShort:
+            if (
+                expression.value < 0 ||
+                expression.value >
+                    std::numeric_limits<std::uint16_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside ushort range"
+                );
+            }
+
+            break;
+
+        case ValueType::Int:
+            if (
+                expression.value <
+                    std::numeric_limits<std::int32_t>::min() ||
+                expression.value >
+                    std::numeric_limits<std::int32_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside int range"
+                );
+            }
+
+            break;
+
+        case ValueType::UInt:
+            if (
+                expression.value < 0 ||
+                expression.value >
+                    std::numeric_limits<std::uint32_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside uint range"
+                );
+            }
+
+            break;
+
+        case ValueType::Long:
+            break;
+
+        case ValueType::ULong:
+            if (expression.value < 0) {
+                throw std::runtime_error(
+                    "Integer literal is outside ulong range"
+                );
+            }
+
+            break;
+
+        case ValueType::Size:
+            if (
+                sizeof(std::intptr_t) == 4
+            ) {
+                if (
+                    expression.value <
+                        std::numeric_limits<std::int32_t>::min() ||
+                    expression.value >
+                        std::numeric_limits<std::int32_t>::max()
+                ) {
+                    throw std::runtime_error(
+                        "Integer literal is outside size range"
+                    );
+                }
+            }
+
+            break;
+
+        case ValueType::USize:
+            if (
+                expression.value < 0
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside usize range"
+                );
+            }
+
+            if (
+                sizeof(std::uintptr_t) == 4 &&
+                static_cast<std::uint64_t>(
+                    expression.value
+                ) >
+                    std::numeric_limits<std::uint32_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside usize range"
+                );
+            }
+
+            break;
+
+        default:
+            break;
+    }
+
+    Constant constant;
+
+    switch (type) {
+        case ValueType::Byte:
+            constant =
+                static_cast<std::int8_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::UByte:
+            constant =
+                static_cast<std::uint8_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::Short:
+            constant =
+                static_cast<std::int16_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::UShort:
+            constant =
+                static_cast<std::uint16_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::Int:
+            constant =
+                static_cast<std::int32_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::UInt:
+            constant =
+                static_cast<std::uint32_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::Long:
+            constant =
+                static_cast<std::int64_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::ULong:
+            constant =
+                static_cast<std::uint64_t>(
+                    expression.value
+                );
+            break;
+
+        case ValueType::Size:
+            constant =
+                KirSize{
+                    static_cast<std::intptr_t>(
+                        expression.value
+                    )
+                };
+            break;
+
+        case ValueType::USize:
+            constant =
+                KirUSize{
+                    static_cast<std::uintptr_t>(
+                        expression.value
+                    )
+                };
+            break;
+
+        default:
+            constant =
+                static_cast<std::int32_t>(
+                    expression.value
+                );
+            break;
+    }
+
+    const std::uint16_t constantIndex =
         bytecode.constantPool.add(
-            static_cast<std::int64_t>(
-                expression.value
-            )
+            std::move(constant)
         );
 
     bytecode.instructions.push_back({
@@ -320,7 +520,7 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
         result,
         0,
         0,
-        constant
+        constantIndex
     });
 
     return result;

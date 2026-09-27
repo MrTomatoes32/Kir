@@ -6,9 +6,17 @@
 #include <vector>
 
 enum class ValueType {
-    Int,
-    Float,
     Byte,
+    UByte,
+    Short,
+    UShort,
+    Int,
+    UInt,
+    Long,
+    ULong,
+    Size,
+    USize,
+    Float,
     String,
     Bool,
     Char,

@@ -16,9 +16,18 @@ enum class TokenKind {
     New,               // new
     This,              // this
 
-    Int,               // int
-    Float,             // float
     Byte,              // byte
+    UByte,             // ubyte
+    Short,             // short
+    UShort,            // ushort
+    Int,               // int
+    UInt,               // uint
+    Long,              // long
+    ULong,              // ulong
+    Size,               // size
+    USize,              // usize
+
+    Float,             // float
     String,            // string
     Bool,              // bool
     Char,              // char
@@ -68,7 +77,7 @@ enum class TokenKind {
     Slash,              // /
     Percent,             // %
 
-    PlusEq,              // +=
+    PlusEq,             // +=
     MinusEq,             // -=
     StarEq,              // *=
     SlashEq,             // /=
@@ -96,5 +105,5 @@ enum class TokenKind {
     IntegerLiteral,      // integer value: 123
     FloatLiteral,        // float value: 5.0f
     StringLiteral,       // string value: "Hello"
-    CharLiteral          // char value: 'A'
+    CharLiteral           // char value: 'A'
 };

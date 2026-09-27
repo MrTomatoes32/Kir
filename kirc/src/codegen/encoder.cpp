@@ -42,6 +42,30 @@ std::uint8_t encodeFunctionValueType(
 
         case ValueType::Object:
             return 6;
+
+        case ValueType::UByte:
+            return 8;
+
+        case ValueType::Short:
+            return 9;
+
+        case ValueType::UShort:
+            return 10;
+
+        case ValueType::UInt:
+            return 11;
+
+        case ValueType::Long:
+            return 12;
+
+        case ValueType::ULong:
+            return 13;
+
+        case ValueType::Size:
+            return 14;
+
+        case ValueType::USize:
+            return 15;
     }
 
     throw std::runtime_error(
@@ -315,6 +339,190 @@ void Encoder::write(
                 std::get<std::uint8_t>(
                     constant
                 );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::int8_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 7;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::int8_t value =
+                std::get<std::int8_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::int16_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 8;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::int16_t value =
+                std::get<std::int16_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::uint16_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 9;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uint16_t value =
+                std::get<std::uint16_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::int32_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 10;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::int32_t value =
+                std::get<std::int32_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::uint32_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 11;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uint32_t value =
+                std::get<std::uint32_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<std::uint64_t>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 12;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uint64_t value =
+                std::get<std::uint64_t>(
+                    constant
+                );
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<KirSize>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 13;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::intptr_t value =
+                std::get<KirSize>(
+                    constant
+                ).value;
+
+            output.write(
+                reinterpret_cast<const char*>(&value),
+                sizeof(value)
+            );
+        }
+
+        else if (
+            std::holds_alternative<KirUSize>(
+                constant
+            )
+        ) {
+            const std::uint8_t type = 14;
+
+            output.write(
+                reinterpret_cast<const char*>(&type),
+                sizeof(type)
+            );
+
+            const std::uintptr_t value =
+                std::get<KirUSize>(
+                    constant
+                ).value;
 
             output.write(
                 reinterpret_cast<const char*>(&value),

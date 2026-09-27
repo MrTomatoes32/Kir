@@ -1027,15 +1027,23 @@ void BytecodeGenerator::generateFor(
         );
     }
 
-    if (
-        startType.valueType !=
-            ValueType::Int &&
-        startType.valueType !=
-            ValueType::Byte
-    ) {
-        throw std::runtime_error(
-            "For range endpoints must have type int or byte"
-        );
+    switch (startType.valueType) {
+        case ValueType::Byte:
+        case ValueType::UByte:
+        case ValueType::Short:
+        case ValueType::UShort:
+        case ValueType::Int:
+        case ValueType::UInt:
+        case ValueType::Long:
+        case ValueType::ULong:
+        case ValueType::Size:
+        case ValueType::USize:
+            break;
+
+        default:
+            throw std::runtime_error(
+                "For range endpoints must have an integer type"
+            );
     }
 
     const std::uint8_t startRegister =
@@ -1058,40 +1066,14 @@ void BytecodeGenerator::generateFor(
         }
     );
 
+    IntegerLiteral oneLiteral;
+    oneLiteral.value = 1;
+
     const std::uint8_t oneRegister =
-        allocateRegister();
-
-    if (
-        startType.valueType ==
-        ValueType::Byte
-    ) {
-        const std::uint16_t constant =
-            bytecode.constantPool.add(
-                static_cast<std::uint8_t>(1)
-            );
-
-        bytecode.instructions.push_back({
-            OpCode::LOAD_CONST,
-            oneRegister,
-            0,
-            0,
-            constant
-        });
-    }
-    else {
-        const std::uint16_t constant =
-            bytecode.constantPool.add(
-                static_cast<std::int64_t>(1)
-            );
-
-        bytecode.instructions.push_back({
-            OpCode::LOAD_CONST,
-            oneRegister,
-            0,
-            0,
-            constant
-        });
-    }
+        generateIntegerLiteral(
+            oneLiteral,
+            &startType
+        );
 
     const std::size_t condition =
         bytecode.instructions.size();

@@ -2145,16 +2145,48 @@ Parser::parseNew() {
 
     Type baseType;
 
-    if (check(TokenKind::Int)) {
+    if (check(TokenKind::Byte)) {
+        baseType.valueType = ValueType::Byte;
+        advance();
+    }
+    else if (check(TokenKind::UByte)) {
+        baseType.valueType = ValueType::UByte;
+        advance();
+    }
+    else if (check(TokenKind::Short)) {
+        baseType.valueType = ValueType::Short;
+        advance();
+    }
+    else if (check(TokenKind::UShort)) {
+        baseType.valueType = ValueType::UShort;
+        advance();
+    }
+    else if (check(TokenKind::Int)) {
         baseType.valueType = ValueType::Int;
+        advance();
+    }
+    else if (check(TokenKind::UInt)) {
+        baseType.valueType = ValueType::UInt;
+        advance();
+    }
+    else if (check(TokenKind::Long)) {
+        baseType.valueType = ValueType::Long;
+        advance();
+    }
+    else if (check(TokenKind::ULong)) {
+        baseType.valueType = ValueType::ULong;
+        advance();
+    }
+    else if (check(TokenKind::Size)) {
+        baseType.valueType = ValueType::Size;
+        advance();
+    }
+    else if (check(TokenKind::USize)) {
+        baseType.valueType = ValueType::USize;
         advance();
     }
     else if (check(TokenKind::Float)) {
         baseType.valueType = ValueType::Float;
-        advance();
-    }
-    else if (check(TokenKind::Byte)) {
-        baseType.valueType = ValueType::Byte;
         advance();
     }
     else if (check(TokenKind::String)) {
@@ -2919,10 +2951,82 @@ Type Parser::parseType() {
 
     Type baseType;
 
-    if (check(TokenKind::Int)) {
+    if (check(TokenKind::Byte)) {
+
+        baseType.valueType =
+            ValueType::Byte;
+
+        advance();
+
+    }
+    else if (check(TokenKind::UByte)) {
+
+        baseType.valueType =
+            ValueType::UByte;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Short)) {
+
+        baseType.valueType =
+            ValueType::Short;
+
+        advance();
+
+    }
+    else if (check(TokenKind::UShort)) {
+
+        baseType.valueType =
+            ValueType::UShort;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Int)) {
 
         baseType.valueType =
             ValueType::Int;
+
+        advance();
+
+    }
+    else if (check(TokenKind::UInt)) {
+
+        baseType.valueType =
+            ValueType::UInt;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Long)) {
+
+        baseType.valueType =
+            ValueType::Long;
+
+        advance();
+
+    }
+    else if (check(TokenKind::ULong)) {
+
+        baseType.valueType =
+            ValueType::ULong;
+
+        advance();
+
+    }
+    else if (check(TokenKind::Size)) {
+
+        baseType.valueType =
+            ValueType::Size;
+
+        advance();
+
+    }
+    else if (check(TokenKind::USize)) {
+
+        baseType.valueType =
+            ValueType::USize;
 
         advance();
 
@@ -2931,14 +3035,6 @@ Type Parser::parseType() {
 
         baseType.valueType =
             ValueType::Float;
-
-        advance();
-
-    }
-    else if (check(TokenKind::Byte)) {
-
-        baseType.valueType =
-            ValueType::Byte;
 
         advance();
 

@@ -502,14 +502,38 @@ std::vector<Token> Lexer::tokenize() {
             else if (text == "this") {
                 kind = TokenKind::This;
             }
+            else if (text == "byte") {
+                kind = TokenKind::Byte;
+            }
+            else if (text == "ubyte") {
+                kind = TokenKind::UByte;
+            }
+            else if (text == "short") {
+                kind = TokenKind::Short;
+            }
+            else if (text == "ushort") {
+                kind = TokenKind::UShort;
+            }
             else if (text == "int") {
                 kind = TokenKind::Int;
             }
+            else if (text == "uint") {
+                kind = TokenKind::UInt;
+            }
+            else if (text == "long") {
+                kind = TokenKind::Long;
+            }
+            else if (text == "ulong") {
+                kind = TokenKind::ULong;
+            }
+            else if (text == "size") {
+                kind = TokenKind::Size;
+            }
+            else if (text == "usize") {
+                kind = TokenKind::USize;
+            }
             else if (text == "float") {
                 kind = TokenKind::Float;
-            }
-            else if (text == "byte") {
-                kind = TokenKind::Byte;
             }
             else if (text == "string") {
                 kind = TokenKind::String;

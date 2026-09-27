@@ -101,6 +101,141 @@ Type substituteClassGenericType(
     return result;
 }
 
+bool isIntegerValueType(
+    ValueType type
+) {
+    switch (type) {
+        case ValueType::Byte:
+        case ValueType::UByte:
+        case ValueType::Short:
+        case ValueType::UShort:
+        case ValueType::Int:
+        case ValueType::UInt:
+        case ValueType::Long:
+        case ValueType::ULong:
+        case ValueType::Size:
+        case ValueType::USize:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+bool isSignedIntegerValueType(
+    ValueType type
+) {
+    switch (type) {
+        case ValueType::Byte:
+        case ValueType::Short:
+        case ValueType::Int:
+        case ValueType::Long:
+        case ValueType::Size:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+bool isNumericValueType(
+    ValueType type
+) {
+    return
+        isIntegerValueType(type) ||
+        type == ValueType::Float;
+}
+
+bool isIntegerLiteralInRange(
+    ValueType type,
+    std::int64_t value
+) {
+    switch (type) {
+        case ValueType::Byte:
+            return
+                value >=
+                    std::numeric_limits<std::int8_t>::min() &&
+                value <=
+                    std::numeric_limits<std::int8_t>::max();
+
+        case ValueType::UByte:
+            return
+                value >= 0 &&
+                static_cast<std::uint64_t>(value) <=
+                    std::numeric_limits<std::uint8_t>::max();
+
+        case ValueType::Short:
+            return
+                value >=
+                    std::numeric_limits<std::int16_t>::min() &&
+                value <=
+                    std::numeric_limits<std::int16_t>::max();
+
+        case ValueType::UShort:
+            return
+                value >= 0 &&
+                static_cast<std::uint64_t>(value) <=
+                    std::numeric_limits<std::uint16_t>::max();
+
+        case ValueType::Int:
+            return
+                value >=
+                    std::numeric_limits<std::int32_t>::min() &&
+                value <=
+                    std::numeric_limits<std::int32_t>::max();
+
+        case ValueType::UInt:
+            return
+                value >= 0 &&
+                static_cast<std::uint64_t>(value) <=
+                    std::numeric_limits<std::uint32_t>::max();
+
+        case ValueType::Long:
+            return
+                value >=
+                    std::numeric_limits<std::int64_t>::min() &&
+                value <=
+                    std::numeric_limits<std::int64_t>::max();
+
+        case ValueType::ULong:
+            return
+                value >= 0 &&
+                value <=
+                    std::numeric_limits<std::int64_t>::max();
+
+        case ValueType::Size:
+            if (sizeof(void*) == 4) {
+                return
+                    value >=
+                        std::numeric_limits<std::int32_t>::min() &&
+                    value <=
+                        std::numeric_limits<std::int32_t>::max();
+            }
+
+            return
+                value >=
+                    std::numeric_limits<std::int64_t>::min() &&
+                value <=
+                    std::numeric_limits<std::int64_t>::max();
+
+        case ValueType::USize:
+            if (sizeof(void*) == 4) {
+                return
+                    value >= 0 &&
+                    static_cast<std::uint64_t>(value) <=
+                        std::numeric_limits<std::uint32_t>::max();
+            }
+
+            return
+                value >= 0 &&
+                value <=
+                    std::numeric_limits<std::int64_t>::max();
+
+        default:
+            return false;
+    }
+}
+
 }
 
 void TypeChecker::check(
@@ -2075,10 +2210,9 @@ void TypeChecker::checkAssignment(
     }
 
     if (
-        targetType.valueType !=
-            ValueType::Int &&
-        targetType.valueType !=
-            ValueType::Float
+        !isNumericValueType(
+            targetType.valueType
+        )
     ) {
         error(
             "Compound assignment requires numeric operands"
@@ -4193,11 +4327,12 @@ TypeChecker::checkBinaryExpression(
         }
 
         if (
-            left.type.valueType != ValueType::Int &&
-            left.type.valueType != ValueType::Byte
+            !isIntegerValueType(
+                left.type.valueType
+            )
         ) {
             error(
-                "Bitwise operators require int or byte operands, got " +
+                "Bitwise operators require integer operands, got " +
                 typeName(left.type)
             );
         }
@@ -4225,9 +4360,9 @@ TypeChecker::checkBinaryExpression(
     }
 
     if (
-        left.type.valueType != ValueType::Int &&
-        left.type.valueType != ValueType::Float &&
-        left.type.valueType != ValueType::Byte &&
+        !isNumericValueType(
+            left.type.valueType
+        ) &&
         !(
             left.type.valueType ==
                 ValueType::String &&
@@ -4443,13 +4578,12 @@ TypeChecker::checkUnaryExpression(
             operand.isNullLiteral ||
             operand.type.nullable ||
             operand.type.isArray ||
-            (
-                operand.type.valueType != ValueType::Int &&
-                operand.type.valueType != ValueType::Byte
+            !isIntegerValueType(
+                operand.type.valueType
             )
         ) {
             error(
-                "~ requires a non-nullable int or byte"
+                "~ requires a non-nullable integer"
             );
         }
 
@@ -4469,13 +4603,15 @@ TypeChecker::checkUnaryExpression(
             operand.type.nullable ||
             operand.type.isArray ||
             (
-                operand.type.valueType != ValueType::Int &&
-                operand.type.valueType != ValueType::Float &&
-                operand.type.valueType != ValueType::Byte
+                !isIntegerValueType(
+                    operand.type.valueType
+                ) &&
+                operand.type.valueType !=
+                    ValueType::Float
             )
         ) {
             error(
-                "unary + requires a non-nullable int, float, or byte"
+                "unary + requires a non-nullable integer or float"
             );
         }
 
@@ -4495,12 +4631,15 @@ TypeChecker::checkUnaryExpression(
             operand.type.nullable ||
             operand.type.isArray ||
             (
-                operand.type.valueType != ValueType::Int &&
-                operand.type.valueType != ValueType::Float
+                !isSignedIntegerValueType(
+                    operand.type.valueType
+                ) &&
+                operand.type.valueType !=
+                    ValueType::Float
             )
         ) {
             error(
-                "unary - requires a non-nullable int or float"
+                "unary - requires a non-nullable signed integer or float"
             );
         }
 
@@ -7308,8 +7447,10 @@ bool TypeChecker::isByteLiteralInRange(
     const IntegerLiteral& expression
 ) {
     return (
-        expression.value >= 0 &&
-        expression.value <= 255
+        expression.value >=
+            std::numeric_limits<std::int8_t>::min() &&
+        expression.value <=
+            std::numeric_limits<std::int8_t>::max()
     );
 }
 
@@ -7355,16 +7496,48 @@ std::string TypeChecker::typeName(
     std::string name;
 
     switch (type.valueType) {
+        case ValueType::Byte:
+            name = "byte";
+            break;
+
+        case ValueType::UByte:
+            name = "ubyte";
+            break;
+
+        case ValueType::Short:
+            name = "short";
+            break;
+
+        case ValueType::UShort:
+            name = "ushort";
+            break;
+
         case ValueType::Int:
             name = "int";
             break;
 
-        case ValueType::Float:
-            name = "float";
+        case ValueType::UInt:
+            name = "uint";
             break;
 
-        case ValueType::Byte:
-            name = "byte";
+        case ValueType::Long:
+            name = "long";
+            break;
+
+        case ValueType::ULong:
+            name = "ulong";
+            break;
+
+        case ValueType::Size:
+            name = "size";
+            break;
+
+        case ValueType::USize:
+            name = "usize";
+            break;
+
+        case ValueType::Float:
+            name = "float";
             break;
 
         case ValueType::String:

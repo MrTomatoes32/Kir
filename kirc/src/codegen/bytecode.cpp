@@ -1573,8 +1573,6 @@ BytecodeGenerator::resolveImportedFunction(
                 }
 
                 if (
-                    target.valueType ==
-                        ValueType::Byte &&
                     !target.nullable &&
                     !target.isArray &&
                     argument.type.valueType ==
@@ -1583,8 +1581,23 @@ BytecodeGenerator::resolveImportedFunction(
                     !argument.type.isArray &&
                     argument.integerLiteral.has_value()
                 ) {
-                    ++score;
-                    continue;
+                    switch (target.valueType) {
+                        case ValueType::Byte:
+                        case ValueType::UByte:
+                        case ValueType::Short:
+                        case ValueType::UShort:
+                        case ValueType::Int:
+                        case ValueType::UInt:
+                        case ValueType::Long:
+                        case ValueType::ULong:
+                        case ValueType::Size:
+                        case ValueType::USize:
+                                    ++score;
+                                    continue;
+
+                        default:
+                                    break;
+                    }
                 }
 
                 ++score;
