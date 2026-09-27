@@ -7424,8 +7424,9 @@ bool TypeChecker::isAssignable(
     }
 
     if (
-        target.valueType ==
-            ValueType::Byte &&
+        isIntegerValueType(
+            target.valueType
+        ) &&
         !target.nullable &&
         !target.isArray &&
         value.type.valueType ==
@@ -7434,9 +7435,9 @@ bool TypeChecker::isAssignable(
         !value.type.isArray &&
         value.integerLiteral.has_value()
     ) {
-        return (
-            *value.integerLiteral >= 0 &&
-            *value.integerLiteral <= 255
+        return isIntegerLiteralInRange(
+            target.valueType,
+            *value.integerLiteral
         );
     }
 

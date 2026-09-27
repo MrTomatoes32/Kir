@@ -24,6 +24,25 @@ static std::uint8_t readUInt8(
     return value;
 }
 
+static std::int8_t readInt8(
+    std::ifstream& input
+) {
+    std::int8_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of file"
+        );
+    }
+
+    return value;
+}
+
 static std::uint16_t readUInt16(
     std::ifstream& input
 ) {
@@ -43,10 +62,67 @@ static std::uint16_t readUInt16(
     return value;
 }
 
+static std::int16_t readInt16(
+    std::ifstream& input
+) {
+    std::int16_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of file"
+        );
+    }
+
+    return value;
+}
+
 static std::uint32_t readUInt32(
     std::ifstream& input
 ) {
     std::uint32_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of file"
+        );
+    }
+
+    return value;
+}
+
+static std::int32_t readInt32(
+    std::ifstream& input
+) {
+    std::int32_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of file"
+        );
+    }
+
+    return value;
+}
+
+static std::uint64_t readUInt64(
+    std::ifstream& input
+) {
+    std::uint64_t value;
 
     input.read(
         reinterpret_cast<char*>(&value),
@@ -187,20 +263,60 @@ static ValueType readFunctionValueType(
     const std::uint8_t value =
         readUInt8(input);
 
-    if (
-        value >
-        static_cast<std::uint8_t>(
-            ValueType::Array
-        )
-    ) {
-        throw std::runtime_error(
-            "Invalid function value type"
-        );
-    }
+    switch (value) {
+        case 0:
+            return ValueType::Int;
 
-    return static_cast<ValueType>(
-        value
-    );
+        case 1:
+            return ValueType::Float;
+
+        case 2:
+            return ValueType::Byte;
+
+        case 3:
+            return ValueType::String;
+
+        case 4:
+            return ValueType::Bool;
+
+        case 5:
+            return ValueType::Char;
+
+        case 6:
+            return ValueType::Object;
+
+        case 7:
+            return ValueType::Array;
+
+        case 8:
+            return ValueType::UByte;
+
+        case 9:
+            return ValueType::Short;
+
+        case 10:
+            return ValueType::UShort;
+
+        case 11:
+            return ValueType::UInt;
+
+        case 12:
+            return ValueType::Long;
+
+        case 13:
+            return ValueType::ULong;
+
+        case 14:
+            return ValueType::Size;
+
+        case 15:
+            return ValueType::USize;
+
+        default:
+            throw std::runtime_error(
+                "Invalid function value type"
+            );
+    }
 }
 
 static FieldInfo readField(
@@ -434,6 +550,68 @@ Bytecode readBytecode(
                     readUInt8(input)
                 );
                 break;
+
+            case 7:
+                bytecode.constantPool.add(
+                    readInt8(input)
+                );
+                break;
+
+            case 8:
+                bytecode.constantPool.add(
+                    readInt16(input)
+                );
+                break;
+
+            case 9:
+                bytecode.constantPool.add(
+                    readUInt16(input)
+                );
+                break;
+
+            case 10:
+                bytecode.constantPool.add(
+                    readInt32(input)
+                );
+                break;
+
+            case 11:
+                bytecode.constantPool.add(
+                    readUInt32(input)
+                );
+                break;
+
+            case 12:
+                bytecode.constantPool.add(
+                    readUInt64(input)
+                );
+                break;
+
+            case 13: {
+                const std::intptr_t value =
+                    static_cast<std::intptr_t>(
+                        static_cast<std::int32_t>(
+                            readUInt32(input)
+                        )
+                    );
+
+                bytecode.constantPool.add(
+                    KirSize{value}
+                );
+                break;
+            }
+
+            case 14: {
+                const std::uintptr_t value =
+                    static_cast<std::uintptr_t>(
+                        readUInt32(input)
+                    );
+
+                bytecode.constantPool.add(
+                    KirUSize{value}
+                );
+                break;
+            }
 
             default:
                 throw std::runtime_error(
