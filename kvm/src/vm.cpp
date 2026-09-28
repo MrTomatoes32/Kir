@@ -2,6 +2,8 @@
 
 #include <ffi.h>
 
+#include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -97,21 +99,512 @@ void writeUtf8(
     }
 }
 
-std::uint8_t checkedByteResult(
-    std::int64_t value,
-    const char* operation
+template <typename T>
+struct VmIntegerTraits {
+    static constexpr bool supported =
+        std::is_integral<T>::value &&
+        !std::is_same<T, bool>::value;
+
+    using raw_type = T;
+};
+
+template <>
+struct VmIntegerTraits<KirSize> {
+    static constexpr bool supported = true;
+
+    using raw_type =
+        std::intptr_t;
+};
+
+template <>
+struct VmIntegerTraits<KirUSize> {
+    static constexpr bool supported = true;
+
+    using raw_type =
+        std::uintptr_t;
+};
+
+template <typename T>
+using VmIntegerRaw =
+    typename VmIntegerTraits<T>::raw_type;
+
+template <typename T>
+VmIntegerRaw<T> integerRaw(
+    const T& value
 ) {
-    if (
-        value < 0 ||
-        value > 255
+    if constexpr (
+        std::is_same_v<T, KirSize>
     ) {
+        return value.value;
+    }
+    else if constexpr (
+        std::is_same_v<T, KirUSize>
+    ) {
+        return value.value;
+    }
+    else {
+        return value;
+    }
+}
+
+template <typename T>
+T integerFromRaw(
+    VmIntegerRaw<T> value
+) {
+    if constexpr (
+        std::is_same_v<T, KirSize>
+    ) {
+        return KirSize{
+            value
+        };
+    }
+    else if constexpr (
+        std::is_same_v<T, KirUSize>
+    ) {
+        return KirUSize{
+            value
+        };
+    }
+    else {
+        return static_cast<T>(
+            value
+        );
+    }
+}
+
+template <typename T>
+T integerAdd(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    if constexpr (
+        std::is_same_v<T, std::uint8_t>
+    ) {
+        const std::uint16_t result =
+            static_cast<std::uint16_t>(
+                left
+            ) +
+            static_cast<std::uint16_t>(
+                right
+            );
+
+        if (result > 255) {
+            throw std::runtime_error(
+                "ADD byte overflow"
+            );
+        }
+
+        return static_cast<std::uint8_t>(
+            result
+        );
+    }
+    else {
+        using Unsigned =
+            std::make_unsigned_t<Raw>;
+
+        const Unsigned result =
+            static_cast<Unsigned>(
+                integerRaw(left)
+            ) +
+            static_cast<Unsigned>(
+                integerRaw(right)
+            );
+
+        return integerFromRaw<T>(
+            static_cast<Raw>(
+                result
+            )
+        );
+    }
+}
+
+template <typename T>
+T integerSubtract(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    if constexpr (
+        std::is_same_v<T, std::uint8_t>
+    ) {
+        const std::int64_t result =
+            static_cast<std::int64_t>(
+                left
+            ) -
+            static_cast<std::int64_t>(
+                right
+            );
+
+        if (result < 0) {
+            throw std::runtime_error(
+                "SUB byte overflow"
+            );
+        }
+
+        return static_cast<std::uint8_t>(
+            result
+        );
+    }
+    else {
+        using Unsigned =
+            std::make_unsigned_t<Raw>;
+
+        const Unsigned result =
+            static_cast<Unsigned>(
+                integerRaw(left)
+            ) -
+            static_cast<Unsigned>(
+                integerRaw(right)
+            );
+
+        return integerFromRaw<T>(
+            static_cast<Raw>(
+                result
+            )
+        );
+    }
+}
+
+template <typename T>
+T integerMultiply(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    if constexpr (
+        std::is_same_v<T, std::uint8_t>
+    ) {
+        const std::uint32_t result =
+            static_cast<std::uint32_t>(
+                left
+            ) *
+            static_cast<std::uint32_t>(
+                right
+            );
+
+        if (result > 255) {
+            throw std::runtime_error(
+                "MUL byte overflow"
+            );
+        }
+
+        return static_cast<std::uint8_t>(
+            result
+        );
+    }
+    else {
+        using Unsigned =
+            std::make_unsigned_t<Raw>;
+
+        const Unsigned result =
+            static_cast<Unsigned>(
+                integerRaw(left)
+            ) *
+            static_cast<Unsigned>(
+                integerRaw(right)
+            );
+
+        return integerFromRaw<T>(
+            static_cast<Raw>(
+                result
+            )
+        );
+    }
+}
+
+template <typename T>
+T integerDivide(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    const Raw leftValue =
+        integerRaw(left);
+
+    const Raw rightValue =
+        integerRaw(right);
+
+    if (rightValue == 0) {
         throw std::runtime_error(
-            std::string(operation) +
-            " byte overflow"
+            "Division by zero"
         );
     }
 
-    return static_cast<std::uint8_t>(value);
+    if constexpr (
+        std::is_signed_v<Raw>
+    ) {
+        if (
+            leftValue ==
+                std::numeric_limits<
+                    Raw
+                >::min() &&
+            rightValue == -1
+        ) {
+            return integerFromRaw<T>(
+                std::numeric_limits<
+                    Raw
+                >::min()
+            );
+        }
+
+        return integerFromRaw<T>(
+            static_cast<Raw>(
+                leftValue /
+                rightValue
+            )
+        );
+    }
+    else {
+        return integerFromRaw<T>(
+            static_cast<Raw>(
+                leftValue /
+                rightValue
+            )
+        );
+    }
+}
+
+template <typename T>
+T integerModulo(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    const Raw leftValue =
+        integerRaw(left);
+
+    const Raw rightValue =
+        integerRaw(right);
+
+    if (rightValue == 0) {
+        throw std::runtime_error(
+            "Modulo by zero"
+        );
+    }
+
+    if constexpr (
+        std::is_signed_v<Raw>
+    ) {
+        if (
+            leftValue ==
+                std::numeric_limits<
+                    Raw
+                >::min() &&
+            rightValue == -1
+        ) {
+            return integerFromRaw<T>(
+                static_cast<Raw>(0)
+            );
+        }
+
+        return integerFromRaw<T>(
+            static_cast<Raw>(
+                leftValue %
+                rightValue
+            )
+        );
+    }
+    else {
+        return integerFromRaw<T>(
+            static_cast<Raw>(
+                leftValue %
+                rightValue
+            )
+        );
+    }
+}
+
+template <typename T>
+T integerBitAnd(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    using Unsigned =
+        std::make_unsigned_t<Raw>;
+
+    const Unsigned result =
+        static_cast<Unsigned>(
+            integerRaw(left)
+        ) &
+        static_cast<Unsigned>(
+            integerRaw(right)
+        );
+
+    return integerFromRaw<T>(
+        static_cast<Raw>(
+            result
+        )
+    );
+}
+
+template <typename T>
+T integerBitOr(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    using Unsigned =
+        std::make_unsigned_t<Raw>;
+
+    const Unsigned result =
+        static_cast<Unsigned>(
+            integerRaw(left)
+        ) |
+        static_cast<Unsigned>(
+            integerRaw(right)
+        );
+
+    return integerFromRaw<T>(
+        static_cast<Raw>(
+            result
+        )
+    );
+}
+
+template <typename T>
+T integerBitXor(
+    T left,
+    T right
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    using Unsigned =
+        std::make_unsigned_t<Raw>;
+
+    const Unsigned result =
+        static_cast<Unsigned>(
+            integerRaw(left)
+        ) ^
+        static_cast<Unsigned>(
+            integerRaw(right)
+        );
+
+    return integerFromRaw<T>(
+        static_cast<Raw>(
+            result
+        )
+    );
+}
+
+template <typename T>
+T integerBitNot(
+    T value
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    using Unsigned =
+        std::make_unsigned_t<Raw>;
+
+    const Unsigned result =
+        ~static_cast<Unsigned>(
+            integerRaw(value)
+        );
+
+    return integerFromRaw<T>(
+        static_cast<Raw>(
+            result
+        )
+    );
+}
+
+template <typename T>
+T integerNegate(
+    T value
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    static_assert(
+        std::is_signed_v<Raw>,
+        "integerNegate requires signed integer"
+    );
+
+    using Unsigned =
+        std::make_unsigned_t<Raw>;
+
+    const Unsigned result =
+        static_cast<Unsigned>(0) -
+        static_cast<Unsigned>(
+            integerRaw(value)
+        );
+
+    return integerFromRaw<T>(
+        static_cast<Raw>(
+            result
+        )
+    );
+}
+
+template <typename T>
+std::size_t checkedArrayIndex(
+    T value,
+    const char* operation
+) {
+    using Raw =
+        VmIntegerRaw<T>;
+
+    const Raw raw =
+        integerRaw(value);
+
+    if constexpr (
+        std::is_signed_v<Raw>
+    ) {
+        if (raw < 0) {
+            throw std::runtime_error(
+                std::string(operation) +
+                " index cannot be negative"
+            );
+        }
+    }
+
+    using Unsigned =
+        std::make_unsigned_t<Raw>;
+
+    const Unsigned unsignedValue =
+        static_cast<Unsigned>(
+            raw
+        );
+
+    if constexpr (
+        sizeof(Unsigned) >
+        sizeof(std::size_t)
+    ) {
+        if (
+            unsignedValue >
+            static_cast<Unsigned>(
+                std::numeric_limits<
+                    std::size_t
+                >::max()
+            )
+        ) {
+            throw std::runtime_error(
+                std::string(operation) +
+                " index out of range"
+            );
+        }
+    }
+
+    return static_cast<std::size_t>(
+        unsignedValue
+    );
 }
 
 ValueType decodeValueType(
@@ -144,7 +637,8 @@ ValueType decodeValueType(
 
         default:
             throw std::runtime_error(
-                "Invalid value type code"
+                "Invalid value type code: " +
+                std::to_string(code)
             );
     }
 }
@@ -161,6 +655,44 @@ ffi_type* getFFIType(
 
         case ValueType::Byte:
             return &ffi_type_uint8;
+
+        case ValueType::UByte:
+            return &ffi_type_uint8;
+
+        case ValueType::Short:
+            return &ffi_type_sint16;
+
+        case ValueType::UShort:
+            return &ffi_type_uint16;
+
+        case ValueType::UInt:
+            return &ffi_type_uint32;
+
+        case ValueType::Long:
+            return &ffi_type_sint64;
+
+        case ValueType::ULong:
+            return &ffi_type_uint64;
+
+        case ValueType::Size:
+            if constexpr (
+                sizeof(std::intptr_t) == 4
+            ) {
+                return &ffi_type_sint32;
+            }
+            else {
+                return &ffi_type_sint64;
+            }
+
+        case ValueType::USize:
+            if constexpr (
+                sizeof(std::uintptr_t) == 4
+            ) {
+                return &ffi_type_uint32;
+            }
+            else {
+                return &ffi_type_uint64;
+            }
 
         case ValueType::String:
             return &ffi_type_pointer;
@@ -184,19 +716,49 @@ ffi_type* getFFIType(
 }
 
 struct FFIArgumentStorage {
-    std::vector<std::int64_t> intValues;
+    std::vector<std::int8_t> int8Values;
+    std::vector<std::uint8_t> uint8Values;
+
+    std::vector<std::int16_t> int16Values;
+    std::vector<std::uint16_t> uint16Values;
+
+    std::vector<std::int32_t> int32Values;
+    std::vector<std::uint32_t> uint32Values;
+
+    std::vector<std::int64_t> int64Values;
+    std::vector<std::uint64_t> uint64Values;
+
+    std::vector<KirSize> sizeValues;
+    std::vector<KirUSize> uSizeValues;
+
     std::vector<double> floatValues;
-    std::vector<std::uint8_t> byteValues;
-    std::vector<std::uint32_t> charValues;
+
+    std::vector<char32_t> charValues;
+
     std::vector<const char*> stringValues;
 
     void reserve(
         std::size_t count
     ) {
-        intValues.reserve(count);
+        int8Values.reserve(count);
+        uint8Values.reserve(count);
+
+        int16Values.reserve(count);
+        uint16Values.reserve(count);
+
+        int32Values.reserve(count);
+        uint32Values.reserve(count);
+
+        int64Values.reserve(count);
+        uint64Values.reserve(count);
+
+        sizeValues.reserve(count);
+        uSizeValues.reserve(count);
+
         floatValues.reserve(count);
-        byteValues.reserve(count);
+
         charValues.reserve(count);
+
         stringValues.reserve(count);
     }
 };
@@ -225,12 +787,12 @@ void appendFFIArgument(
                 );
             }
 
-            storage.intValues.push_back(
+            storage.int64Values.push_back(
                 *argument
             );
 
             arguments.push_back(
-                &storage.intValues.back()
+                &storage.int64Values.back()
             );
 
             return;
@@ -271,12 +833,219 @@ void appendFFIArgument(
                 );
             }
 
-            storage.byteValues.push_back(
+            storage.uint8Values.push_back(
                 *argument
             );
 
             arguments.push_back(
-                &storage.byteValues.back()
+                &storage.uint8Values.back()
+            );
+
+            return;
+        }
+
+        case ValueType::UByte: {
+            const auto* argument =
+                std::get_if<std::uint8_t>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern UByte argument type mismatch"
+                );
+            }
+
+            storage.uint8Values.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.uint8Values.back()
+            );
+
+            return;
+        }
+
+        case ValueType::Short: {
+            const auto* argument =
+                std::get_if<std::int16_t>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern Short argument type mismatch"
+                );
+            }
+
+            storage.int16Values.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.int16Values.back()
+            );
+
+            return;
+        }
+
+        case ValueType::UShort: {
+            const auto* argument =
+                std::get_if<std::uint16_t>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern UShort argument type mismatch"
+                );
+            }
+
+            storage.uint16Values.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.uint16Values.back()
+            );
+
+            return;
+        }
+
+        case ValueType::UInt: {
+            const auto* argument =
+                std::get_if<std::uint32_t>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern UInt argument type mismatch"
+                );
+            }
+
+            storage.uint32Values.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.uint32Values.back()
+            );
+
+            return;
+        }
+
+        case ValueType::Long: {
+            const auto* argument =
+                std::get_if<std::int64_t>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern Long argument type mismatch"
+                );
+            }
+
+            storage.int64Values.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.int64Values.back()
+            );
+
+            return;
+        }
+
+        case ValueType::ULong: {
+            const auto* argument =
+                std::get_if<std::uint64_t>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern ULong argument type mismatch"
+                );
+            }
+
+            storage.uint64Values.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.uint64Values.back()
+            );
+
+            return;
+        }
+
+        case ValueType::Size: {
+            const auto* argument =
+                std::get_if<KirSize>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern Size argument type mismatch"
+                );
+            }
+
+            storage.sizeValues.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.sizeValues.back().value
+            );
+
+            return;
+        }
+
+        case ValueType::USize: {
+            const auto* argument =
+                std::get_if<KirUSize>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern USize argument type mismatch"
+                );
+            }
+
+            storage.uSizeValues.push_back(
+                *argument
+            );
+
+            arguments.push_back(
+                &storage.uSizeValues.back().value
+            );
+
+            return;
+        }
+
+        case ValueType::String: {
+            const auto* argument =
+                std::get_if<std::string>(
+                    &value
+                );
+
+            if (argument == nullptr) {
+                throw std::runtime_error(
+                    "KFFI: extern String argument type mismatch"
+                );
+            }
+
+            storage.stringValues.push_back(
+                argument->c_str()
+            );
+
+            arguments.push_back(
+                &storage.stringValues.back()
             );
 
             return;
@@ -294,14 +1063,14 @@ void appendFFIArgument(
                 );
             }
 
-            storage.byteValues.push_back(
+            storage.uint8Values.push_back(
                 *argument
                     ? static_cast<std::uint8_t>(1)
                     : static_cast<std::uint8_t>(0)
             );
 
             arguments.push_back(
-                &storage.byteValues.back()
+                &storage.uint8Values.back()
             );
 
             return;
@@ -334,34 +1103,13 @@ void appendFFIArgument(
             }
 
             storage.charValues.push_back(
-                codePoint
+                static_cast<char32_t>(
+                    codePoint
+                )
             );
 
             arguments.push_back(
                 &storage.charValues.back()
-            );
-
-            return;
-        }
-
-        case ValueType::String: {
-            const auto* argument =
-                std::get_if<std::string>(
-                    &value
-                );
-
-            if (argument == nullptr) {
-                throw std::runtime_error(
-                    "KFFI: extern String argument type mismatch"
-                );
-            }
-
-            storage.stringValues.push_back(
-                argument->c_str()
-            );
-
-            arguments.push_back(
-                &storage.stringValues.back()
             );
 
             return;
@@ -379,14 +1127,33 @@ void appendFFIArgument(
     );
 }
 
+struct FFIReturnStorage {
+    std::int8_t int8Result = 0;
+    std::uint8_t uint8Result = 0;
+
+    std::int16_t int16Result = 0;
+    std::uint16_t uint16Result = 0;
+
+    std::int32_t int32Result = 0;
+    std::uint32_t uint32Result = 0;
+
+    std::int64_t int64Result = 0;
+    std::uint64_t uint64Result = 0;
+
+    std::intptr_t sizeResult = 0;
+    std::uintptr_t uSizeResult = 0;
+
+    double floatResult = 0.0;
+
+    std::uint32_t charResult = 0;
+
+    const char* stringResult = nullptr;
+};
+
 void prepareFFIReturn(
     ValueType type,
     ffi_type*& returnType,
-    std::int64_t& intResult,
-    double& floatResult,
-    std::uint8_t& byteResult,
-    std::uint32_t& charResult,
-    const char*& stringResult,
+    FFIReturnStorage& storage,
     void*& result
 ) {
     returnType =
@@ -394,27 +1161,73 @@ void prepareFFIReturn(
 
     switch (type) {
         case ValueType::Int:
-            result = &intResult;
+            result =
+                &storage.int64Result;
             return;
 
         case ValueType::Float:
-            result = &floatResult;
+            result =
+                &storage.floatResult;
             return;
 
         case ValueType::Byte:
-            result = &byteResult;
+            result =
+                &storage.uint8Result;
+            return;
+
+        case ValueType::UByte:
+            result =
+                &storage.uint8Result;
+            return;
+
+        case ValueType::Short:
+            result =
+                &storage.int16Result;
+            return;
+
+        case ValueType::UShort:
+            result =
+                &storage.uint16Result;
+            return;
+
+        case ValueType::UInt:
+            result =
+                &storage.uint32Result;
+            return;
+
+        case ValueType::Long:
+            result =
+                &storage.int64Result;
+            return;
+
+        case ValueType::ULong:
+            result =
+                &storage.uint64Result;
+            return;
+
+        case ValueType::Size:
+            result =
+                &storage.sizeResult;
+            return;
+
+        case ValueType::USize:
+            result =
+                &storage.uSizeResult;
             return;
 
         case ValueType::Bool:
-            result = &byteResult;
+            result =
+                &storage.uint8Result;
             return;
 
         case ValueType::Char:
-            result = &charResult;
+            result =
+                &storage.charResult;
             return;
 
         case ValueType::String:
-            result = &stringResult;
+            result =
+                &storage.stringResult;
             return;
 
         case ValueType::Object:
@@ -434,39 +1247,95 @@ void storeFFIReturn(
     ValueType type,
     FrameType& frame,
     std::uint8_t destination,
-    std::int64_t intResult,
-    double floatResult,
-    std::uint8_t byteResult,
-    std::uint32_t charResult,
-    const char* stringResult
+    const FFIReturnStorage& storage
 ) {
     switch (type) {
         case ValueType::Int:
             frame.registers[
                 destination
             ] =
-                intResult;
+                storage.int64Result;
             return;
 
         case ValueType::Float:
             frame.registers[
                 destination
             ] =
-                floatResult;
+                storage.floatResult;
             return;
 
         case ValueType::Byte:
             frame.registers[
                 destination
             ] =
-                byteResult;
+                storage.uint8Result;
+            return;
+
+        case ValueType::UByte:
+            frame.registers[
+                destination
+            ] =
+                storage.uint8Result;
+            return;
+
+        case ValueType::Short:
+            frame.registers[
+                destination
+            ] =
+                storage.int16Result;
+            return;
+
+        case ValueType::UShort:
+            frame.registers[
+                destination
+            ] =
+                storage.uint16Result;
+            return;
+
+        case ValueType::UInt:
+            frame.registers[
+                destination
+            ] =
+                storage.uint32Result;
+            return;
+
+        case ValueType::Long:
+            frame.registers[
+                destination
+            ] =
+                storage.int64Result;
+            return;
+
+        case ValueType::ULong:
+            frame.registers[
+                destination
+            ] =
+                storage.uint64Result;
+            return;
+
+        case ValueType::Size:
+            frame.registers[
+                destination
+            ] =
+                KirSize{
+                    storage.sizeResult
+                };
+            return;
+
+        case ValueType::USize:
+            frame.registers[
+                destination
+            ] =
+                KirUSize{
+                    storage.uSizeResult
+                };
             return;
 
         case ValueType::Bool:
             frame.registers[
                 destination
             ] =
-                byteResult != 0;
+                storage.uint8Result != 0;
             return;
 
         case ValueType::Char:
@@ -474,12 +1343,15 @@ void storeFFIReturn(
                 destination
             ] =
                 static_cast<char32_t>(
-                    charResult
+                    storage.charResult
                 );
             return;
 
         case ValueType::String:
-            if (stringResult == nullptr) {
+            if (
+                storage.stringResult ==
+                nullptr
+            ) {
                 throw std::runtime_error(
                     "KFFI: extern String function returned null"
                 );
@@ -489,7 +1361,7 @@ void storeFFIReturn(
                 destination
             ] =
                 std::string(
-                    stringResult
+                    storage.stringResult
                 );
 
             return;
@@ -514,7 +1386,8 @@ void VM::checkRegister(
     const char* operation
 ) const {
     if (
-        index >= frame.registers.size()
+        index >=
+        frame.registers.size()
     ) {
         throw std::runtime_error(
             std::string(operation) +
@@ -527,7 +1400,8 @@ const FunctionInfo& VM::getFunction(
     std::uint16_t functionIndex
 ) const {
     if (
-        functionIndex >= functions.size()
+        functionIndex >=
+        functions.size()
     ) {
         throw std::runtime_error(
             "Function index out of range"
@@ -554,7 +1428,8 @@ const ClassInfo& VM::getClass(
     std::uint16_t classId
 ) const {
     if (
-        classId >= classes.size()
+        classId >=
+        classes.size()
     ) {
         throw std::runtime_error(
             "Class index out of range"
@@ -579,7 +1454,8 @@ ObjectInstance& VM::getObject(
     const ObjectReference& reference
 ) {
     if (
-        reference.index >= objects.size()
+        reference.index >=
+        objects.size()
     ) {
         throw std::runtime_error(
             "Object reference out of range"
@@ -595,7 +1471,8 @@ const ObjectInstance& VM::getObject(
     const ObjectReference& reference
 ) const {
     if (
-        reference.index >= objects.size()
+        reference.index >=
+        objects.size()
     ) {
         throw std::runtime_error(
             "Object reference out of range"
@@ -611,7 +1488,8 @@ ArrayInstance& VM::getArray(
     const ArrayReference& reference
 ) {
     if (
-        reference.index >= arrays.size()
+        reference.index >=
+        arrays.size()
     ) {
         throw std::runtime_error(
             "Array reference out of range"
@@ -627,7 +1505,8 @@ const ArrayInstance& VM::getArray(
     const ArrayReference& reference
 ) const {
     if (
-        reference.index >= arrays.size()
+        reference.index >=
+        arrays.size()
     ) {
         throw std::runtime_error(
             "Array reference out of range"
@@ -643,34 +1522,29 @@ std::size_t VM::getArrayIndex(
     const RegisterValue& value,
     const char* operation
 ) const {
-    if (
-        const auto* integer =
-            std::get_if<std::int64_t>(&value)
-    ) {
-        if (*integer < 0) {
-            throw std::runtime_error(
-                std::string(operation) +
-                " index cannot be negative"
-            );
-        }
+    return std::visit(
+        [operation](const auto& value) -> std::size_t {
+            using T =
+                std::decay_t<
+                    decltype(value)
+                >;
 
-        return static_cast<std::size_t>(
-            *integer
-        );
-    }
-
-    if (
-        const auto* byte =
-            std::get_if<std::uint8_t>(&value)
-    ) {
-        return static_cast<std::size_t>(
-            *byte
-        );
-    }
-
-    throw std::runtime_error(
-        std::string(operation) +
-        " index must be an integer"
+            if constexpr (
+                VmIntegerTraits<T>::supported
+            ) {
+                return checkedArrayIndex(
+                    value,
+                    operation
+                );
+            }
+            else {
+                throw std::runtime_error(
+                    std::string(operation) +
+                    " index must be an integer"
+                );
+            }
+        },
+        value
     );
 }
 
@@ -723,6 +1597,7 @@ void VM::invokeExtern(
     }
 
     std::vector<ffi_type*> argumentTypes;
+
     std::vector<void*> arguments;
 
     FFIArgumentStorage storage;
@@ -758,23 +1633,16 @@ void VM::invokeExtern(
     ffi_type* returnType =
         &ffi_type_void;
 
-    std::int64_t intResult = 0;
-    double floatResult = 0.0;
-    std::uint8_t byteResult = 0;
-    std::uint32_t charResult = 0;
-    const char* stringResult = nullptr;
+    FFIReturnStorage returnStorage;
 
-    void* result = nullptr;
+    void* result =
+        nullptr;
 
     if (function.hasReturnType) {
         prepareFFIReturn(
             function.returnType,
             returnType,
-            intResult,
-            floatResult,
-            byteResult,
-            charResult,
-            stringResult,
+            returnStorage,
             result
         );
     }
@@ -802,11 +1670,7 @@ void VM::invokeExtern(
         function.returnType,
         frame,
         instruction.dst,
-        intResult,
-        floatResult,
-        byteResult,
-        charResult,
-        stringResult
+        returnStorage
     );
 }
 
@@ -950,7 +1814,9 @@ void VM::run(
         mainFunction->address;
 
     mainFrame.returnInstructionPointer = 0;
+
     mainFrame.returnRegister = 0;
+
     mainFrame.hasCaller = false;
 
     callStack.push_back(
@@ -1014,7 +1880,9 @@ void VM::run(
                 ];
 
             const bool* condition =
-                std::get_if<bool>(&value);
+                std::get_if<bool>(
+                    &value
+                );
 
             if (!condition) {
                 throw std::runtime_error(
@@ -1047,7 +1915,9 @@ void VM::run(
             OpCode::CALL
         ) {
             const FunctionInfo& function =
-                getFunction(instruction.operand);
+                getFunction(
+                    instruction.operand
+                );
 
             if (
                 instruction.src2 !=
@@ -1236,6 +2106,78 @@ void VM::execute(
 
             if (
                 std::holds_alternative<
+                    std::int8_t
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<std::int8_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    std::uint8_t
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<std::uint8_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    std::int16_t
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<std::int16_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    std::uint16_t
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<std::uint16_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    std::int32_t
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<std::int32_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    std::uint32_t
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<std::uint32_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
                     std::int64_t
                 >(constant)
             ) {
@@ -1247,9 +2189,45 @@ void VM::execute(
                     );
             }
             else if (
-                std::holds_alternative<double>(
-                    constant
-                )
+                std::holds_alternative<
+                    std::uint64_t
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<std::uint64_t>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    KirSize
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<KirSize>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    KirUSize
+                >(constant)
+            ) {
+                frame.registers[
+                    instruction.dst
+                ] =
+                    std::get<KirUSize>(
+                        constant
+                    );
+            }
+            else if (
+                std::holds_alternative<
+                    double
+                >(constant)
             ) {
                 frame.registers[
                     instruction.dst
@@ -1271,9 +2249,9 @@ void VM::execute(
                     );
             }
             else if (
-                std::holds_alternative<bool>(
-                    constant
-                )
+                std::holds_alternative<
+                    bool
+                >(constant)
             ) {
                 frame.registers[
                     instruction.dst
@@ -1283,9 +2261,9 @@ void VM::execute(
                     );
             }
             else if (
-                std::holds_alternative<char32_t>(
-                    constant
-                )
+                std::holds_alternative<
+                    char32_t
+                >(constant)
             ) {
                 frame.registers[
                     instruction.dst
@@ -1303,18 +2281,6 @@ void VM::execute(
                     instruction.dst
                 ] =
                     NullValue{};
-            }
-            else if (
-                std::holds_alternative<
-                    std::uint8_t
-                >(constant)
-            ) {
-                frame.registers[
-                    instruction.dst
-                ] =
-                    std::get<std::uint8_t>(
-                        constant
-                    );
             }
             else {
                 throw std::runtime_error(
@@ -1366,103 +2332,57 @@ void VM::execute(
                 "ADD right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "ADD requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(
-                            *left
-                        ) +
-                        static_cast<std::uint64_t>(
-                            *right
-                        )
-                    );
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "ADD requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left + *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src2
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "ADD requires matching numeric types"
-                    );
-                }
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
 
-                const std::int64_t result =
-                    static_cast<std::int64_t>(*left) +
-                    static_cast<std::int64_t>(*right);
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
 
-                frame.registers[
-                    instruction.dst
-                ] =
-                    checkedByteResult(
-                        result,
-                        "ADD"
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "ADD requires numeric registers"
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerAdd(
+                                a,
+                                b
+                            );
+                        }
+                        else if constexpr (
+                            std::is_same_v<A, B> &&
+                            std::is_same_v<A, double>
+                        ) {
+                            return a + b;
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "ADD requires matching numeric types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -1486,103 +2406,63 @@ void VM::execute(
                 "SUB right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "SUB requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(
-                            *left
-                        ) -
-                        static_cast<std::uint64_t>(
-                            *right
-                        )
-                    );
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "SUB requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left - *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src2
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "SUB requires matching numeric types"
-                    );
-                }
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
 
-                const std::int64_t result =
-                    static_cast<std::int64_t>(*left) -
-                    static_cast<std::int64_t>(*right);
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
 
-                frame.registers[
-                    instruction.dst
-                ] =
-                    checkedByteResult(
-                        result,
-                        "SUB"
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "SUB requires numeric registers"
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerSubtract(
+                                a,
+                                b
+                            );
+                        }
+                        else if constexpr (
+                            std::is_same_v<A, B> &&
+                            std::is_same_v<A, double>
+                        ) {
+                            if (b == 0.0) {
+                                throw std::runtime_error(
+                                    "Division by zero"
+                                );
+                            }
+
+                            return a - b;
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "SUB requires matching numeric types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -1606,103 +2486,57 @@ void VM::execute(
                 "MUL right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "MUL requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(
-                            *left
-                        ) *
-                        static_cast<std::uint64_t>(
-                            *right
-                        )
-                    );
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "MUL requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left * *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src2
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "MUL requires matching numeric types"
-                    );
-                }
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
 
-                const std::int64_t result =
-                    static_cast<std::int64_t>(*left) *
-                    static_cast<std::int64_t>(*right);
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
 
-                frame.registers[
-                    instruction.dst
-                ] =
-                    checkedByteResult(
-                        result,
-                        "MUL"
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "MUL requires numeric registers"
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerMultiply(
+                                a,
+                                b
+                            );
+                        }
+                        else if constexpr (
+                            std::is_same_v<A, B> &&
+                            std::is_same_v<A, double>
+                        ) {
+                            return a * b;
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "MUL requires matching numeric types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -1726,125 +2560,63 @@ void VM::execute(
                 "DIV right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "DIV requires matching numeric types"
-                    );
-                }
-
-                if (*right == 0) {
-                    throw std::runtime_error(
-                        "Division by zero"
-                    );
-                }
-
-                if (
-                    *left ==
-                        std::numeric_limits<
-                            std::int64_t
-                        >::min() &&
-                    *right == -1
-                ) {
-                    frame.registers[
-                        instruction.dst
-                    ] =
-                        std::numeric_limits<
-                            std::int64_t
-                        >::min();
-                }
-                else {
-                    frame.registers[
-                        instruction.dst
-                    ] =
-                        *left / *right;
-                }
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "DIV requires matching numeric types"
-                    );
-                }
-
-                if (*right == 0.0) {
-                    throw std::runtime_error(
-                        "Division by zero"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left / *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "DIV requires matching numeric types"
-                    );
-                }
-
-                if (*right == 0) {
-                    throw std::runtime_error(
-                        "Division by zero"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        *left / *right
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "DIV requires numeric registers"
+                    instruction.src2
+                ];
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
+
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
+
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerDivide(
+                                a,
+                                b
+                            );
+                        }
+                        else if constexpr (
+                            std::is_same_v<A, B> &&
+                            std::is_same_v<A, double>
+                        ) {
+                            if (b == 0.0) {
+                                throw std::runtime_error(
+                                    "Division by zero"
+                                );
+                            }
+
+                            return a / b;
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "DIV requires matching numeric types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -1868,91 +2640,51 @@ void VM::execute(
                 "MOD right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "MOD requires matching integer types"
-                    );
-                }
-
-                if (*right == 0) {
-                    throw std::runtime_error(
-                        "Modulo by zero"
-                    );
-                }
-
-                if (
-                    *left ==
-                        std::numeric_limits<
-                            std::int64_t
-                        >::min() &&
-                    *right == -1
-                ) {
-                    frame.registers[
-                        instruction.dst
-                    ] =
-                        static_cast<std::int64_t>(0);
-                }
-                else {
-                    frame.registers[
-                        instruction.dst
-                    ] =
-                        *left % *right;
-                }
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "MOD requires matching integer types"
-                    );
-                }
-
-                if (*right == 0) {
-                    throw std::runtime_error(
-                        "Modulo by zero"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        *left % *right
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "MOD requires integer registers"
+                    instruction.src1
+                ];
+
+            const RegisterValue& right =
+                frame.registers[
+                    instruction.src2
+                ];
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
+
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
+
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerModulo(
+                                a,
+                                b
+                            );
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "MOD requires matching integer types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -1976,65 +2708,51 @@ void VM::execute(
                 "BIT_AND right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "BIT_AND requires matching integer types"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left & *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "BIT_AND requires matching integer types"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        *left & *right
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "BIT_AND requires integer registers"
+                    instruction.src2
+                ];
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
+
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
+
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerBitAnd(
+                                a,
+                                b
+                            );
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "BIT_AND requires matching integer types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -2058,65 +2776,51 @@ void VM::execute(
                 "BIT_OR right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "BIT_OR requires matching integer types"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left | *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "BIT_OR requires matching integer types"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        *left | *right
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "BIT_OR requires integer registers"
+                    instruction.src2
+                ];
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
+
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
+
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerBitOr(
+                                a,
+                                b
+                            );
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "BIT_OR requires matching integer types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -2140,65 +2844,51 @@ void VM::execute(
                 "BIT_XOR right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "BIT_XOR requires matching integer types"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left ^ *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "BIT_XOR requires matching integer types"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        *left ^ *right
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "BIT_XOR requires integer registers"
+                    instruction.src2
+                ];
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& a,
+                       const auto& b)
+                        -> RegisterValue {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
+
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
+
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            return integerBitXor(
+                                a,
+                                b
+                            );
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "BIT_XOR requires matching integer types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
 
             break;
         }
@@ -2216,39 +2906,37 @@ void VM::execute(
                 "BIT_NOT operand"
             );
 
-            if (
-                auto* value =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
+            const RegisterValue& value =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    ~*value;
-            }
-            else if (
-                auto* value =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        ~*value
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "BIT_NOT requires an integer register"
+                    instruction.src1
+                ];
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& value)
+                        -> RegisterValue {
+                        using T =
+                            std::decay_t<
+                                decltype(value)
+                            >;
+
+                        if constexpr (
+                            VmIntegerTraits<T>::supported
+                        ) {
+                            return integerBitNot(
+                                value
+                            );
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "BIT_NOT requires an integer register"
+                            );
+                        }
+                    },
+                    value
                 );
-            }
 
             break;
         }
@@ -2266,44 +2954,54 @@ void VM::execute(
                 "NEGATE operand"
             );
 
-            if (
-                auto* value =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
+            const RegisterValue& value =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(
-                            0
-                        ) -
-                        static_cast<std::uint64_t>(
-                            *value
-                        )
-                    );
-            }
-            else if (
-                auto* value =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                frame.registers[
-                    instruction.dst
-                ] =
-                    -*value;
-            }
-            else {
-                throw std::runtime_error(
-                    "NEGATE requires a numeric register"
+                    instruction.src1
+                ];
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [](const auto& value)
+                        -> RegisterValue {
+                        using T =
+                            std::decay_t<
+                                decltype(value)
+                            >;
+
+                        if constexpr (
+                            VmIntegerTraits<T>::supported
+                        ) {
+                            using Raw =
+                                VmIntegerRaw<T>;
+
+                            if constexpr (
+                                std::is_signed_v<Raw>
+                            ) {
+                                return integerNegate(
+                                    value
+                                );
+                            }
+                            else {
+                                throw std::runtime_error(
+                                    "NEGATE requires a signed integer or floating-point register"
+                                );
+                            }
+                        }
+                        else if constexpr (
+                            std::is_same_v<T, double>
+                        ) {
+                            return -value;
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "NEGATE requires a numeric register"
+                            );
+                        }
+                    },
+                    value
                 );
-            }
 
             break;
         }
@@ -2327,103 +3025,124 @@ void VM::execute(
                 "SHIFT_LEFT right operand"
             );
 
+            const RegisterValue& left =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            const RegisterValue& right =
+                frame.registers[
+                    instruction.src2
+                ];
+
             std::uint64_t shift = 0;
 
-            if (
-                const auto* value =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    )
-            ) {
-                if (
-                    *value < 0 ||
-                    *value > 63
-                ) {
-                    throw std::runtime_error(
-                        "SHIFT_LEFT shift count out of range"
-                    );
-                }
+            std::visit(
+                [&shift](const auto& value) {
+                    using T =
+                        std::decay_t<
+                            decltype(value)
+                        >;
 
-                shift =
-                    static_cast<std::uint64_t>(
-                        *value
-                    );
-            }
-            else if (
-                const auto* value =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    )
-            ) {
-                if (*value > 63) {
-                    throw std::runtime_error(
-                        "SHIFT_LEFT shift count out of range"
-                    );
-                }
+                    if constexpr (
+                        VmIntegerTraits<T>::supported
+                    ) {
+                        using Raw =
+                            VmIntegerRaw<T>;
 
-                shift =
-                    static_cast<std::uint64_t>(
-                        *value
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "SHIFT_LEFT requires integer shift count"
+                        const Raw raw =
+                            integerRaw(value);
+
+                        if constexpr (
+                            std::is_signed_v<Raw>
+                        ) {
+                            if (
+                                raw < 0 ||
+                                raw > 63
+                            ) {
+                                throw std::runtime_error(
+                                    "SHIFT_LEFT shift count out of range"
+                                );
+                            }
+                        }
+                        else {
+                            if (
+                                raw > 63
+                            ) {
+                                throw std::runtime_error(
+                                    "SHIFT_LEFT shift count out of range"
+                                );
+                            }
+                        }
+
+                        shift =
+                            static_cast<
+                                std::uint64_t
+                            >(raw);
+                    }
+                    else {
+                        throw std::runtime_error(
+                            "SHIFT_LEFT requires integer shift count"
+                        );
+                    }
+                },
+                right
+            );
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [shift](const auto& value)
+                        -> RegisterValue {
+                        using T =
+                            std::decay_t<
+                                decltype(value)
+                            >;
+
+                        if constexpr (
+                            VmIntegerTraits<T>::supported
+                        ) {
+                            using Raw =
+                                VmIntegerRaw<T>;
+
+                            using Unsigned =
+                                std::make_unsigned_t<
+                                    Raw
+                                >;
+
+                            const Unsigned result =
+                                static_cast<Unsigned>(
+                                    integerRaw(value)
+                                ) << shift;
+
+                            if constexpr (
+                                std::is_same_v<
+                                    T,
+                                    std::uint8_t
+                                >
+                            ) {
+                                if (result > 255) {
+                                    throw std::runtime_error(
+                                        "SHIFT_LEFT byte overflow"
+                                    );
+                                }
+                            }
+
+                            return integerFromRaw<T>(
+                                static_cast<Raw>(
+                                    result
+                                )
+                            );
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "SHIFT_LEFT requires integer registers"
+                            );
+                        }
+                    },
+                    left
                 );
-            }
-
-            if (
-                auto* value =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::int64_t>(
-                        static_cast<std::uint64_t>(
-                            *value
-                        ) << shift
-                    );
-            }
-            else if (
-                auto* value =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                const std::uint64_t result =
-                    static_cast<std::uint64_t>(
-                        *value
-                    ) << shift;
-
-                if (result > 255) {
-                    throw std::runtime_error(
-                        "SHIFT_LEFT byte overflow"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        result
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "SHIFT_LEFT requires integer registers"
-                );
-            }
 
             break;
         }
@@ -2447,88 +3166,105 @@ void VM::execute(
                 "SHIFT_RIGHT right operand"
             );
 
+            const RegisterValue& left =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            const RegisterValue& right =
+                frame.registers[
+                    instruction.src2
+                ];
+
             std::uint64_t shift = 0;
 
-            if (
-                const auto* value =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    )
-            ) {
-                if (
-                    *value < 0 ||
-                    *value > 63
-                ) {
-                    throw std::runtime_error(
-                        "SHIFT_RIGHT shift count out of range"
-                    );
-                }
+            std::visit(
+                [&shift](const auto& value) {
+                    using T =
+                        std::decay_t<
+                            decltype(value)
+                        >;
 
-                shift =
-                    static_cast<std::uint64_t>(
-                        *value
-                    );
-            }
-            else if (
-                const auto* value =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    )
-            ) {
-                if (*value > 63) {
-                    throw std::runtime_error(
-                        "SHIFT_RIGHT shift count out of range"
-                    );
-                }
+                    if constexpr (
+                        VmIntegerTraits<T>::supported
+                    ) {
+                        using Raw =
+                            VmIntegerRaw<T>;
 
-                shift =
-                    static_cast<std::uint64_t>(
-                        *value
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "SHIFT_RIGHT requires integer shift count"
+                        const Raw raw =
+                            integerRaw(value);
+
+                        if constexpr (
+                            std::is_signed_v<Raw>
+                        ) {
+                            if (
+                                raw < 0 ||
+                                raw > 63
+                            ) {
+                                throw std::runtime_error(
+                                    "SHIFT_RIGHT shift count out of range"
+                                );
+                            }
+                        }
+                        else {
+                            if (
+                                raw > 63
+                            ) {
+                                throw std::runtime_error(
+                                    "SHIFT_RIGHT shift count out of range"
+                                );
+                            }
+                        }
+
+                        shift =
+                            static_cast<
+                                std::uint64_t
+                            >(raw);
+                    }
+                    else {
+                        throw std::runtime_error(
+                            "SHIFT_RIGHT requires integer shift count"
+                        );
+                    }
+                },
+                right
+            );
+
+            frame.registers[
+                instruction.dst
+            ] =
+                std::visit(
+                    [shift](const auto& value)
+                        -> RegisterValue {
+                        using T =
+                            std::decay_t<
+                                decltype(value)
+                            >;
+
+                        if constexpr (
+                            VmIntegerTraits<T>::supported
+                        ) {
+                            using Raw =
+                                VmIntegerRaw<T>;
+
+                            const Raw result =
+                                static_cast<Raw>(
+                                    integerRaw(value) >>
+                                    shift
+                                );
+
+                            return integerFromRaw<T>(
+                                result
+                            );
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "SHIFT_RIGHT requires integer registers"
+                            );
+                        }
+                    },
+                    left
                 );
-            }
-
-            if (
-                auto* value =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *value >> shift;
-            }
-            else if (
-                auto* value =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                frame.registers[
-                    instruction.dst
-                ] =
-                    static_cast<std::uint8_t>(
-                        *value >> shift
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "SHIFT_RIGHT requires integer registers"
-                );
-            }
 
             break;
         }
@@ -2675,426 +3411,127 @@ void VM::execute(
             break;
         }
 
-        case OpCode::LT: {
-            checkRegister(
-                frame,
-                instruction.dst,
-                "LT destination"
-            );
-
-            checkRegister(
-                frame,
-                instruction.src1,
-                "LT left operand"
-            );
-
-            checkRegister(
-                frame,
-                instruction.src2,
-                "LT right operand"
-            );
-
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "LT requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left < *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "LT requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left < *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "LT requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left < *right;
-            }
-            else {
-                throw std::runtime_error(
-                    "LT requires numeric registers"
-                );
-            }
-
-            break;
-        }
-
-        case OpCode::GT: {
-            checkRegister(
-                frame,
-                instruction.dst,
-                "GT destination"
-            );
-
-            checkRegister(
-                frame,
-                instruction.src1,
-                "GT left operand"
-            );
-
-            checkRegister(
-                frame,
-                instruction.src2,
-                "GT right operand"
-            );
-
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "GT requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left > *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "GT requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left > *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "GT requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left > *right;
-            }
-            else {
-                throw std::runtime_error(
-                    "GT requires numeric registers"
-                );
-            }
-
-            break;
-        }
-
-        case OpCode::LE: {
-            checkRegister(
-                frame,
-                instruction.dst,
-                "LE destination"
-            );
-
-            checkRegister(
-                frame,
-                instruction.src1,
-                "LE left operand"
-            );
-
-            checkRegister(
-                frame,
-                instruction.src2,
-                "LE right operand"
-            );
-
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "LE requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left <= *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "LE requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left <= *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "LE requires matching numeric types"
-                    );
-                }
-
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left <= *right;
-            }
-            else {
-                throw std::runtime_error(
-                    "LE requires numeric registers"
-                );
-            }
-
-            break;
-        }
-
+        case OpCode::LT:
+        case OpCode::GT:
+        case OpCode::LE:
         case OpCode::GE: {
             checkRegister(
                 frame,
                 instruction.dst,
-                "GE destination"
+                "comparison destination"
             );
 
             checkRegister(
                 frame,
                 instruction.src1,
-                "GE left operand"
+                "comparison left operand"
             );
 
             checkRegister(
                 frame,
                 instruction.src2,
-                "GE right operand"
+                "comparison right operand"
             );
 
-            if (
-                auto* left =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::int64_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
-
-                if (!right) {
-                    throw std::runtime_error(
-                        "GE requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& left =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left >= *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<double>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src1
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "GE requires matching numeric types"
-                    );
-                }
-
+            const RegisterValue& right =
                 frame.registers[
-                    instruction.dst
-                ] =
-                    *left >= *right;
-            }
-            else if (
-                auto* left =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src1
-                        ]
-                    )
-            ) {
-                auto* right =
-                    std::get_if<std::uint8_t>(
-                        &frame.registers[
-                            instruction.src2
-                        ]
-                    );
+                    instruction.src2
+                ];
 
-                if (!right) {
-                    throw std::runtime_error(
-                        "GE requires matching numeric types"
-                    );
-                }
+            const bool result =
+                std::visit(
+                    [&instruction](const auto& a,
+                                   const auto& b)
+                        -> bool {
+                        using A =
+                            std::decay_t<
+                                decltype(a)
+                            >;
 
-                frame.registers[
-                    instruction.dst
-                ] =
-                    *left >= *right;
-            }
-            else {
-                throw std::runtime_error(
-                    "GE requires numeric registers"
+                        using B =
+                            std::decay_t<
+                                decltype(b)
+                            >;
+
+                        if constexpr (
+                            std::is_same_v<A, B> &&
+                            VmIntegerTraits<A>::supported
+                        ) {
+                            const auto leftValue =
+                                integerRaw(a);
+
+                            const auto rightValue =
+                                integerRaw(b);
+
+                            switch (
+                                instruction.opcode
+                            ) {
+                                case OpCode::LT:
+                                    return leftValue <
+                                           rightValue;
+
+                                case OpCode::GT:
+                                    return leftValue >
+                                           rightValue;
+
+                                case OpCode::LE:
+                                    return leftValue <=
+                                           rightValue;
+
+                                case OpCode::GE:
+                                    return leftValue >=
+                                           rightValue;
+
+                                default:
+                                    break;
+                            }
+
+                            return false;
+                        }
+                        else if constexpr (
+                            std::is_same_v<A, B> &&
+                            std::is_same_v<A, double>
+                        ) {
+                            switch (
+                                instruction.opcode
+                            ) {
+                                case OpCode::LT:
+                                    return a < b;
+
+                                case OpCode::GT:
+                                    return a > b;
+
+                                case OpCode::LE:
+                                    return a <= b;
+
+                                case OpCode::GE:
+                                    return a >= b;
+
+                                default:
+                                    break;
+                            }
+
+                            return false;
+                        }
+                        else {
+                            throw std::runtime_error(
+                                "Comparison requires matching numeric types"
+                            );
+                        }
+                    },
+                    left,
+                    right
                 );
-            }
+
+            frame.registers[
+                instruction.dst
+            ] =
+                result;
 
             break;
         }
@@ -3112,7 +3549,7 @@ void VM::execute(
                 "NOT operand"
             );
 
-            auto* value =
+            const auto* value =
                 std::get_if<bool>(
                     &frame.registers[
                         instruction.src1
@@ -3152,14 +3589,14 @@ void VM::execute(
                 "AND right operand"
             );
 
-            auto* left =
+            const auto* left =
                 std::get_if<bool>(
                     &frame.registers[
                         instruction.src1
                     ]
                 );
 
-            auto* right =
+            const auto* right =
                 std::get_if<bool>(
                     &frame.registers[
                         instruction.src2
@@ -3199,14 +3636,14 @@ void VM::execute(
                 "OR right operand"
             );
 
-            auto* left =
+            const auto* left =
                 std::get_if<bool>(
                     &frame.registers[
                         instruction.src1
                     ]
                 );
 
-            auto* right =
+            const auto* right =
                 std::get_if<bool>(
                     &frame.registers[
                         instruction.src2
@@ -3262,9 +3699,9 @@ void VM::execute(
 
                 case ValueType::Float:
                     result =
-                        std::holds_alternative<double>(
-                            value
-                        );
+                        std::holds_alternative<
+                            double
+                        >(value);
                     break;
 
                 case ValueType::Byte:
@@ -3283,16 +3720,16 @@ void VM::execute(
 
                 case ValueType::Bool:
                     result =
-                        std::holds_alternative<bool>(
-                            value
-                        );
+                        std::holds_alternative<
+                            bool
+                        >(value);
                     break;
 
                 case ValueType::Char:
                     result =
-                        std::holds_alternative<char32_t>(
-                            value
-                        );
+                        std::holds_alternative<
+                            char32_t
+                        >(value);
                     break;
 
                 case ValueType::Object:
@@ -3307,6 +3744,10 @@ void VM::execute(
                         std::holds_alternative<
                             ArrayReference
                         >(value);
+                    break;
+
+                default:
+                    result = false;
                     break;
             }
 
@@ -3355,10 +3796,25 @@ void VM::execute(
                             << '\n';
                     }
                     else if constexpr (
-                        std::is_same_v<T, NullValue>
+                        std::is_same_v<
+                            T,
+                            NullValue
+                        >
                     ) {
                         std::cout
                             << "null"
+                            << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<
+                            T,
+                            std::int8_t
+                        >
+                    ) {
+                        std::cout
+                            << static_cast<int>(
+                                value
+                            )
                             << '\n';
                     }
                     else if constexpr (
@@ -3371,6 +3827,26 @@ void VM::execute(
                             << static_cast<
                                 unsigned int
                             >(value)
+                            << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<
+                            T,
+                            KirSize
+                        >
+                    ) {
+                        std::cout
+                            << value.value
+                            << '\n';
+                    }
+                    else if constexpr (
+                        std::is_same_v<
+                            T,
+                            KirUSize
+                        >
+                    ) {
+                        std::cout
+                            << value.value
                             << '\n';
                     }
                     else if constexpr (
@@ -3505,10 +3981,14 @@ void VM::execute(
             }
 
             const ObjectInstance& object =
-                getObject(*reference);
+                getObject(
+                    *reference
+                );
 
             const ClassInfo& classInfo =
-                getClass(object.classId);
+                getClass(
+                    object.classId
+                );
 
             if (
                 instruction.operand >=
@@ -3568,7 +4048,9 @@ void VM::execute(
             }
 
             ObjectInstance& object =
-                getObject(*reference);
+                getObject(
+                    *reference
+                );
 
             const ClassInfo& classInfo =
                 getClass(
@@ -3623,39 +4105,30 @@ void VM::execute(
 
             std::size_t length = 0;
 
-            if (
-                const auto* integer =
-                    std::get_if<std::int64_t>(
-                        &lengthValue
-                    )
-            ) {
-                if (*integer < 0) {
-                    throw std::runtime_error(
-                        "NEW_ARRAY length cannot be negative"
-                    );
-                }
+            std::visit(
+                [&length](const auto& value) {
+                    using T =
+                        std::decay_t<
+                            decltype(value)
+                        >;
 
-                length =
-                    static_cast<std::size_t>(
-                        *integer
-                    );
-            }
-            else if (
-                const auto* byte =
-                    std::get_if<std::uint8_t>(
-                        &lengthValue
-                    )
-            ) {
-                length =
-                    static_cast<std::size_t>(
-                        *byte
-                    );
-            }
-            else {
-                throw std::runtime_error(
-                    "NEW_ARRAY length must be an integer"
-                );
-            }
+                    if constexpr (
+                        VmIntegerTraits<T>::supported
+                    ) {
+                        length =
+                            checkedArrayIndex(
+                                value,
+                                "NEW_ARRAY"
+                            );
+                    }
+                    else {
+                        throw std::runtime_error(
+                            "NEW_ARRAY length must be an integer"
+                        );
+                    }
+                },
+                lengthValue
+            );
 
             const ValueType elementType =
                 decodeValueType(
@@ -3724,7 +4197,9 @@ void VM::execute(
                 );
 
             const ArrayInstance& array =
-                getArray(*reference);
+                getArray(
+                    *reference
+                );
 
             if (
                 index >=
@@ -3789,7 +4264,9 @@ void VM::execute(
                 );
 
             ArrayInstance& array =
-                getArray(*reference);
+                getArray(
+                    *reference
+                );
 
             if (
                 index >=
@@ -3840,7 +4317,9 @@ void VM::execute(
             }
 
             const ArrayInstance& array =
-                getArray(*reference);
+                getArray(
+                    *reference
+                );
 
             if (
                 array.elements.size() >
@@ -3858,7 +4337,9 @@ void VM::execute(
             frame.registers[
                 instruction.dst
             ] =
-                static_cast<std::int64_t>(
+                static_cast<
+                    std::int64_t
+                >(
                     array.elements.size()
                 );
 

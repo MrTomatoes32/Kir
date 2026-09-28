@@ -4,6 +4,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 static std::uint8_t readUInt8(
     std::ifstream& input
@@ -221,10 +222,12 @@ static std::string readString(
         '\0'
     );
 
-    input.read(
-        value.data(),
-        static_cast<std::streamsize>(size)
-    );
+    if (size != 0) {
+        input.read(
+            &value[0],
+            static_cast<std::streamsize>(size)
+        );
+    }
 
     if (!input) {
         throw std::runtime_error(
@@ -248,7 +251,10 @@ static ValueType readValueType(
         )
     ) {
         throw std::runtime_error(
-            "Invalid value type"
+            "Invalid value type: " +
+            std::to_string(
+                static_cast<unsigned int>(value)
+            )
         );
     }
 
@@ -314,7 +320,10 @@ static ValueType readFunctionValueType(
 
         default:
             throw std::runtime_error(
-                "Invalid function value type"
+                "Invalid function value type: " +
+                std::to_string(
+                    static_cast<unsigned int>(value)
+                )
             );
     }
 }
@@ -598,6 +607,7 @@ Bytecode readBytecode(
                 bytecode.constantPool.add(
                     KirSize{value}
                 );
+
                 break;
             }
 
@@ -610,12 +620,18 @@ Bytecode readBytecode(
                 bytecode.constantPool.add(
                     KirUSize{value}
                 );
+
                 break;
             }
 
             default:
                 throw std::runtime_error(
-                    "Unknown constant type"
+                    "Unknown constant type: " +
+                    std::to_string(
+                        static_cast<unsigned int>(type)
+                    ) +
+                    " at constant #" +
+                    std::to_string(i)
                 );
         }
     }
