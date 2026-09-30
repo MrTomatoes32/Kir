@@ -7,6 +7,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <iostream>
 
 namespace {
 
@@ -5393,37 +5394,62 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
     const std::vector<Type>& typeArguments,
     const std::string& moduleName
 ) const {
-    const auto it = functions.find(name);
+    const auto it =
+        functions.find(name);
 
-    if (it == functions.end()) {
-        error("Unknown function: " + name);
+    if (
+        it == functions.end()
+    ) {
+        error(
+            "Unknown function: " +
+            name
+        );
     }
 
-    const FunctionDeclaration* selected = nullptr;
+    const FunctionDeclaration* selected =
+        nullptr;
 
-    for (const FunctionInfo& functionInfo : it->second) {
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const FunctionInfo& info :
+        it->second
+    ) {
         const FunctionDeclaration* function =
-            functionInfo.declaration;
+            info.declaration;
 
-        if (function == nullptr) {
+        if (
+            function == nullptr
+        ) {
             continue;
         }
 
         if (
             !moduleName.empty() &&
-            functionInfo.location.moduleName != moduleName
+            info.location.moduleName !=
+                moduleName
+        ) {
+            continue;
+        }
+
+        const bool accessible =
+            canAccess(
+                function->visibility,
+                info.location.packageName,
+                info.location.moduleName,
+                nullptr
+            );
+
+        if (
+            !accessible
         ) {
             continue;
         }
 
         if (
-            function->genericParameters.size() !=
-            typeArguments.size()
+            function->isVariadic
         ) {
-            continue;
-        }
-
-        if (function->isVariadic) {
             if (
                 arguments.size() <
                 function->parameters.size()
@@ -5440,41 +5466,234 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             }
         }
 
-        bool matches = true;
+        if (
+            function->genericParameters.size() !=
+            typeArguments.size()
+        ) {
+            continue;
+        }
+
+        std::unordered_map<
+            std::string,
+            Type
+        > substitutions;
+
+        for (
+            std::size_t i = 0;
+            i < function->genericParameters.size();
+            ++i
+        ) {
+            const Type resolvedTypeArgument =
+                resolveType(
+                    typeArguments[i]
+                );
+
+            validateType(
+                resolvedTypeArgument
+            );
+
+            substitutions.emplace(
+                function->genericParameters[i].name,
+                resolvedTypeArgument
+            );
+        }
+
+        std::function<Type(const Type&)> substitute;
+
+        substitute =
+            [&](const Type& type) -> Type {
+                Type result =
+                    type;
+
+                std::string genericName;
+
+                if (
+                    result.isGenericParameter
+                ) {
+                    genericName =
+                        !result.genericParameterName.empty()
+                            ? result.genericParameterName
+                            : result.className;
+                }
+                else if (
+                    result.valueType ==
+                        ValueType::Object &&
+                    !result.isArray
+                ) {
+                    genericName =
+                        result.className;
+                }
+
+                if (
+                    !genericName.empty()
+                ) {
+                    const auto substitution =
+                        substitutions.find(
+                            genericName
+                        );
+
+                    if (
+                        substitution !=
+                        substitutions.end()
+                    ) {
+                        Type substitutedType =
+                            substitution->second;
+
+                        substitutedType.nullable =
+                            substitutedType.nullable ||
+                            result.nullable;
+
+                        return substitutedType;
+                    }
+                }
+
+                if (
+                    result.isArray &&
+                    result.elementType != nullptr
+                ) {
+                    result.elementType =
+                        std::make_shared<Type>(
+                            substitute(
+                                *result.elementType
+                            )
+                        );
+                }
+
+                for (
+                    Type& genericArgument :
+                    result.genericArguments
+                ) {
+                    genericArgument =
+                        substitute(
+                            genericArgument
+                        );
+                }
+
+                return result;
+            };
+
+        int score =
+            0;
+
+        bool matches =
+            true;
 
         for (
             std::size_t i = 0;
             i < function->parameters.size();
             ++i
         ) {
-            if (!isAssignable(
-                    function->parameters[i].type,
-                    arguments[i]
-                )) {
-                matches = false;
+            const Type parameterType =
+                substitute(
+                    function->parameters[i].type
+                );
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            const bool assignable =
+                isAssignable(
+                    parameterType,
+                    argument
+                );
+
+            if (
+                !assignable
+            ) {
+                matches =
+                    false;
+
                 break;
             }
+
+            const bool exactType =
+                sameType(
+                    parameterType,
+                    argument.type
+                );
+
+            if (
+                exactType
+            ) {
+                continue;
+            }
+
+            if (
+                argument.isNullLiteral
+            ) {
+                ++score;
+
+                continue;
+            }
+
+            if (
+                parameterType.valueType ==
+                    ValueType::Byte &&
+                !parameterType.nullable &&
+                !parameterType.isArray &&
+                argument.type.valueType ==
+                    ValueType::Int &&
+                !argument.type.nullable &&
+                !argument.type.isArray &&
+                argument.integerLiteral.has_value()
+            ) {
+                ++score;
+
+                continue;
+            }
+
+            ++score;
         }
 
-        if (!matches) {
+        if (
+            !matches
+        ) {
             continue;
         }
 
-        if (selected != nullptr) {
+        if (
+            score <
+            bestScore
+        ) {
+            bestScore =
+                score;
+
+            selected =
+                function;
+
+            continue;
+        }
+
+        if (
+            score ==
+            bestScore
+        ) {
             error(
                 "Ambiguous call to overloaded function '" +
                 name +
                 "'"
             );
         }
-
-        selected = function;
     }
 
-    if (selected == nullptr) {
+    if (
+        selected == nullptr
+    ) {
+        if (
+            moduleName.empty()
+        ) {
+            error(
+                "No accessible matching overload for function '" +
+                name +
+                "'"
+            );
+        }
+
         error(
             "No accessible matching overload for function '" +
             name +
+            "' in module '" +
+            moduleName +
             "'"
         );
     }

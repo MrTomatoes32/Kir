@@ -508,6 +508,9 @@ Bytecode BytecodeGenerator::generate(
                     info.isExtern =
                         function.isExtern;
 
+                    info.isVariadic =
+                        function.isVariadic;
+
                     info.externLibraryPath =
                         function.externLibraryPath;
 
@@ -3406,11 +3409,28 @@ BytecodeGenerator::resolveFunction(
             entry.second;
 
         if (
-            function->name != name ||
-            function->parameters.size() !=
-                arguments.size()
+            function->name != name
         ) {
             continue;
+        }
+
+        if (
+            function->isVariadic
+        ) {
+            if (
+                arguments.size() <
+                function->parameters.size()
+            ) {
+                continue;
+            }
+        }
+        else {
+            if (
+                function->parameters.size() !=
+                arguments.size()
+            ) {
+                continue;
+            }
         }
 
         if (
@@ -3425,7 +3445,7 @@ BytecodeGenerator::resolveFunction(
 
         for (
             std::size_t i = 0;
-            i < arguments.size();
+            i < function->parameters.size();
             ++i
         ) {
             Type target =
@@ -5896,6 +5916,38 @@ std::string BytecodeGenerator::typeName(
 
         case ValueType::Char:
             name = "char";
+            break;
+
+        case ValueType::Short:
+            name = "short";
+            break;
+
+        case ValueType::UShort:
+            name = "ushort";
+            break;
+
+        case ValueType::UByte:
+            name = "ubyte";
+            break;
+
+        case ValueType::UInt:
+            name = "uint";
+            break;
+
+        case ValueType::Long:
+            name = "long";
+            break;
+
+        case ValueType::ULong:
+            name = "ulong";
+            break;
+
+        case ValueType::Size:
+            name = "size";
+            break;
+
+        case ValueType::USize:
+            name = "usize";
             break;
 
         case ValueType::Object:
