@@ -2858,6 +2858,15 @@ Parser::parseFunction(
             }
 
             advance();
+
+            if (check(TokenKind::Ellipsis)) {
+                advance();
+
+                function->isVariadic =
+                    true;
+
+                break;
+            }
         }
     }
 

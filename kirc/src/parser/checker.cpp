@@ -5393,59 +5393,25 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
     const std::vector<Type>& typeArguments,
     const std::string& moduleName
 ) const {
-    const auto it =
-        functions.find(name);
+    const auto it = functions.find(name);
 
-    if (
-        it == functions.end()
-    ) {
-        error(
-            "Unknown function: " +
-            name
-        );
+    if (it == functions.end()) {
+        error("Unknown function: " + name);
     }
 
-    const FunctionDeclaration* selected =
-        nullptr;
+    const FunctionDeclaration* selected = nullptr;
 
-    int bestScore =
-        std::numeric_limits<int>::max();
-
-    for (
-        const FunctionInfo& info :
-        it->second
-    ) {
+    for (const FunctionInfo& functionInfo : it->second) {
         const FunctionDeclaration* function =
-            info.declaration;
+            functionInfo.declaration;
 
-        if (
-            function == nullptr
-        ) {
+        if (function == nullptr) {
             continue;
         }
 
         if (
             !moduleName.empty() &&
-            info.location.moduleName !=
-                moduleName
-        ) {
-            continue;
-        }
-
-        if (
-            !canAccess(
-                function->visibility,
-                info.location.packageName,
-                info.location.moduleName,
-                nullptr
-            )
-        ) {
-            continue;
-        }
-
-        if (
-            function->parameters.size() !=
-            arguments.size()
+            functionInfo.location.moduleName != moduleName
         ) {
             continue;
         }
@@ -5457,219 +5423,58 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             continue;
         }
 
-        std::unordered_map<
-            std::string,
-            Type
-        > substitutions;
-
-        for (
-            std::size_t i = 0;
-            i < function->genericParameters.size();
-            ++i
-        ) {
-            const Type resolvedTypeArgument =
-                resolveType(
-                    typeArguments[i]
-                );
-
-            validateType(
-                resolvedTypeArgument
-            );
-
-            substitutions.emplace(
-                function->genericParameters[i].name,
-                resolvedTypeArgument
-            );
+        if (function->isVariadic) {
+            if (
+                arguments.size() <
+                function->parameters.size()
+            ) {
+                continue;
+            }
+        }
+        else {
+            if (
+                function->parameters.size() !=
+                arguments.size()
+            ) {
+                continue;
+            }
         }
 
-        std::function<Type(const Type&)> substitute;
-
-        substitute =
-            [&](const Type& type) -> Type {
-                Type result =
-                    type;
-
-                std::string genericName;
-
-                if (
-                    result.isGenericParameter
-                ) {
-                    genericName =
-                        !result.genericParameterName.empty()
-                            ? result.genericParameterName
-                            : result.className;
-                }
-                else if (
-                    result.valueType ==
-                        ValueType::Object &&
-                    !result.isArray
-                ) {
-                    genericName =
-                        result.className;
-                }
-
-                if (
-                    !genericName.empty()
-                ) {
-                    const auto substitution =
-                        substitutions.find(
-                            genericName
-                        );
-
-                    if (
-                        substitution !=
-                        substitutions.end()
-                    ) {
-                        Type substitutedType =
-                            substitution->second;
-
-                        substitutedType.nullable =
-                            substitutedType.nullable ||
-                            result.nullable;
-
-                        return substitutedType;
-                    }
-                }
-
-                if (
-                    result.isArray &&
-                    result.elementType != nullptr
-                ) {
-                    result.elementType =
-                        std::make_shared<Type>(
-                            substitute(
-                                *result.elementType
-                            )
-                        );
-                }
-
-                for (
-                    Type& genericArgument :
-                    result.genericArguments
-                ) {
-                    genericArgument =
-                        substitute(
-                            genericArgument
-                        );
-                }
-
-                return result;
-            };
-
-        int score =
-            0;
-
-        bool matches =
-            true;
+        bool matches = true;
 
         for (
             std::size_t i = 0;
-            i < arguments.size();
+            i < function->parameters.size();
             ++i
         ) {
-            const Type parameterType =
-                substitute(
-                    function->parameters[i].type
-                );
-
-            const ExpressionInfo& argument =
-                arguments[i];
-
-            if (
-                !isAssignable(
-                    parameterType,
-                    argument
-                )
-            ) {
-                matches =
-                    false;
-
+            if (!isAssignable(
+                    function->parameters[i].type,
+                    arguments[i]
+                )) {
+                matches = false;
                 break;
             }
-
-            if (
-                sameType(
-                    parameterType,
-                    argument.type
-                )
-            ) {
-                continue;
-            }
-
-            if (
-                argument.isNullLiteral
-            ) {
-                ++score;
-                continue;
-            }
-
-            if (
-                parameterType.valueType ==
-                    ValueType::Byte &&
-                !parameterType.nullable &&
-                !parameterType.isArray &&
-                argument.type.valueType ==
-                    ValueType::Int &&
-                !argument.type.nullable &&
-                !argument.type.isArray &&
-                argument.integerLiteral.has_value()
-            ) {
-                ++score;
-                continue;
-            }
-
-            ++score;
         }
 
-        if (
-            !matches
-        ) {
+        if (!matches) {
             continue;
         }
 
-        if (
-            score <
-            bestScore
-        ) {
-            bestScore =
-                score;
-
-            selected =
-                function;
-
-            continue;
-        }
-
-        if (
-            score ==
-            bestScore
-        ) {
+        if (selected != nullptr) {
             error(
                 "Ambiguous call to overloaded function '" +
                 name +
                 "'"
             );
         }
+
+        selected = function;
     }
 
-    if (
-        selected == nullptr
-    ) {
-        if (
-            moduleName.empty()
-        ) {
-            error(
-                "No accessible matching overload for function '" +
-                name +
-                "'"
-            );
-        }
-
+    if (selected == nullptr) {
         error(
             "No accessible matching overload for function '" +
             name +
-            "' in module '" +
-            moduleName +
             "'"
         );
     }

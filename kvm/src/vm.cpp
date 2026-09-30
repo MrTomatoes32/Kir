@@ -648,7 +648,7 @@ ffi_type* getFFIType(
 ) {
     switch (type) {
         case ValueType::Int:
-            return &ffi_type_sint64;
+            return &ffi_type_sint32;
 
         case ValueType::Float:
             return &ffi_type_double;
@@ -777,7 +777,7 @@ void appendFFIArgument(
     switch (type) {
         case ValueType::Int: {
             const auto* argument =
-                std::get_if<std::int64_t>(
+                std::get_if<std::int32_t>(
                     &value
                 );
 
@@ -787,12 +787,12 @@ void appendFFIArgument(
                 );
             }
 
-            storage.int64Values.push_back(
+            storage.int32Values.push_back(
                 *argument
             );
 
             arguments.push_back(
-                &storage.int64Values.back()
+                &storage.int32Values.back()
             );
 
             return;
@@ -1127,6 +1127,240 @@ void appendFFIArgument(
     );
 }
 
+void appendFFIVariadicArgument(
+    RegisterValue& value,
+    std::vector<ffi_type*>& argumentTypes,
+    std::vector<void*>& arguments,
+    FFIArgumentStorage& storage
+) {
+    std::visit(
+        [&argumentTypes, &arguments, &storage](const auto& value) {
+            using T =
+                std::decay_t<
+                    decltype(value)
+                >;
+
+            if constexpr (
+                std::is_same_v<T, std::int8_t> ||
+                std::is_same_v<T, std::uint8_t> ||
+                std::is_same_v<T, std::int16_t> ||
+                std::is_same_v<T, std::uint16_t> ||
+                std::is_same_v<T, bool>
+            ) {
+                storage.int32Values.push_back(
+                    static_cast<std::int32_t>(
+                        value
+                    )
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_sint32
+                );
+
+                arguments.push_back(
+                    &storage.int32Values.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, std::int32_t>
+            ) {
+                storage.int32Values.push_back(
+                    value
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_sint32
+                );
+
+                arguments.push_back(
+                    &storage.int32Values.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, std::uint32_t>
+            ) {
+                storage.uint32Values.push_back(
+                    value
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_uint32
+                );
+
+                arguments.push_back(
+                    &storage.uint32Values.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, std::int64_t>
+            ) {
+                storage.int64Values.push_back(
+                    value
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_sint64
+                );
+
+                arguments.push_back(
+                    &storage.int64Values.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, std::uint64_t>
+            ) {
+                storage.uint64Values.push_back(
+                    value
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_uint64
+                );
+
+                arguments.push_back(
+                    &storage.uint64Values.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, KirSize>
+            ) {
+                storage.sizeValues.push_back(
+                    value
+                );
+
+                if constexpr (
+                    sizeof(std::intptr_t) == 4
+                ) {
+                    argumentTypes.push_back(
+                        &ffi_type_sint32
+                    );
+                }
+                else {
+                    argumentTypes.push_back(
+                        &ffi_type_sint64
+                    );
+                }
+
+                arguments.push_back(
+                    &storage.sizeValues.back().value
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, KirUSize>
+            ) {
+                storage.uSizeValues.push_back(
+                    value
+                );
+
+                if constexpr (
+                    sizeof(std::uintptr_t) == 4
+                ) {
+                    argumentTypes.push_back(
+                        &ffi_type_uint32
+                    );
+                }
+                else {
+                    argumentTypes.push_back(
+                        &ffi_type_uint64
+                    );
+                }
+
+                arguments.push_back(
+                    &storage.uSizeValues.back().value
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, double>
+            ) {
+                storage.floatValues.push_back(
+                    value
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_double
+                );
+
+                arguments.push_back(
+                    &storage.floatValues.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, char32_t>
+            ) {
+                const std::uint32_t codePoint =
+                    static_cast<std::uint32_t>(
+                        value
+                    );
+
+                if (
+                    codePoint >
+                    0x10FFFF
+                ) {
+                    throw std::runtime_error(
+                        "KFFI: invalid variadic Char value"
+                    );
+                }
+
+                storage.charValues.push_back(
+                    static_cast<char32_t>(
+                        codePoint
+                    )
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_uint32
+                );
+
+                arguments.push_back(
+                    &storage.charValues.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, std::string>
+            ) {
+                storage.stringValues.push_back(
+                    value.c_str()
+                );
+
+                argumentTypes.push_back(
+                    &ffi_type_pointer
+                );
+
+                arguments.push_back(
+                    &storage.stringValues.back()
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, NullValue>
+            ) {
+                throw std::runtime_error(
+                    "KFFI: null is not supported as a variadic argument"
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, ObjectReference>
+            ) {
+                throw std::runtime_error(
+                    "KFFI: object is not supported as a variadic argument"
+                );
+            }
+            else if constexpr (
+                std::is_same_v<T, ArrayReference>
+            ) {
+                throw std::runtime_error(
+                    "KFFI: array is not supported as a variadic argument"
+                );
+            }
+            else {
+                throw std::runtime_error(
+                    "KFFI: unsupported variadic argument type"
+                );
+            }
+        },
+        value
+    );
+}
+
 struct FFIReturnStorage {
     std::int8_t int8Result = 0;
     std::uint8_t uint8Result = 0;
@@ -1162,7 +1396,7 @@ void prepareFFIReturn(
     switch (type) {
         case ValueType::Int:
             result =
-                &storage.int64Result;
+                &storage.int32Result;
             return;
 
         case ValueType::Float:
@@ -1254,7 +1488,7 @@ void storeFFIReturn(
             frame.registers[
                 destination
             ] =
-                storage.int64Result;
+                storage.int32Result;
             return;
 
         case ValueType::Float:
@@ -1587,7 +1821,17 @@ void VM::invokeExtern(
         );
     }
 
-    if (
+    if (function.isVariadic) {
+        if (
+            instruction.src2 <
+            function.parameterCount
+        ) {
+            throw std::runtime_error(
+                "KFFI: extern variadic argument count mismatch"
+            );
+        }
+    }
+    else if (
         instruction.src2 !=
         function.parameterCount
     ) {
@@ -1598,6 +1842,10 @@ void VM::invokeExtern(
 
     std::vector<ffi_type*> argumentTypes;
 
+    std::vector<ffi_type*> fixedArgumentTypes;
+
+    std::vector<ffi_type*> variadicArgumentTypes;
+
     std::vector<void*> arguments;
 
     FFIArgumentStorage storage;
@@ -1606,29 +1854,61 @@ void VM::invokeExtern(
         function.parameterCount
     );
 
-    arguments.reserve(
+    fixedArgumentTypes.reserve(
         function.parameterCount
     );
 
-    storage.reserve(
+    variadicArgumentTypes.reserve(
+        instruction.src2 >=
         function.parameterCount
+            ? instruction.src2 -
+              function.parameterCount
+            : 0
+    );
+
+    arguments.reserve(
+        instruction.src2
+    );
+
+    storage.reserve(
+        instruction.src2
     );
 
     for (
         std::size_t i = 0;
-        i < function.parameterCount;
+        i < instruction.src2;
         ++i
     ) {
-        appendFFIArgument(
-            function.parameterTypes[i],
-            frame.registers[
-                instruction.src1 + i
-            ],
-            argumentTypes,
-            arguments,
-            storage
-        );
+        if (
+            i <
+            function.parameterCount
+        ) {
+            appendFFIArgument(
+                function.parameterTypes[i],
+                frame.registers[
+                    instruction.src1 + i
+                ],
+                argumentTypes,
+                arguments,
+                storage
+            );
+        }
+        else {
+            appendFFIVariadicArgument(
+                frame.registers[
+                    instruction.src1 + i
+                ],
+                variadicArgumentTypes,
+                arguments,
+                storage
+            );
+        }
     }
+
+    fixedArgumentTypes.assign(
+        argumentTypes.begin(),
+        argumentTypes.end()
+    );
 
     ffi_type* returnType =
         &ffi_type_void;
@@ -1647,15 +1927,30 @@ void VM::invokeExtern(
         );
     }
 
-    kffi.invoke(
-        function,
-        returnType,
-        argumentTypes,
-        arguments.empty()
-            ? nullptr
-            : arguments.data(),
-        result
-    );
+    if (function.isVariadic) {
+        kffi.invokeVariadic(
+            function,
+            returnType,
+            fixedArgumentTypes,
+            variadicArgumentTypes,
+            arguments.empty()
+                ? nullptr
+                : arguments.data(),
+            function.parameterCount,
+            result
+        );
+    }
+    else {
+        kffi.invoke(
+            function,
+            returnType,
+            argumentTypes,
+            arguments.empty()
+                ? nullptr
+                : arguments.data(),
+            result
+        );
+    }
 
     if (!function.hasReturnType) {
         frame.registers[
@@ -1920,17 +2215,27 @@ void VM::run(
                 );
 
             if (
-                instruction.src2 !=
-                function.parameterCount
-            ) {
-                throw std::runtime_error(
-                    "Function argument count mismatch"
-                );
-            }
-
-            if (
                 function.isExtern
             ) {
+                if (function.isVariadic) {
+                    if (
+                        instruction.src2 <
+                        function.parameterCount
+                    ) {
+                        throw std::runtime_error(
+                            "Function variadic argument count mismatch"
+                        );
+                    }
+                }
+                else if (
+                    instruction.src2 !=
+                    function.parameterCount
+                ) {
+                    throw std::runtime_error(
+                        "Function argument count mismatch"
+                    );
+                }
+
                 invokeExtern(
                     frame,
                     instruction,
@@ -1940,6 +2245,15 @@ void VM::run(
                 ++frame.instructionPointer;
 
                 continue;
+            }
+
+            if (
+                instruction.src2 !=
+                function.parameterCount
+            ) {
+                throw std::runtime_error(
+                    "Function argument count mismatch"
+                );
             }
 
             if (

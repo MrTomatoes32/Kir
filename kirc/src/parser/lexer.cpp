@@ -724,6 +724,22 @@ std::vector<Token> Lexer::tokenize() {
                 column += 3;
                 continue;
             }
+
+            if (current == '.' &&
+                next == '.' &&
+            nextNext == '.') {
+
+                tokens.push_back({
+                    TokenKind::Ellipsis,
+                    "...",
+                    line,
+                    column
+                });
+
+                position += 3;
+                column += 3;
+                continue;
+            }
         }
 
         if (position + 1 < source.size()) {

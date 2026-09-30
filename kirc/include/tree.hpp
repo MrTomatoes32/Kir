@@ -250,6 +250,7 @@ struct FunctionDeclaration : Statement {
 
     bool isExtern = false;
     std::string externLibraryPath;
+    bool isVariadic = false;
 
     std::vector<GenericParameter> genericParameters;
 

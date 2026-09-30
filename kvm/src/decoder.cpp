@@ -394,6 +394,18 @@ static FunctionInfo readFunction(
     function.isExtern =
         isExtern != 0;
 
+    const std::uint8_t isVariadic =
+        readUInt8(input);
+
+    if (isVariadic > 1) {
+        throw std::runtime_error(
+            "Invalid variadic flag"
+        );
+    }
+
+    function.isVariadic =
+        isVariadic != 0;
+
     function.externLibraryPath =
         readString(input);
 

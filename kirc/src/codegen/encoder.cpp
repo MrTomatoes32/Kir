@@ -595,6 +595,16 @@ void Encoder::write(
             reinterpret_cast<const char*>(&isExtern),
             sizeof(isExtern)
         );
+        
+        const std::uint8_t isVariadic =
+    function.isVariadic
+                ? 1
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(&isVariadic),
+            sizeof(isVariadic)
+        );
 
         writeString(
             output,

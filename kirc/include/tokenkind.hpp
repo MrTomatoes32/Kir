@@ -57,6 +57,7 @@ enum class TokenKind {
 
     Comma,              // ,
     Dot,                // .
+    Ellipsis,           // ...
     Colon,              // :
     Question,           // ?
     Range,              // ..

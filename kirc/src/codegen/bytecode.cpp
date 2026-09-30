@@ -1977,6 +1977,11 @@ void BytecodeGenerator::generateFunction(
     const EnumDeclaration* enumDeclaration,
     const std::vector<Type>* genericArguments
 ) {
+    bytecode.functions[
+        functionIndex
+    ].isVariadic =
+        statement.isVariadic;
+
     if (statement.isExtern) {
         bytecode.functions[
             functionIndex

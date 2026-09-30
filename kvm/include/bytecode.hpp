@@ -141,6 +141,7 @@ struct FunctionInfo {
     std::uint8_t registerCount = 0;
 
     bool isExtern = false;
+    bool isVariadic = false;
     std::string externLibraryPath;
 
     std::vector<ValueType> parameterTypes;
