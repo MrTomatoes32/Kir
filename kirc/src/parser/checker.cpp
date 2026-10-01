@@ -7,7 +7,6 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
-#include <iostream>
 
 namespace {
 
@@ -1413,7 +1412,10 @@ TypeChecker::checkExpression(
                 &expression
             )
     ) {
-        return checkIntegerLiteral(*value);
+        return checkIntegerLiteral(
+            *value,
+            expectedType
+            );
     }
 
     if (
@@ -1533,7 +1535,10 @@ TypeChecker::checkExpression(
                 &expression
             )
     ) {
-        return checkBinaryExpression(*value);
+        return checkBinaryExpression(
+            *value,
+            expectedType
+            );
     }
 
     if (
@@ -3242,8 +3247,26 @@ void TypeChecker::checkEnumConstant(
 
 TypeChecker::ExpressionInfo
 TypeChecker::checkIntegerLiteral(
-    const IntegerLiteral& expression
+    const IntegerLiteral& expression,
+    const Type* expectedType
 ) {
+    if (
+        expectedType != nullptr &&
+        !expectedType->isArray &&
+        isIntegerValueType(
+            expectedType->valueType
+        )
+    ) {
+        return {
+            Type{
+                expectedType->valueType,
+                false
+            },
+            false,
+            expression.value
+        };
+    }
+
     return {
         Type{
             ValueType::Int,
@@ -4253,7 +4276,8 @@ TypeChecker::checkArrayLiteralExpression(
 
 TypeChecker::ExpressionInfo
 TypeChecker::checkBinaryExpression(
-    const BinaryExpression& expression
+    const BinaryExpression& expression,
+    const Type* expectedType
 ) {
     if (expression.left == nullptr) {
         error(
@@ -4269,12 +4293,14 @@ TypeChecker::checkBinaryExpression(
 
     const ExpressionInfo left =
         checkExpression(
-            *expression.left
+            *expression.left,
+            expectedType
         );
 
     const ExpressionInfo right =
         checkExpression(
-            *expression.right
+            *expression.right,
+            expectedType
         );
 
     if (

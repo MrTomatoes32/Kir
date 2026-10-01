@@ -265,7 +265,8 @@ private:
     );
 
     ExpressionInfo checkIntegerLiteral(
-        const IntegerLiteral& expression
+        const IntegerLiteral& expression,
+        const Type* expectedType
     );
 
     ExpressionInfo checkFloatLiteral(
@@ -318,7 +319,8 @@ private:
     );
 
     ExpressionInfo checkBinaryExpression(
-        const BinaryExpression& expression
+        const BinaryExpression& expression,
+        const Type* expectedType
     );
 
     ExpressionInfo checkComparisonExpression(
