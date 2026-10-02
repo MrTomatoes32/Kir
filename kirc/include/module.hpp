@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bytecode.hpp"
 #include "tree.hpp"
 
 #include <filesystem>
@@ -7,6 +8,13 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+struct ModuleInfo {
+    std::string moduleName;
+    std::vector<FunctionInfo> functions;
+    std::vector<ClassInfo> classes;
+    std::vector<EnumInfo> enums;
+};
 
 class ModuleLoader {
 public:
@@ -23,6 +31,11 @@ public:
         std::unique_ptr<Program>
     >& getModules() const;
 
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >& getBinaryModules() const;
+
     const std::filesystem::path& getSourceRoot() const;
 
 private:
@@ -32,6 +45,11 @@ private:
         std::string,
         std::unique_ptr<Program>
     > modules;
+    
+    std::unordered_map<
+        std::string,
+        ModuleInfo
+    > binaryModules;
 
     std::unordered_map<
         std::string,
@@ -49,6 +67,10 @@ private:
     ) const;
 
     std::unique_ptr<Program> parseFile(
+        const std::filesystem::path& path
+    );
+    
+    ModuleInfo loadBinaryModule(
         const std::filesystem::path& path
     );
 

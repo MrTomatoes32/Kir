@@ -4,10 +4,572 @@
 #include "parser.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
+
+namespace {
+
+std::uint8_t readUInt8(
+    std::ifstream& input
+) {
+    std::uint8_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::uint16_t readUInt16(
+    std::ifstream& input
+) {
+    std::uint16_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::uint32_t readUInt32(
+    std::ifstream& input
+) {
+    std::uint32_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::int8_t readInt8(
+    std::ifstream& input
+) {
+    std::int8_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::int16_t readInt16(
+    std::ifstream& input
+) {
+    std::int16_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::int32_t readInt32(
+    std::ifstream& input
+) {
+    std::int32_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::int64_t readInt64(
+    std::ifstream& input
+) {
+    std::int64_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::uint64_t readUInt64(
+    std::ifstream& input
+) {
+    std::uint64_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+double readDouble(
+    std::ifstream& input
+) {
+    double value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+char32_t readChar32(
+    std::ifstream& input
+) {
+    char32_t value;
+
+    input.read(
+        reinterpret_cast<char*>(&value),
+        sizeof(value)
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+std::string readString(
+    std::ifstream& input
+) {
+    const std::uint32_t size =
+        readUInt32(input);
+
+    std::string value(
+        size,
+        '\0'
+    );
+
+    if (size != 0) {
+        input.read(
+            &value[0],
+            static_cast<std::streamsize>(size)
+        );
+    }
+
+    if (!input) {
+        throw std::runtime_error(
+            "Unexpected end of BKIR file"
+        );
+    }
+
+    return value;
+}
+
+void skipConstant(
+    std::ifstream& input,
+    std::uint8_t type
+) {
+    switch (type) {
+        case 0:
+            readInt64(input);
+            break;
+
+        case 1:
+            readDouble(input);
+            break;
+
+        case 2:
+            readString(input);
+            break;
+
+        case 3:
+            readUInt8(input);
+            break;
+
+        case 4:
+            readChar32(input);
+            break;
+
+        case 5:
+            break;
+
+        case 6:
+            readUInt8(input);
+            break;
+
+        case 7:
+            readInt8(input);
+            break;
+
+        case 8:
+            readInt16(input);
+            break;
+
+        case 9:
+            readUInt16(input);
+            break;
+
+        case 10:
+            readInt32(input);
+            break;
+
+        case 11:
+            readUInt32(input);
+            break;
+
+        case 12:
+            readUInt64(input);
+            break;
+
+        case 13: {
+            std::intptr_t value;
+
+            input.read(
+                reinterpret_cast<char*>(&value),
+                sizeof(value)
+            );
+
+            if (!input) {
+                throw std::runtime_error(
+                    "Unexpected end of BKIR file"
+                );
+            }
+
+            break;
+        }
+
+        case 14: {
+            std::uintptr_t value;
+
+            input.read(
+                reinterpret_cast<char*>(&value),
+                sizeof(value)
+            );
+
+            if (!input) {
+                throw std::runtime_error(
+                    "Unexpected end of BKIR file"
+                );
+            }
+
+            break;
+        }
+
+        default:
+            throw std::runtime_error(
+                "Unknown constant type: " +
+                std::to_string(
+                    static_cast<unsigned int>(type)
+                )
+            );
+    }
+}
+
+Type readFunctionType(
+    std::ifstream& input
+) {
+    const std::uint8_t value =
+        readUInt8(input);
+
+    Type type;
+
+    switch (value) {
+        case 0:
+            type.valueType = ValueType::Int;
+            break;
+
+        case 1:
+            type.valueType = ValueType::Float;
+            break;
+
+        case 2:
+            type.valueType = ValueType::Byte;
+            break;
+
+        case 3:
+            type.valueType = ValueType::String;
+            break;
+
+        case 4:
+            type.valueType = ValueType::Bool;
+            break;
+
+        case 5:
+            type.valueType = ValueType::Char;
+            break;
+
+        case 6:
+            type.valueType = ValueType::Object;
+            break;
+
+        case 7:
+            type.isArray = true;
+            break;
+
+        case 8:
+            type.valueType = ValueType::UByte;
+            break;
+
+        case 9:
+            type.valueType = ValueType::Short;
+            break;
+
+        case 10:
+            type.valueType = ValueType::UShort;
+            break;
+
+        case 11:
+            type.valueType = ValueType::UInt;
+            break;
+
+        case 12:
+            type.valueType = ValueType::Long;
+            break;
+
+        case 13:
+            type.valueType = ValueType::ULong;
+            break;
+
+        case 14:
+            type.valueType = ValueType::Size;
+            break;
+
+        case 15:
+            type.valueType = ValueType::USize;
+            break;
+
+        default:
+            throw std::runtime_error(
+                "Invalid function value type: " +
+                std::to_string(
+                    static_cast<unsigned int>(value)
+                )
+            );
+    }
+
+    return type;
+}
+
+Type readType(
+    std::ifstream& input
+) {
+    Type type;
+
+    const std::uint8_t valueType =
+        readUInt8(input);
+
+    if (
+        valueType >
+        static_cast<std::uint8_t>(
+            ValueType::Object
+        )
+    ) {
+        throw std::runtime_error(
+            "Invalid value type: " +
+            std::to_string(
+                static_cast<unsigned int>(valueType)
+            )
+        );
+    }
+
+    type.valueType =
+        static_cast<ValueType>(
+            valueType
+        );
+
+    const std::uint8_t nullable =
+        readUInt8(input);
+
+    if (nullable > 1) {
+        throw std::runtime_error(
+            "Invalid nullable flag"
+        );
+    }
+
+    type.nullable =
+        nullable != 0;
+
+    if (
+        type.valueType ==
+        ValueType::Object
+    ) {
+        type.className =
+            readString(input);
+    }
+
+    return type;
+}
+
+FieldInfo readField(
+    std::ifstream& input
+) {
+    FieldInfo field;
+
+    field.name =
+        readString(input);
+
+    field.index =
+        readUInt16(input);
+
+    field.type =
+        readType(input);
+
+    return field;
+}
+
+FunctionInfo readFunction(
+    std::ifstream& input
+) {
+    FunctionInfo function;
+
+    function.name =
+        readString(input);
+
+    function.address =
+        readUInt16(input);
+
+    function.parameterCount =
+        readUInt8(input);
+
+    function.registerCount =
+        readUInt8(input);
+
+    const std::uint8_t isExtern =
+        readUInt8(input);
+
+    if (isExtern > 1) {
+        throw std::runtime_error(
+            "Invalid extern flag"
+        );
+    }
+
+    function.isExtern =
+        isExtern != 0;
+
+    const std::uint8_t isVariadic =
+        readUInt8(input);
+
+    if (isVariadic > 1) {
+        throw std::runtime_error(
+            "Invalid variadic flag"
+        );
+    }
+
+    function.isVariadic =
+        isVariadic != 0;
+
+    function.externLibraryPath =
+        readString(input);
+
+    const std::uint32_t parameterTypeCount =
+        readUInt32(input);
+
+    if (
+        parameterTypeCount !=
+        function.parameterCount
+    ) {
+        throw std::runtime_error(
+            "Function parameter type count mismatch"
+        );
+    }
+
+    function.parameterTypes.reserve(
+        parameterTypeCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < parameterTypeCount;
+        ++i
+    ) {
+        function.parameterTypes.push_back(
+            readFunctionType(input)
+        );
+    }
+
+    function.returnType =
+        readFunctionType(input);
+
+    const std::uint8_t hasReturnType =
+        readUInt8(input);
+
+    if (hasReturnType > 1) {
+        throw std::runtime_error(
+            "Invalid return type flag"
+        );
+    }
+
+    function.hasReturnType =
+        hasReturnType != 0;
+
+    return function;
+}
+
+}
 
 ModuleLoader::ModuleLoader(
     std::filesystem::path sourceRoot
@@ -26,6 +588,13 @@ const std::unordered_map<
     return modules;
 }
 
+const std::unordered_map<
+    std::string,
+    ModuleInfo
+>& ModuleLoader::getBinaryModules() const {
+    return binaryModules;
+}
+
 const std::filesystem::path&
 ModuleLoader::getSourceRoot() const {
     return sourceRoot;
@@ -36,6 +605,7 @@ ModuleLoader::load(
     const std::filesystem::path& entryFile
 ) {
     modules.clear();
+    binaryModules.clear();
     filePackages.clear();
     loadingStack.clear();
 
@@ -163,6 +733,13 @@ ModuleLoader::resolveModulePath(
         start = separator + 1;
     }
 
+    const std::filesystem::path binaryPath =
+        path.string() + ".bkir";
+
+    if (std::filesystem::exists(binaryPath)) {
+        return binaryPath.lexically_normal();
+    }
+
     path += ".kir";
 
     return path.lexically_normal();
@@ -226,6 +803,153 @@ ModuleLoader::parseFile(
     return parser.parse();
 }
 
+ModuleInfo ModuleLoader::loadBinaryModule(
+    const std::filesystem::path& path
+) {
+    std::ifstream input(
+        path,
+        std::ios::binary
+    );
+
+    if (!input) {
+        throw std::runtime_error(
+            "Cannot open binary module file: " +
+            path.string()
+        );
+    }
+
+    char magic[4];
+
+    input.read(
+        magic,
+        sizeof(magic)
+    );
+
+    if (
+        !input ||
+        magic[0] != 'B' ||
+        magic[1] != 'K' ||
+        magic[2] != 'I' ||
+        magic[3] != 'R'
+    ) {
+        throw std::runtime_error(
+            "Invalid BKIR file: " +
+            path.string()
+        );
+    }
+
+    const std::uint16_t version =
+        readUInt16(input);
+
+    if (version != 1) {
+        throw std::runtime_error(
+            "Unsupported BKIR version: " +
+            std::to_string(version)
+        );
+    }
+
+    ModuleInfo module;
+
+    module.moduleName =
+        normalizeModuleName(path);
+
+    const std::uint32_t constantCount =
+        readUInt32(input);
+
+    for (
+        std::uint32_t i = 0;
+        i < constantCount;
+        ++i
+    ) {
+        skipConstant(
+            input,
+            readUInt8(input)
+        );
+    }
+
+    const std::uint32_t functionCount =
+        readUInt32(input);
+
+    module.functions.reserve(
+        functionCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < functionCount;
+        ++i
+    ) {
+        module.functions.push_back(
+            readFunction(input)
+        );
+    }
+
+    const std::uint32_t importCount =
+        readUInt32(input);
+
+    for (
+        std::uint32_t i = 0;
+        i < importCount;
+        ++i
+    ) {
+        readUInt16(input);
+        readString(input);
+        readString(input);
+    }
+
+    const std::uint32_t classCount =
+        readUInt32(input);
+
+    module.classes.reserve(
+        classCount
+    );
+
+    for (
+        std::uint32_t i = 0;
+        i < classCount;
+        ++i
+    ) {
+        ClassInfo classInfo;
+
+        classInfo.name =
+            readString(input);
+
+        classInfo.id =
+            readUInt16(input);
+
+        const std::uint32_t fieldCount =
+            readUInt32(input);
+
+        classInfo.fields.reserve(
+            fieldCount
+        );
+
+        for (
+            std::uint32_t j = 0;
+            j < fieldCount;
+            ++j
+        ) {
+            FieldInfo field =
+                readField(input);
+
+            classInfo.fieldIndices.emplace(
+                field.name,
+                field.index
+            );
+
+            classInfo.fields.push_back(
+                std::move(field)
+            );
+        }
+
+        module.classes.push_back(
+            std::move(classInfo)
+        );
+    }
+
+    return module;
+}
+
 void ModuleLoader::loadImports(
     Program& program
 ) {
@@ -265,30 +989,50 @@ void ModuleLoader::loadImports(
             continue;
         }
 
+        if (
+            binaryModules.find(moduleName) !=
+            binaryModules.end()
+        ) {
+            continue;
+        }
+
         loadingStack.push_back(
             moduleName
         );
 
         try {
-            auto importedProgram =
-                parseFile(importedPath);
+            if (
+                importedPath.extension() ==
+                ".bkir"
+            ) {
+                binaryModules.emplace(
+                    moduleName,
+                    loadBinaryModule(
+                        importedPath
+                    )
+                );
+            }
+            else {
+                auto importedProgram =
+                    parseFile(importedPath);
 
-            validatePackage(
-                *importedProgram,
-                importedPath
-            );
+                validatePackage(
+                    *importedProgram,
+                    importedPath
+                );
 
-            filePackages[moduleName] =
-                importedProgram->packageName;
+                filePackages[moduleName] =
+                    importedProgram->packageName;
 
-            loadImports(
-                *importedProgram
-            );
+                loadImports(
+                    *importedProgram
+                );
 
-            modules.emplace(
-                moduleName,
-                std::move(importedProgram)
-            );
+                modules.emplace(
+                    moduleName,
+                    std::move(importedProgram)
+                );
+            }
 
             loadingStack.pop_back();
         }
@@ -488,7 +1232,7 @@ void ModuleLoader::validateImport(
         throw std::runtime_error(
             "Invalid import path: " +
             import.path
-        );
+    );
     }
 
     if (
