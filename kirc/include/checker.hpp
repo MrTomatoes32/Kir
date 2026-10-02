@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tree.hpp"
+#include "module.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -24,7 +25,11 @@ public:
         const std::unordered_map<
             std::string,
             std::unique_ptr<Program>
-        >& modules
+        >& modules,
+        const std::unordered_map<
+            std::string,
+            ModuleInfo
+        >& binaryModules
     );
 
 private:
@@ -145,6 +150,11 @@ private:
         std::string,
         std::unique_ptr<Program>
     >* moduleGraph = nullptr;
+    
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >* binaryModuleGraph = nullptr;
 
     void checkProgram(
         const Program& program
@@ -350,6 +360,12 @@ private:
     ExpressionInfo checkFunctionCallResult(
         const FunctionDeclaration& function,
         const std::vector<Type>& typeArguments
+    ) const;
+    
+    const ::FunctionInfo& resolveBinaryFunction(
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments,
+        const std::string& moduleName
     ) const;
 
     const FunctionDeclaration& resolveFunction(

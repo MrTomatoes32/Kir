@@ -140,7 +140,8 @@ int main(int argc, char* argv[]) {
 
         checker.check(
             program,
-            loader.getModules()
+            loader.getModules(),
+            loader.getBinaryModules()
         );
 
         BytecodeGenerator generator;

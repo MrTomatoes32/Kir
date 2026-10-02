@@ -1,5 +1,0 @@
-imp "math"
-
-fun main(): int {
-    return math.add(10, 20)
-}

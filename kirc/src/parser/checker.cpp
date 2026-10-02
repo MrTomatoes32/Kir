@@ -320,7 +320,11 @@ void TypeChecker::check(
     const std::unordered_map<
         std::string,
         std::unique_ptr<Program>
-    >& modules
+    >& modules,
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >& binaryModules
 ) {
     functions.clear();
     classes.clear();
@@ -350,6 +354,8 @@ void TypeChecker::check(
     currentFunctionGenericParameters.clear();
 
     moduleGraph = &modules;
+    
+    binaryModuleGraph = &binaryModules;
 
     prepareModules(modules);
 
@@ -399,6 +405,7 @@ void TypeChecker::check(
     currentImports.clear();
     currentImportAliases.clear();
     moduleGraph = nullptr;
+    binaryModuleGraph = nullptr;
 }
 
 void TypeChecker::checkProgram(
@@ -1172,6 +1179,60 @@ std::string TypeChecker::resolveImportedModuleName(
                     *module,
                     modulePath
                 );
+            }
+        }
+    }
+    
+    if (binaryModuleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            const std::filesystem::path path(
+                modulePath
+            );
+
+            const std::string normalized =
+                path.generic_string();
+
+            std::string expected =
+                import.path;
+
+            if (
+                expected.size() < 5 ||
+                expected.substr(
+                    expected.size() - 5
+                ) != ".bkir"
+            ) {
+                expected += ".bkir";
+            }
+
+            if (
+                normalized == expected
+            ) {
+                return module.moduleName;
+            }
+
+            const std::string suffix =
+                "/" + expected;
+
+            if (
+                normalized.size() >=
+                suffix.size()
+            ) {
+                const std::size_t offset =
+                    normalized.size() -
+                    suffix.size();
+
+                if (
+                    normalized.compare(
+                        offset,
+                        suffix.size(),
+                        suffix
+                    ) == 0
+                ) {
+                    return module.moduleName;
+                }
             }
         }
     }
@@ -5003,6 +5064,50 @@ TypeChecker::checkCallExpression(
                 module !=
                 currentImportAliases.end()
             ) {
+                bool isBinaryModule = false;
+
+                if (binaryModuleGraph != nullptr) {
+                    for (
+                        const auto& [modulePath, binaryModule] :
+                        *binaryModuleGraph
+                    ) {
+                        (void)modulePath;
+
+                        if (
+                            binaryModule.moduleName ==
+                            module->second
+                        ) {
+                            isBinaryModule = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (isBinaryModule) {
+                    const ::FunctionInfo& function =
+                        resolveBinaryFunction(
+                            memberAccess->member,
+                            arguments,
+                            module->second
+                        );
+
+                    if (
+                        !function.hasReturnType
+                    ) {
+                        error(
+                            "Function '" +
+                            function.name +
+                            "' has no return type and cannot be used as an expression"
+                        );
+                    }
+
+                    return {
+                        function.returnType,
+                        false,
+                        std::nullopt
+                    };
+                }
+
                 const FunctionDeclaration& function =
                     resolveFunction(
                         memberAccess->member,
@@ -5411,6 +5516,105 @@ TypeChecker::checkCallExpression(
 
     error(
         "Only named functions and methods can be called"
+    );
+}
+
+const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
+    const std::string& name,
+    const std::vector<ExpressionInfo>& arguments,
+    const std::string& moduleName
+) const {
+    if (binaryModuleGraph == nullptr) {
+        error(
+            "Binary module graph is not available"
+        );
+    }
+
+    for (
+        const auto& [modulePath, module] :
+        *binaryModuleGraph
+    ) {
+        (void)modulePath;
+
+        if (
+            module.moduleName !=
+            moduleName
+        ) {
+            continue;
+        }
+
+        const ::FunctionInfo* selected =
+            nullptr;
+
+        for (
+            const ::FunctionInfo& function :
+            module.functions
+        ) {
+            if (
+                function.name !=
+                name
+            ) {
+                continue;
+            }
+
+            if (
+                function.parameterTypes.size() !=
+                arguments.size()
+            ) {
+                continue;
+            }
+
+            bool matches = true;
+
+            for (
+                std::size_t i = 0;
+                i < arguments.size();
+                ++i
+            ) {
+                if (
+                    !isAssignable(
+                        function.parameterTypes[i],
+                        arguments[i]
+                    )
+                ) {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (!matches) {
+                continue;
+            }
+
+            if (selected != nullptr) {
+                error(
+                    "Ambiguous call to overloaded function '" +
+                    name +
+                    "' in module '" +
+                    moduleName +
+                    "'"
+                );
+            }
+
+            selected = &function;
+        }
+
+        if (selected != nullptr) {
+            return *selected;
+        }
+
+        error(
+            "No matching function '" +
+            name +
+            "' in module '" +
+            moduleName +
+            "'"
+        );
+    }
+
+    error(
+        "Binary module not found: " +
+        moduleName
     );
 }
 
