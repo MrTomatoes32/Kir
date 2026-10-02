@@ -157,7 +157,8 @@ int main(int argc, char* argv[]) {
             const Bytecode bytecode =
                 generator.generate(
                     *module,
-                    loader.getModules()
+                    loader.getModules(),
+                    loader.getBinaryModules()
                 );
 
             const std::filesystem::path outputPath =

@@ -119,9 +119,15 @@ Bytecode BytecodeGenerator::generate(
         std::unique_ptr<Program>
     > emptyModules;
 
+    static const std::unordered_map<
+        std::string,
+        ModuleInfo
+    > emptyBinaryModules;
+
     return generate(
         program,
-        emptyModules
+        emptyModules,
+        emptyBinaryModules
     );
 }
 
@@ -130,7 +136,11 @@ Bytecode BytecodeGenerator::generate(
     const std::unordered_map<
         std::string,
         std::unique_ptr<Program>
-    >& modules
+    >& modules,
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >& binaryModules
 ) {
     reset();
 
@@ -1357,10 +1367,6 @@ void BytecodeGenerator::setModuleContext(
 std::string BytecodeGenerator::resolveImportedModuleName(
     const std::string& importPath
 ) const {
-    if (moduleGraph == nullptr) {
-        return "";
-    }
-
     std::string expected =
         importPath;
 
@@ -1373,51 +1379,69 @@ std::string BytecodeGenerator::resolveImportedModuleName(
         expected += ".kir";
     }
 
-    for (
-        const auto& [modulePath, module] :
-        *moduleGraph
-    ) {
-        if (module == nullptr) {
-            continue;
-        }
-
-        const std::string normalized =
-            std::filesystem::path(
-                modulePath
-            ).generic_string();
-
-        if (
-            normalized ==
-            expected
+    if (moduleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *moduleGraph
         ) {
-            return graphModuleName(
-                *module,
-                modulePath
-            );
-        }
+            if (module == nullptr) {
+                continue;
+            }
 
-        const std::string suffix =
-            "/" + expected;
-
-        if (
-            normalized.size() >=
-            suffix.size()
-        ) {
-            const std::size_t offset =
-                normalized.size() -
-                suffix.size();
+            const std::string normalized =
+                std::filesystem::path(
+                    modulePath
+                ).generic_string();
 
             if (
-                normalized.compare(
-                    offset,
-                    suffix.size(),
-                    suffix
-                ) == 0
+                normalized ==
+                expected
             ) {
                 return graphModuleName(
                     *module,
                     modulePath
                 );
+            }
+
+            const std::string suffix =
+                "/" + expected;
+
+            if (
+                normalized.size() >=
+                suffix.size()
+            ) {
+                const std::size_t offset =
+                    normalized.size() -
+                    suffix.size();
+
+                if (
+                    normalized.compare(
+                        offset,
+                        suffix.size(),
+                        suffix
+                    ) == 0
+                ) {
+                    return graphModuleName(
+                        *module,
+                        modulePath
+                    );
+                }
+            }
+        }
+    }
+
+    if (binaryModuleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            (void)modulePath;
+
+            if (
+                module.moduleName ==
+                importPath
+            ) {
+                return module.moduleName;
             }
         }
     }

@@ -9,13 +9,6 @@
 #include <unordered_map>
 #include <vector>
 
-struct ModuleInfo {
-    std::string moduleName;
-    std::vector<FunctionInfo> functions;
-    std::vector<ClassInfo> classes;
-    std::vector<EnumInfo> enums;
-};
-
 class ModuleLoader {
 public:
     explicit ModuleLoader(

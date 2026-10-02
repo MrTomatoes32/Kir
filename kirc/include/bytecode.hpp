@@ -209,6 +209,16 @@ struct ArrayTypeInfo {
     Type type;
 };
 
+struct ModuleInfo {
+    std::string moduleName;
+
+    std::vector<FunctionInfo> functions;
+
+    std::vector<ClassInfo> classes;
+
+    std::vector<EnumInfo> enums;
+};
+
 struct Bytecode {
     ConstantPool constantPool;
 
@@ -238,8 +248,13 @@ public:
         const std::unordered_map<
             std::string,
             std::unique_ptr<Program>
-        >& modules
+        >& modules,
+        const std::unordered_map<
+            std::string,
+            ModuleInfo
+        >& binaryModules
     );
+    
     static std::string typeName(
         const Type& type
     );
@@ -434,6 +449,11 @@ private:
         std::string,
         std::unique_ptr<Program>
     >* moduleGraph = nullptr;
+    
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >* binaryModuleGraph = nullptr;
 
     std::unordered_map<
         std::string,
