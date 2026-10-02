@@ -1117,6 +1117,28 @@ std::string TypeChecker::moduleNameFromPath(
 std::string TypeChecker::resolveImportedModuleName(
     const ImportDeclaration& import
 ) const {
+
+    if (moduleGraph != nullptr) {
+
+        for (
+            const auto& [modulePath, module] :
+            *moduleGraph
+        ) {
+            if (module == nullptr) {
+                continue;
+            }
+        }
+    }
+
+    if (binaryModuleGraph != nullptr) {
+
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+        }
+    }
+
     if (moduleGraph == nullptr) {
         return "";
     }
@@ -1182,8 +1204,9 @@ std::string TypeChecker::resolveImportedModuleName(
             }
         }
     }
-    
+
     if (binaryModuleGraph != nullptr) {
+
         for (
             const auto& [modulePath, module] :
             *binaryModuleGraph

@@ -147,6 +147,9 @@ Bytecode BytecodeGenerator::generate(
     moduleGraph =
         &modules;
 
+    binaryModuleGraph =
+        &binaryModules;
+
     setModuleContext(
         program,
         ""
@@ -1393,6 +1396,9 @@ std::string BytecodeGenerator::resolveImportedModuleName(
                     modulePath
                 ).generic_string();
 
+            const std::string suffix =
+                "/" + expected;
+
             if (
                 normalized ==
                 expected
@@ -1402,9 +1408,6 @@ std::string BytecodeGenerator::resolveImportedModuleName(
                     modulePath
                 );
             }
-
-            const std::string suffix =
-                "/" + expected;
 
             if (
                 normalized.size() >=
@@ -1431,17 +1434,54 @@ std::string BytecodeGenerator::resolveImportedModuleName(
     }
 
     if (binaryModuleGraph != nullptr) {
+        std::string binaryExpected =
+            importPath;
+
+        if (
+            binaryExpected.size() < 5 ||
+            binaryExpected.substr(
+                binaryExpected.size() - 5
+            ) != ".bkir"
+        ) {
+            binaryExpected += ".bkir";
+        }
+
         for (
             const auto& [modulePath, module] :
             *binaryModuleGraph
         ) {
-            (void)modulePath;
+            const std::string normalized =
+                std::filesystem::path(
+                    modulePath
+                ).generic_string();
 
             if (
-                module.moduleName ==
-                importPath
+                normalized ==
+                binaryExpected
             ) {
                 return module.moduleName;
+            }
+
+            const std::string suffix =
+                "/" + binaryExpected;
+
+            if (
+                normalized.size() >=
+                suffix.size()
+            ) {
+                const std::size_t offset =
+                    normalized.size() -
+                    suffix.size();
+
+                if (
+                    normalized.compare(
+                        offset,
+                        suffix.size(),
+                        suffix
+                    ) == 0
+                ) {
+                    return module.moduleName;
+                }
             }
         }
     }

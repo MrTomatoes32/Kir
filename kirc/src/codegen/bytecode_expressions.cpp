@@ -1575,10 +1575,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         );
     }
 
-    const FunctionDeclaration*
-        functionDeclaration =
-            nullptr;
-
     const auto* member =
         dynamic_cast<
             const MemberAccessExpression*
@@ -1628,6 +1624,318 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
+    if (
+        isImportedCall &&
+        binaryModuleGraph != nullptr
+    ) {
+        const ModuleInfo* binaryModule =
+            nullptr;
+
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            (void)modulePath;
+
+            if (
+                module.moduleName ==
+                importedModuleName
+            ) {
+                binaryModule =
+                    &module;
+
+                break;
+            }
+        }
+
+        if (
+            binaryModule != nullptr
+        ) {
+            if (
+                !expression.typeArguments.empty()
+            ) {
+                throw std::runtime_error(
+                    "Generic calls to binary modules are not supported"
+                );
+            }
+
+            const ::FunctionInfo* function =
+                nullptr;
+
+            for (
+                const ::FunctionInfo& candidate :
+                binaryModule->functions
+            ) {
+                if (
+                    candidate.name !=
+                    member->member
+                ) {
+                    continue;
+                }
+
+                if (
+                    candidate.parameterTypes.size() !=
+                    arguments.size()
+                ) {
+                    continue;
+                }
+
+                bool matches =
+                    true;
+
+                for (
+                    std::size_t i = 0;
+                    i < arguments.size();
+                    ++i
+                ) {
+                    if (
+                        !isAssignable(
+                            candidate.parameterTypes[i],
+                            arguments[i]
+                        )
+                    ) {
+                        matches =
+                            false;
+
+                        break;
+                    }
+                }
+
+                if (!matches) {
+                    continue;
+                }
+
+                if (
+                    function != nullptr
+                ) {
+                    throw std::runtime_error(
+                        "Ambiguous call to overloaded function '" +
+                        member->member +
+                        "' in module '" +
+                        importedModuleName +
+                        "'"
+                    );
+                }
+
+                function =
+                    &candidate;
+            }
+
+            if (
+                function == nullptr
+            ) {
+                throw std::runtime_error(
+                    "No matching function '" +
+                    member->member +
+                    "' in module '" +
+                    importedModuleName +
+                    "'"
+                );
+            }
+
+            if (
+                !function->hasReturnType &&
+                !allowNoReturn
+            ) {
+                throw std::runtime_error(
+                    "Function '" +
+                    function->name +
+                    "' has no return type"
+                );
+            }
+
+            if (
+                bytecode.functions.size() >=
+                std::numeric_limits<
+                    std::uint16_t
+                >::max()
+            ) {
+                throw std::runtime_error(
+                    "Function count limit exceeded"
+                );
+            }
+
+            const std::string importKey =
+                importedModuleName +
+                "::" +
+                signatureName(
+                    function->name,
+                    function->parameterTypes
+                );
+
+            std::uint16_t functionIndex =
+                0;
+
+            bool foundImport =
+                false;
+
+            for (
+                const BytecodeImport& import :
+                bytecode.imports
+            ) {
+                if (
+                    import.functionIndex >=
+                    bytecode.functions.size()
+                ) {
+                    continue;
+                }
+
+                const FunctionInfo& info =
+                    bytecode.functions[
+                        import.functionIndex
+                    ];
+
+                if (
+                    import.moduleName ==
+                        importedModuleName &&
+                    import.functionName ==
+                        function->name &&
+                    info.specializationKey ==
+                        importKey
+                ) {
+                    functionIndex =
+                        import.functionIndex;
+
+                    foundImport =
+                        true;
+
+                    break;
+                }
+            }
+
+            if (
+                !foundImport
+            ) {
+                functionIndex =
+                    static_cast<
+                        std::uint16_t
+                    >(
+                        bytecode.functions.size()
+                    );
+
+                FunctionInfo info =
+                    *function;
+
+                info.address =
+                    0;
+
+                info.registerCount =
+                    0;
+
+                info.genericArguments.clear();
+
+                info.specializationKey =
+                    importKey;
+
+                bytecode.functions.push_back(
+                    std::move(
+                        info
+                    )
+                );
+
+                BytecodeImport import;
+
+                import.functionIndex =
+                    functionIndex;
+
+                import.moduleName =
+                    importedModuleName;
+
+                import.functionName =
+                    function->name;
+
+                bytecode.imports.push_back(
+                    std::move(
+                        import
+                    )
+                );
+            }
+
+            std::vector<
+                std::uint8_t
+            > argumentRegisters;
+
+            argumentRegisters.reserve(
+                expression.arguments.size()
+            );
+
+            for (
+                std::size_t i = 0;
+                i < expression.arguments.size();
+                ++i
+            ) {
+                argumentRegisters.push_back(
+                    generateExpression(
+                        *expression.arguments[i],
+                        &function->parameterTypes[i]
+                    )
+                );
+            }
+
+            if (
+                argumentRegisters.size() >
+                std::numeric_limits<
+                    std::uint8_t
+                >::max()
+            ) {
+                throw std::runtime_error(
+                    "Too many function arguments"
+                );
+            }
+
+            std::vector<
+                std::uint8_t
+            > callRegisters;
+
+            callRegisters.reserve(
+                argumentRegisters.size()
+            );
+
+            for (
+                const std::uint8_t sourceRegister :
+                argumentRegisters
+            ) {
+                const std::uint8_t destinationRegister =
+                    allocateRegister();
+
+                bytecode.instructions.push_back({
+                    OpCode::MOVE,
+                    destinationRegister,
+                    sourceRegister
+                });
+
+                callRegisters.push_back(
+                    destinationRegister
+                );
+            }
+
+            const std::uint8_t result =
+                allowNoReturn &&
+                !function->hasReturnType
+                    ? 0
+                    : allocateRegister();
+
+            const std::uint8_t argumentBase =
+                callRegisters.empty()
+                    ? 0
+                    : callRegisters.front();
+
+            bytecode.instructions.push_back({
+                OpCode::CALL,
+                result,
+                argumentBase,
+                static_cast<
+                    std::uint8_t
+                >(
+                    callRegisters.size()
+                ),
+                functionIndex
+            });
+
+            return result;
+        }
+    }
+
     const std::uint8_t objectRegister =
         member != nullptr &&
         !isImportedCall
@@ -1635,6 +1943,10 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 *member->object
             )
             : 0;
+
+    const FunctionDeclaration*
+        functionDeclaration =
+            nullptr;
 
     if (
         const auto* identifier =
@@ -1662,7 +1974,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             resolveImportedModule(
                 importedModuleName
             );
-    
+
         const FunctionDeclaration& function =
             resolveImportedFunction(
                 importedModule,
