@@ -953,6 +953,24 @@ Bytecode BytecodeGenerator::generate(
     registerEnumMethodsFromProgram(
         program
     );
+    
+    if (moduleGraph != nullptr) {
+        for (const auto& [modulePath, module] : *moduleGraph) {
+            if (module == nullptr || module.get() == &program) {
+                continue;
+            }
+
+            const std::string moduleName =
+                graphModuleName(*module, modulePath);
+
+            registerClassesFromProgram(*module);
+            registerConstructorsFromProgram(*module, moduleName);
+            registerEnumsFromProgram(*module);
+            registerFunctionsFromProgram(*module);
+            registerMethodsFromProgram(*module);
+            registerEnumMethodsFromProgram(*module);
+        }
+    }
 
     const std::size_t jumpToMain =
         bytecode.instructions.size();

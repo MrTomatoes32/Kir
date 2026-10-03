@@ -1004,6 +1004,38 @@ int main(
             );
         }
 
+        std::cerr
+            << "[DEBUG] Linked functions:"
+            << std::endl;
+
+        for (
+            std::size_t i = 0;
+            i < bytecode.functions.size();
+            ++i
+        ) {
+            const auto& function =
+                bytecode.functions[i];
+
+            std::cerr
+                << "[DEBUG] ["
+                << i
+                << "] "
+                << function.name
+                << " params="
+                << static_cast<int>(
+                    function.parameterCount
+                )
+                << " registers="
+                << static_cast<int>(
+                    function.registerCount
+                )
+                << " address="
+                << function.address
+                << " extern="
+                << function.isExtern
+                << std::endl;
+        }
+
         VM vm;
 
         vm.run(
