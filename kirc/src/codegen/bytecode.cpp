@@ -308,6 +308,11 @@ Bytecode BytecodeGenerator::generate(
                     info.name =
                         classDeclaration->name;
 
+                    info.ownerClass =
+                        classDeclaration->name;
+
+                    info.isConstructor = true;
+
                     info.address = 0;
 
                     info.parameterCount = 1;
@@ -386,6 +391,11 @@ Bytecode BytecodeGenerator::generate(
 
                     info.name =
                         constructor->name;
+
+                    info.ownerClass =
+                        classDeclaration->name;
+
+                    info.isConstructor = true;
 
                     info.address = 0;
 
@@ -661,6 +671,11 @@ Bytecode BytecodeGenerator::generate(
 
                     info.name =
                         method->name;
+
+                    info.ownerClass =
+                        classDeclaration->name;
+
+                    info.isConstructor = false;
 
                     info.address = 0;
 

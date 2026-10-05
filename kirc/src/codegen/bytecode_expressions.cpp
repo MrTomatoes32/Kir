@@ -2184,6 +2184,12 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             info.name =
                 function.name;
 
+            info.ownerClass =
+                function.ownerClass;
+
+            info.isConstructor =
+                function.isConstructor;
+
             info.address =
                 0;
 
@@ -2236,6 +2242,12 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             import.functionName =
                 function.name;
+
+            import.ownerClass =
+                function.ownerClass;
+
+            import.isConstructor =
+                function.isConstructor;
 
             bytecode.imports.push_back(
                 std::move(

@@ -564,6 +564,21 @@ void Encoder::write(
             output,
             function.name
         );
+        
+        writeString(
+            output,
+            function.ownerClass
+        );
+
+        const std::uint8_t isConstructor =
+            function.isConstructor
+                ? 1
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(&isConstructor),
+            sizeof(isConstructor)
+        );
 
         output.write(
             reinterpret_cast<const char*>(
@@ -730,6 +745,21 @@ void Encoder::write(
         writeString(
             output,
             import.functionName
+        );
+        
+        writeString(
+            output,
+            import.ownerClass
+        );
+
+        const std::uint8_t isConstructor =
+            import.isConstructor
+                ? 1
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(&isConstructor),
+            sizeof(isConstructor)
         );
     }
 
