@@ -489,6 +489,21 @@ FunctionInfo readFunction(
     function.name =
         readString(input);
 
+    function.ownerClass =
+        readString(input);
+
+    const std::uint8_t isConstructor =
+        readUInt8(input);
+
+    if (isConstructor > 1) {
+        throw std::runtime_error(
+            "Invalid constructor flag"
+        );
+    }
+
+    function.isConstructor =
+        isConstructor != 0;
+
     function.address =
         readUInt16(input);
 
@@ -895,6 +910,16 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         readUInt16(input);
         readString(input);
         readString(input);
+        readString(input);
+
+        const std::uint8_t isConstructor =
+            readUInt8(input);
+
+        if (isConstructor > 1) {
+            throw std::runtime_error(
+                "Invalid constructor flag"
+            );
+        }
     }
 
     const std::uint32_t classCount =

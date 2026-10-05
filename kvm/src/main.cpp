@@ -401,6 +401,20 @@ static std::size_t resolveFunctionGlobal(
         }
 
         if (
+            candidate.ownerClass !=
+            importInfo->ownerClass
+        ) {
+            continue;
+        }
+
+        if (
+            candidate.isConstructor !=
+            importInfo->isConstructor
+        ) {
+            continue;
+        }
+
+        if (
             candidate.parameterCount !=
             sourceFunction.parameterCount
         ) {

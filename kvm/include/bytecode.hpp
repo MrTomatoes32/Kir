@@ -134,6 +134,8 @@ enum class ValueType : std::uint8_t {
 
 struct FunctionInfo {
     std::string name;
+    std::string ownerClass;
+    bool isConstructor = false;
 
     std::uint16_t address = 0;
 
@@ -155,6 +157,9 @@ struct BytecodeImport {
 
     std::string moduleName;
     std::string functionName;
+    
+    std::string ownerClass;
+    bool isConstructor = false;
 };
 
 struct FieldInfo {

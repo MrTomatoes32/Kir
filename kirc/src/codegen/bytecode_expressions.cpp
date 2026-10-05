@@ -874,6 +874,309 @@ std::uint8_t BytecodeGenerator::generateIndexExpression(
 std::uint8_t BytecodeGenerator::generateNewExpression(
     const NewExpression& expression
 ) {
+    if (binaryModuleGraph != nullptr) {
+        const ModuleInfo* binaryModule = nullptr;
+        const ClassInfo* binaryClass = nullptr;
+
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            (void)modulePath;
+
+            for (
+                const ClassInfo& classInfo :
+                module.classes
+            ) {
+                if (
+                    classInfo.name !=
+                    expression.className
+                ) {
+                    continue;
+                }
+
+                if (binaryClass != nullptr) {
+                    throw std::runtime_error(
+                        "Ambiguous imported class '" +
+                        expression.className +
+                        "'"
+                    );
+                }
+
+                binaryModule = &module;
+                binaryClass = &classInfo;
+            }
+        }
+
+        if (binaryClass != nullptr) {
+            if (
+                !expression.typeArguments.empty()
+            ) {
+                throw std::runtime_error(
+                    "Generic imported classes are not supported"
+                );
+            }
+
+            const FunctionInfo* constructor = nullptr;
+
+            for (
+                const FunctionInfo& function :
+                binaryModule->functions
+            ) {
+                if (
+                    function.ownerClass ==
+                        expression.className &&
+                    function.isConstructor
+                ) {
+                    if (
+                        function.parameterTypes.size() !=
+                        expression.arguments.size() + 1
+                    ) {
+                        continue;
+                    }
+
+                    bool matches = true;
+
+                    for (
+                        std::size_t i = 0;
+                        i < expression.arguments.size();
+                        ++i
+                    ) {
+                        const ExpressionInfo argumentInfo =
+                            expressionInfo(
+                                *expression.arguments[i]
+                            );
+
+                        if (
+                            !isAssignable(
+                                function.parameterTypes[i + 1],
+                                argumentInfo
+                            )
+                        ) {
+                            matches = false;
+                            break;
+                        }
+                    }
+
+                    if (!matches) {
+                        continue;
+                    }
+
+                    if (constructor != nullptr) {
+                        throw std::runtime_error(
+                            "Ambiguous constructor for imported class '" +
+                            expression.className +
+                            "'"
+                        );
+                    }
+
+                    constructor = &function;
+                }
+            }
+
+            if (constructor == nullptr) {
+                throw std::runtime_error(
+                    "No matching constructor for imported class '" +
+                    expression.className +
+                    "'"
+                );
+            }
+
+            std::uint16_t functionIndex = 0;
+            bool foundImport = false;
+
+            for (
+                const BytecodeImport& import :
+                bytecode.imports
+            ) {
+                if (
+                    import.functionIndex >=
+                    bytecode.functions.size()
+                ) {
+                    continue;
+                }
+
+                const FunctionInfo& info =
+                    bytecode.functions[
+                        import.functionIndex
+                    ];
+
+                if (
+                    import.moduleName ==
+                        binaryModule->moduleName &&
+                    import.functionName ==
+                        constructor->name &&
+                    import.ownerClass ==
+                        constructor->ownerClass &&
+                    import.isConstructor &&
+                    info.parameterTypes.size() ==
+                        constructor->parameterTypes.size() &&
+                    signatureName(
+                        info.name,
+                        info.parameterTypes
+                    ) ==
+                        signatureName(
+                            constructor->name,
+                            constructor->parameterTypes
+                        )
+                ) {
+                    functionIndex =
+                        import.functionIndex;
+
+                    foundImport = true;
+                    break;
+                }
+            }
+
+            if (!foundImport) {
+                if (
+                    bytecode.functions.size() >=
+                    std::numeric_limits<
+                        std::uint16_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Function count limit exceeded"
+                    );
+                }
+
+                functionIndex =
+                    static_cast<
+                        std::uint16_t
+                    >(
+                        bytecode.functions.size()
+                    );
+
+                FunctionInfo info =
+                    *constructor;
+
+                info.address = 0;
+                info.registerCount = 0;
+                info.genericArguments.clear();
+
+                bytecode.functions.push_back(
+                    std::move(info)
+                );
+
+                BytecodeImport import;
+
+                import.functionIndex =
+                    functionIndex;
+
+                import.moduleName =
+                    binaryModule->moduleName;
+
+                import.functionName =
+                    constructor->name;
+
+                import.ownerClass =
+                    constructor->ownerClass;
+
+                import.isConstructor =
+                    true;
+
+                bytecode.imports.push_back(
+                    std::move(import)
+                );
+            }
+
+            const std::uint8_t objectRegister =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                OpCode::NEW_OBJECT,
+                objectRegister,
+                0,
+                0,
+                binaryClass->id
+            });
+
+            std::vector<
+                std::uint8_t
+            > argumentRegisters;
+
+            argumentRegisters.reserve(
+                expression.arguments.size() + 1
+            );
+
+            argumentRegisters.push_back(
+                objectRegister
+            );
+
+            for (
+                std::size_t i = 0;
+                i < expression.arguments.size();
+                ++i
+            ) {
+                argumentRegisters.push_back(
+                    generateExpression(
+                        *expression.arguments[i],
+                        &constructor->parameterTypes[i + 1]
+                    )
+                );
+            }
+
+            if (
+                argumentRegisters.size() >
+                std::numeric_limits<
+                    std::uint8_t
+                >::max()
+            ) {
+                throw std::runtime_error(
+                    "Too many constructor arguments"
+                );
+            }
+
+            std::vector<
+                std::uint8_t
+            > callRegisters;
+
+            callRegisters.reserve(
+                argumentRegisters.size()
+            );
+
+            for (
+                const std::uint8_t sourceRegister :
+                argumentRegisters
+            ) {
+                const std::uint8_t destinationRegister =
+                    allocateRegister();
+
+                bytecode.instructions.push_back({
+                    OpCode::MOVE,
+                    destinationRegister,
+                    sourceRegister
+                });
+
+                callRegisters.push_back(
+                    destinationRegister
+                );
+            }
+
+            const std::uint8_t constructorResultRegister =
+                allocateRegister();
+
+            const std::uint8_t argumentBase =
+                callRegisters.empty()
+                    ? 0
+                    : callRegisters.front();
+
+            bytecode.instructions.push_back({
+                OpCode::CALL,
+                constructorResultRegister,
+                argumentBase,
+                static_cast<
+                    std::uint8_t
+                >(
+                    callRegisters.size()
+                ),
+                functionIndex
+            });
+
+            return objectRegister;
+        }
+    }
+
     const ClassDeclaration& classDeclaration =
         lookupClass(
             expression.className
@@ -1021,7 +1324,9 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
 
     if (
         argumentRegisters.size() >
-        std::numeric_limits<std::uint8_t>::max()
+        std::numeric_limits<
+            std::uint8_t
+        >::max()
     ) {
         throw std::runtime_error(
             "Too many constructor arguments"
@@ -1066,7 +1371,9 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         OpCode::CALL,
         constructorResultRegister,
         argumentBase,
-        static_cast<std::uint8_t>(
+        static_cast<
+            std::uint8_t
+        >(
             callRegisters.size()
         ),
         constructorIt->second

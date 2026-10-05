@@ -247,6 +247,9 @@ struct FunctionParameter {
 struct FunctionDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
+    
+    std::string ownerClass;
+    bool isConstructor = false;
 
     bool isExtern = false;
     std::string externLibraryPath;
