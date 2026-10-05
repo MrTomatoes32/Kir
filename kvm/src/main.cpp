@@ -381,6 +381,30 @@ static std::size_t resolveFunctionGlobal(
         i < targetBytecode.functions.size();
         ++i
     ) {
+        std::cerr
+            << "[LINK] checking "
+            << modules[targetModule].path
+            << " function["
+            << i
+            << "] "
+            << targetBytecode.functions[i].name
+            << " params="
+            << static_cast<int>(
+                targetBytecode.functions[i].parameterCount
+            )
+            << " registers="
+            << static_cast<int>(
+                targetBytecode.functions[i].registerCount
+            )
+            << " address="
+            << targetBytecode.functions[i].address
+            << " imported="
+            << isImportedFunction(
+                targetBytecode,
+                i
+            )
+            << std::endl;
+
         if (
             isImportedFunction(
                 targetBytecode,
@@ -682,6 +706,41 @@ static Bytecode linkBytecode(
             i < source.functions.size();
             ++i
         ) {
+            std::cerr
+                << "[LINK-FUNCTION] module="
+                << modules[moduleIndex].path
+                << " index="
+                << i
+                << " name="
+                << source.functions[i].name
+                << " imported="
+                << isImportedFunction(
+                    source,
+                    i
+                )
+                << " imports=";
+
+            for (
+                const BytecodeImport& import :
+                source.imports
+            ) {
+                std::cerr
+                    << " {index="
+                    << import.functionIndex
+                    << ", module="
+                    << import.moduleName
+                    << ", function="
+                    << import.functionName
+                    << ", owner="
+                    << import.ownerClass
+                    << ", constructor="
+                    << import.isConstructor
+                    << "}";
+            }
+
+            std::cerr
+                << std::endl;
+
             if (
                 isImportedFunction(
                     source,

@@ -1263,6 +1263,52 @@ Bytecode BytecodeGenerator::generate(
     generateEnumsFromProgram(
         program
     );
+    
+    if (moduleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *moduleGraph
+        ) {
+            if (
+                module == nullptr ||
+                module.get() == &program
+            ) {
+                continue;
+            }
+
+            const std::string moduleName =
+                graphModuleName(
+                    *module,
+                    modulePath
+                );
+
+            setModuleContext(
+                *module,
+                moduleName
+            );
+
+            generateFunctionsFromProgram(
+                *module
+            );
+
+            generateConstructorsFromProgram(
+                *module
+            );
+
+            generateMethodsFromProgram(
+                *module
+            );
+
+            generateEnumsFromProgram(
+                *module
+            );
+        }
+
+        setModuleContext(
+            program,
+            ""
+        );
+    }
 
     const std::size_t mainAddress =
         bytecode.instructions.size();
