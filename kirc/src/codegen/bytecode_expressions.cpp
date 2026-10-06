@@ -5,7 +5,6 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
-#include <iostream>
 
 namespace {
 
@@ -1932,6 +1931,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
+    /*
+     * Imported free function from .bkir module.
+     */
     if (
         isImportedCall &&
         binaryModuleGraph != nullptr
@@ -2258,6 +2260,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
+    /*
+     * Generate object register for normal class methods.
+     */
     const std::uint8_t objectRegister =
         member != nullptr &&
         !isImportedCall
@@ -2274,8 +2279,10 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
      *     val calculator = new Calculator()
      *     calculator.getValue()
      *
-     * Calculator exists only in binaryModuleGraph,
-     * therefore it cannot be resolved through lookupClass().
+     * For binary class methods:
+     *
+     * parameterTypes[0] = this
+     * parameterTypes[1...] = actual arguments
      */
     if (
         member != nullptr &&
@@ -2350,9 +2357,12 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         continue;
                     }
 
+                    /*
+                     * parameterTypes[0] is `this`.
+                     */
                     if (
                         candidate.parameterTypes.size() !=
-                        arguments.size()
+                        arguments.size() + 1
                     ) {
                         continue;
                     }
@@ -2367,7 +2377,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     ) {
                         if (
                             !isAssignable(
-                                candidate.parameterTypes[i],
+                                candidate.parameterTypes[i + 1],
                                 arguments[i]
                             )
                         ) {
@@ -2559,10 +2569,17 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     expression.arguments.size() + 1
                 );
 
+                /*
+                 * First argument is `this`.
+                 */
                 argumentRegisters.push_back(
                     objectRegister
                 );
 
+                /*
+                 * Actual parameters start at
+                 * parameterTypes[1].
+                 */
                 for (
                     std::size_t i = 0;
                     i < expression.arguments.size();
@@ -2571,7 +2588,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     argumentRegisters.push_back(
                         generateExpression(
                             *expression.arguments[i],
-                            &binaryFunction->parameterTypes[i]
+                            &binaryFunction->parameterTypes[i + 1]
                         )
                     );
                 }
@@ -2641,6 +2658,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
+    /*
+     * Normal source-code function/method resolution.
+     */
     const FunctionDeclaration*
         functionDeclaration =
             nullptr;
@@ -3314,15 +3334,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             );
         }
     }
-
-    const std::uint8_t argumentCount =
-        static_cast<
-            std::uint8_t
-        >(
-            expression.arguments.size()
-        );
-
-    (void)argumentCount;
 
     std::vector<
         std::uint8_t

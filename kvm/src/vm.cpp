@@ -1645,21 +1645,6 @@ const FunctionInfo& VM::getFunction(
     const FunctionInfo& function =
         functions[functionIndex];
 
-    std::cerr
-        << "[DEBUG] getFunction: index="
-        << functionIndex
-        << " name="
-        << function.name
-        << " parameterCount="
-        << static_cast<int>(function.parameterCount)
-        << " registerCount="
-        << static_cast<int>(function.registerCount)
-        << " address="
-        << function.address
-        << " isExtern="
-        << function.isExtern
-        << std::endl;
-
     if (
         !function.isExtern &&
         function.registerCount <
@@ -2224,14 +2209,6 @@ void VM::run(
             instruction.opcode ==
             OpCode::CALL
         ) {
-            std::cerr
-                << "[DEBUG] CALL functionIndex="
-                << instruction.operand
-                << " argumentCount="
-                << static_cast<int>(
-                    instruction.src2
-                )
-                << std::endl;
             const FunctionInfo& function =
                 getFunction(
                     instruction.operand

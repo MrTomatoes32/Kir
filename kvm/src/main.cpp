@@ -381,30 +381,6 @@ static std::size_t resolveFunctionGlobal(
         i < targetBytecode.functions.size();
         ++i
     ) {
-        std::cerr
-            << "[LINK] checking "
-            << modules[targetModule].path
-            << " function["
-            << i
-            << "] "
-            << targetBytecode.functions[i].name
-            << " params="
-            << static_cast<int>(
-                targetBytecode.functions[i].parameterCount
-            )
-            << " registers="
-            << static_cast<int>(
-                targetBytecode.functions[i].registerCount
-            )
-            << " address="
-            << targetBytecode.functions[i].address
-            << " imported="
-            << isImportedFunction(
-                targetBytecode,
-                i
-            )
-            << std::endl;
-
         if (
             isImportedFunction(
                 targetBytecode,
@@ -674,7 +650,9 @@ static Bytecode linkBytecode(
                 globalId;
 
             linked.classes.push_back(
-                std::move(classInfo)
+                std::move(
+                    classInfo
+                )
             );
         }
 
@@ -702,50 +680,155 @@ static Bytecode linkBytecode(
             modules[moduleIndex].bytecode;
 
         for (
+            const BytecodeImport& import :
+            source.imports
+        ) {
+            if (
+                import.ownerClass.empty()
+            ) {
+                continue;
+            }
+
+            const auto targetModuleIt =
+                moduleIndices.find(
+                    import.moduleName
+                );
+
+            if (
+                targetModuleIt ==
+                moduleIndices.end()
+            ) {
+                throw std::runtime_error(
+                    "Imported class module not found: " +
+                    import.moduleName
+                );
+            }
+
+            const std::size_t targetModuleIndex =
+                targetModuleIt->second;
+
+            const Bytecode& targetSource =
+                modules[
+                    targetModuleIndex
+                ].bytecode;
+
+            const ClassInfo* targetClass =
+                nullptr;
+
+            for (
+                const ClassInfo& candidate :
+                targetSource.classes
+            ) {
+                if (
+                    candidate.name ==
+                    import.ownerClass
+                ) {
+                    targetClass =
+                        &candidate;
+                    break;
+                }
+            }
+
+            if (
+                targetClass ==
+                nullptr
+            ) {
+                throw std::runtime_error(
+                    "Imported class '" +
+                    import.ownerClass +
+                    "' not found in module '" +
+                    import.moduleName +
+                    "'"
+                );
+            }
+
+            if (
+                targetClass->id >=
+                classMaps[
+                    targetModuleIndex
+                ].size()
+            ) {
+                throw std::runtime_error(
+                    "Invalid imported class id"
+                );
+            }
+
+            const std::size_t globalClassId =
+                classMaps[
+                    targetModuleIndex
+                ][
+                    targetClass->id
+                ];
+
+            if (
+                globalClassId ==
+                noMapping ||
+                globalClassId >
+                maxValue
+            ) {
+                throw std::runtime_error(
+                    "Invalid imported class mapping"
+                );
+            }
+
+            const std::size_t localClassId =
+                targetClass->id;
+
+            if (
+                classMaps[
+                    moduleIndex
+                ][
+                    localClassId
+                ] !=
+                noMapping &&
+                classMaps[
+                    moduleIndex
+                ][
+                    localClassId
+                ] !=
+                globalClassId
+            ) {
+                throw std::runtime_error(
+                    "Conflicting class mapping for imported class '" +
+                    import.ownerClass +
+                    "'"
+                );
+            }
+
+            classMaps[
+                moduleIndex
+            ][
+                localClassId
+            ] =
+                globalClassId;
+        }
+    }
+
+    for (
+        std::size_t moduleIndex = 0;
+        moduleIndex < modules.size();
+        ++moduleIndex
+    ) {
+        const Bytecode& source =
+            modules[moduleIndex].bytecode;
+
+        for (
             std::size_t i = 0;
             i < source.functions.size();
             ++i
         ) {
-            std::cerr
-                << "[LINK-FUNCTION] module="
-                << modules[moduleIndex].path
-                << " index="
-                << i
-                << " name="
-                << source.functions[i].name
-                << " imported="
-                << isImportedFunction(
-                    source,
-                    i
-                )
-                << " imports=";
-
-            for (
-                const BytecodeImport& import :
-                source.imports
-            ) {
-                std::cerr
-                    << " {index="
-                    << import.functionIndex
-                    << ", module="
-                    << import.moduleName
-                    << ", function="
-                    << import.functionName
-                    << ", owner="
-                    << import.ownerClass
-                    << ", constructor="
-                    << import.isConstructor
-                    << "}";
-            }
-
-            std::cerr
-                << std::endl;
-
             if (
                 isImportedFunction(
                     source,
                     i
                 )
+            ) {
+                continue;
+            }
+            
+            if (
+                moduleIndex != rootModule &&
+                source.functions[i].name == "main"
             ) {
                 continue;
             }
@@ -790,7 +873,9 @@ static Bytecode linkBytecode(
                 linked.functions.size();
 
             linked.functions.push_back(
-                std::move(function)
+                std::move(
+                    function
+                )
             );
 
             functionMaps[
@@ -1077,10 +1162,6 @@ int main(
             );
         }
 
-        std::cerr
-            << "[DEBUG] Linked functions:"
-            << std::endl;
-
         for (
             std::size_t i = 0;
             i < bytecode.functions.size();
@@ -1088,25 +1169,6 @@ int main(
         ) {
             const auto& function =
                 bytecode.functions[i];
-
-            std::cerr
-                << "[DEBUG] ["
-                << i
-                << "] "
-                << function.name
-                << " params="
-                << static_cast<int>(
-                    function.parameterCount
-                )
-                << " registers="
-                << static_cast<int>(
-                    function.registerCount
-                )
-                << " address="
-                << function.address
-                << " extern="
-                << function.isExtern
-                << std::endl;
         }
 
         VM vm;
