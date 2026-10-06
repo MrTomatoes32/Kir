@@ -1793,6 +1793,15 @@ void VM::invokeExtern(
         );
     }
 
+    if (function.externLibraryPath.empty()) {
+        invokeRuntime(
+            frame,
+            instruction,
+            function
+        );
+        return;
+    }
+
     if (
         function.parameterTypes.size() !=
         function.parameterCount
@@ -1967,6 +1976,102 @@ void VM::invokeExtern(
         instruction.dst,
         returnStorage
     );
+}
+
+void VM::invokeRuntime(
+    Frame& frame,
+    const Instruction& instruction,
+    const FunctionInfo& function
+) {
+    if (!function.isExtern) {
+        throw std::runtime_error(
+            "Runtime: function is not extern"
+        );
+    }
+
+    checkRegister(
+        frame,
+        instruction.dst,
+        "CALL destination"
+    );
+
+    if (
+        instruction.src2 > 0 &&
+        static_cast<std::size_t>(
+            instruction.src1
+        ) +
+        instruction.src2 >
+        frame.registers.size()
+    ) {
+        throw std::runtime_error(
+            "Runtime argument register out of range"
+        );
+    }
+
+    if (function.isVariadic) {
+        if (
+            instruction.src2 <
+            function.parameterCount
+        ) {
+            throw std::runtime_error(
+                "Runtime variadic argument count mismatch"
+            );
+        }
+    }
+    else if (
+        instruction.src2 !=
+        function.parameterCount
+    ) {
+        throw std::runtime_error(
+            "Runtime argument count mismatch"
+        );
+    }
+
+    std::vector<RegisterValue> arguments;
+
+    arguments.reserve(
+        instruction.src2
+    );
+
+    for (
+        std::size_t i = 0;
+        i < instruction.src2;
+        ++i
+    ) {
+        checkRegister(
+            frame,
+            static_cast<std::uint8_t>(
+                instruction.src1 + i
+            ),
+            "Runtime argument"
+        );
+
+        arguments.push_back(
+            frame.registers[
+                instruction.src1 + i
+            ]
+        );
+    }
+
+    RegisterValue result =
+        runtime.invoke(
+            *this,
+            function.name,
+            arguments
+        );
+
+    if (function.hasReturnType) {
+        frame.registers[
+            instruction.dst
+        ] =
+            std::move(result);
+    }
+    else {
+        frame.registers[
+            instruction.dst
+        ] =
+            NullValue{};
+    }
 }
 
 void VM::run(

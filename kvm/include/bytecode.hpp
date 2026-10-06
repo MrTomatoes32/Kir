@@ -25,6 +25,42 @@ struct NullValue {
     }
 };
 
+struct ObjectReference {
+    std::uint32_t index = 0;
+
+    friend bool operator==(
+        const ObjectReference& left,
+        const ObjectReference& right
+    ) {
+        return left.index == right.index;
+    }
+
+    friend bool operator!=(
+        const ObjectReference& left,
+        const ObjectReference& right
+    ) {
+        return left.index != right.index;
+    }
+};
+
+struct ArrayReference {
+    std::uint32_t index = 0;
+
+    friend bool operator==(
+        const ArrayReference& left,
+        const ArrayReference& right
+    ) {
+        return left.index == right.index;
+    }
+
+    friend bool operator!=(
+        const ArrayReference& left,
+        const ArrayReference& right
+    ) {
+        return left.index != right.index;
+    }
+};
+
 struct KirSize {
     std::intptr_t value;
 
@@ -132,6 +168,26 @@ enum class ValueType : std::uint8_t {
     Array
 };
 
+using RegisterValue = std::variant<
+    std::int8_t,
+    std::uint8_t,
+    std::int16_t,
+    std::uint16_t,
+    std::int32_t,
+    std::uint32_t,
+    std::int64_t,
+    std::uint64_t,
+    KirSize,
+    KirUSize,
+    double,
+    std::string,
+    bool,
+    char32_t,
+    NullValue,
+    ObjectReference,
+    ArrayReference
+>;
+
 struct FunctionInfo {
     std::string name;
     std::string ownerClass;
@@ -157,7 +213,7 @@ struct BytecodeImport {
 
     std::string moduleName;
     std::string functionName;
-    
+
     std::string ownerClass;
     bool isConstructor = false;
 };

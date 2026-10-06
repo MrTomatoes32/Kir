@@ -3,68 +3,12 @@
 #include "bytecode.hpp"
 #include "gc/gc.hpp"
 #include "kffi.hpp"
+#include "runtime.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <variant>
 #include <vector>
-
-struct ObjectReference {
-    std::uint32_t index = 0;
-
-    friend bool operator==(
-        const ObjectReference& left,
-        const ObjectReference& right
-    ) {
-        return left.index == right.index;
-    }
-
-    friend bool operator!=(
-        const ObjectReference& left,
-        const ObjectReference& right
-    ) {
-        return left.index != right.index;
-    }
-};
-
-struct ArrayReference {
-    std::uint32_t index = 0;
-
-    friend bool operator==(
-        const ArrayReference& left,
-        const ArrayReference& right
-    ) {
-        return left.index == right.index;
-    }
-
-    friend bool operator!=(
-        const ArrayReference& left,
-        const ArrayReference& right
-    ) {
-        return left.index != right.index;
-    }
-};
-
-using RegisterValue = std::variant<
-    std::int8_t,
-    std::uint8_t,
-    std::int16_t,
-    std::uint16_t,
-    std::int32_t,
-    std::uint32_t,
-    std::int64_t,
-    std::uint64_t,
-    KirSize,
-    KirUSize,
-    double,
-    std::string,
-    bool,
-    char32_t,
-    NullValue,
-    ObjectReference,
-    ArrayReference
->;
 
 struct ObjectInstance {
     std::uint16_t classId = 0;
@@ -118,6 +62,8 @@ private:
 
     KFFI kffi;
 
+    Runtime runtime;
+
     GC gc;
 
     void checkRegister(
@@ -156,6 +102,12 @@ private:
     ) const;
 
     void invokeExtern(
+        Frame& frame,
+        const Instruction& instruction,
+        const FunctionInfo& function
+    );
+
+    void invokeRuntime(
         Frame& frame,
         const Instruction& instruction,
         const FunctionInfo& function
