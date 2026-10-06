@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include <filesystem>
+#include <iostream>
 
 namespace {
 
@@ -3054,21 +3055,67 @@ BytecodeGenerator::expressionInfo(
             );
         }
 
+        if (
+            binaryModuleGraph != nullptr
+        ) {
+            for (
+                const auto& [moduleName, module] :
+                *binaryModuleGraph
+            ) {
+                (void)moduleName;
+
+                for (
+                    const auto& classInfo :
+                    module.classes
+                ) {
+                    if (
+                        classInfo.name !=
+                        value->className
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        classInfo.genericArguments.size() !=
+                        value->typeArguments.size()
+                    ) {
+                        throw std::runtime_error(
+                            "Generic argument count mismatch for class '" +
+                            value->className +
+                            "'"
+                        );
+                    }
+
+                    Type result;
+
+                    result.valueType =
+                        ValueType::Object;
+
+                    result.nullable =
+                        false;
+
+                    result.isArray =
+                        false;
+
+                    result.className =
+                        value->className;
+
+                    result.genericArguments =
+                        value->typeArguments;
+
+                    return {
+                        result,
+                        false,
+                        std::nullopt
+                    };
+                }
+            }
+        }
+
         const ClassDeclaration& classDeclaration =
             lookupClass(
                 value->className
             );
-
-        if (
-            classDeclaration.genericParameters.size() !=
-            value->typeArguments.size()
-        ) {
-            throw std::runtime_error(
-                "Generic argument count mismatch for class '" +
-                value->className +
-                "'"
-            );
-        }
 
         Type result;
 
@@ -3086,6 +3133,8 @@ BytecodeGenerator::expressionInfo(
 
         result.genericArguments =
             value->typeArguments;
+
+        (void)classDeclaration;
 
         return {
             result,
@@ -3468,6 +3517,171 @@ BytecodeGenerator::expressionInfo(
                     false,
                     std::nullopt
                 };
+            }
+
+            /*
+             * Binary imported class method.
+             *
+             * FunctionInfo for a class method stores
+             * the receiver type as parameterTypes[0],
+             * followed by the declared method parameters.
+             */
+            if (
+                binaryModuleGraph != nullptr
+            ) {
+                const ::FunctionInfo* selected =
+                    nullptr;
+
+                int bestScore =
+                    std::numeric_limits<int>::max();
+
+                for (
+                    const auto& [moduleName, module] :
+                    *binaryModuleGraph
+                ) {
+                    (void)moduleName;
+
+                    for (
+                        const ::FunctionInfo& candidate :
+                        module.functions
+                    ) {
+                        if (
+                            candidate.ownerClass !=
+                                object.type.className ||
+                            candidate.name !=
+                                member->member ||
+                            candidate.isConstructor
+                        ) {
+                            continue;
+                        }
+
+                        if (
+                            candidate.parameterTypes.size() !=
+                            arguments.size() + 1
+                        ) {
+                            continue;
+                        }
+
+                        int score = 0;
+                        bool matches = true;
+
+                        for (
+                            std::size_t i = 0;
+                            i < arguments.size();
+                            ++i
+                        ) {
+                            const Type& target =
+                                candidate.parameterTypes[
+                                    i + 1
+                                ];
+
+                            const ExpressionInfo& argument =
+                                arguments[i];
+
+                            if (
+                                argument.isNullLiteral
+                            ) {
+                                if (
+                                    !target.nullable &&
+                                    !target.isGenericParameter
+                                ) {
+                                    matches = false;
+                                    break;
+                                }
+
+                                ++score;
+                                continue;
+                            }
+
+                            if (
+                                target.isGenericParameter
+                            ) {
+                                score += 2;
+                                continue;
+                            }
+
+                            if (
+                                sameType(
+                                    target,
+                                    argument.type
+                                )
+                            ) {
+                                continue;
+                            }
+
+                            if (
+                                target.valueType ==
+                                    ValueType::Byte &&
+                                !target.nullable &&
+                                !target.isArray &&
+                                argument.type.valueType ==
+                                    ValueType::Int &&
+                                !argument.type.nullable &&
+                                !argument.type.isArray &&
+                                argument.integerLiteral.has_value() &&
+                                *argument.integerLiteral >= 0 &&
+                                *argument.integerLiteral <= 255
+                            ) {
+                                ++score;
+                                continue;
+                            }
+
+                            matches = false;
+                            break;
+                        }
+
+                        if (
+                            !matches
+                        ) {
+                            continue;
+                        }
+
+                        if (
+                            selected == nullptr ||
+                            score < bestScore
+                        ) {
+                            selected =
+                                &candidate;
+
+                            bestScore =
+                                score;
+                        }
+                        else if (
+                            score ==
+                            bestScore
+                        ) {
+                            throw std::runtime_error(
+                                "Ambiguous call to overloaded binary method '" +
+                                object.type.className +
+                                "." +
+                                member->member +
+                                "'"
+                            );
+                        }
+                    }
+                }
+
+                if (
+                    selected != nullptr
+                ) {
+                    if (
+                        !selected->hasReturnType
+                    ) {
+                        throw std::runtime_error(
+                            "Method '" +
+                            object.type.className +
+                            "." +
+                            selected->name +
+                            "' has no return type"
+                        );
+                    }
+
+                    return {
+                        selected->returnType,
+                        false,
+                        std::nullopt
+                    };
+                }
             }
 
             const ClassDeclaration& classDeclaration =
@@ -4322,6 +4536,7 @@ const ClassDeclaration&
 BytecodeGenerator::lookupClass(
     const std::string& name
 ) const {
+
     const auto it =
         classDeclarations.find(
             name

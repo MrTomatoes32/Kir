@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <iostream>
 
 namespace {
 
@@ -1981,6 +1982,12 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 }
 
                 if (
+                    !candidate.ownerClass.empty()
+                ) {
+                    continue;
+                }
+
+                if (
                     candidate.parameterTypes.size() !=
                     arguments.size()
                 ) {
@@ -2097,6 +2104,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         importedModuleName &&
                     import.functionName ==
                         function->name &&
+                    import.ownerClass.empty() &&
+                    !import.isConstructor &&
                     info.specializationKey ==
                         importKey
                 ) {
@@ -2150,6 +2159,12 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
                 import.functionName =
                     function->name;
+
+                import.ownerClass =
+                    "";
+
+                import.isConstructor =
+                    false;
 
                 bytecode.imports.push_back(
                     std::move(
@@ -2250,6 +2265,381 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 *member->object
             )
             : 0;
+
+    /*
+     * Binary class method call.
+     *
+     * Example:
+     *
+     *     val calculator = new Calculator()
+     *     calculator.getValue()
+     *
+     * Calculator exists only in binaryModuleGraph,
+     * therefore it cannot be resolved through lookupClass().
+     */
+    if (
+        member != nullptr &&
+        !isImportedCall &&
+        binaryModuleGraph != nullptr
+    ) {
+        const ExpressionInfo objectInfo =
+            expressionInfo(
+                *member->object
+            );
+
+        if (
+            objectInfo.type.valueType ==
+                ValueType::Object &&
+            !objectInfo.type.isArray &&
+            !objectInfo.type.nullable
+        ) {
+            const ::FunctionInfo* binaryFunction =
+                nullptr;
+
+            std::string binaryModuleName;
+
+            for (
+                const auto& [modulePath, module] :
+                *binaryModuleGraph
+            ) {
+                (void)modulePath;
+
+                bool classFound =
+                    false;
+
+                for (
+                    const ClassInfo& classInfo :
+                    module.classes
+                ) {
+                    if (
+                        classInfo.name ==
+                        objectInfo.type.className
+                    ) {
+                        classFound =
+                            true;
+
+                        break;
+                    }
+                }
+
+                if (!classFound) {
+                    continue;
+                }
+
+                for (
+                    const ::FunctionInfo& candidate :
+                    module.functions
+                ) {
+                    if (
+                        candidate.ownerClass !=
+                        objectInfo.type.className
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        candidate.name !=
+                        member->member
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        candidate.isConstructor
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        candidate.parameterTypes.size() !=
+                        arguments.size()
+                    ) {
+                        continue;
+                    }
+
+                    bool matches =
+                        true;
+
+                    for (
+                        std::size_t i = 0;
+                        i < arguments.size();
+                        ++i
+                    ) {
+                        if (
+                            !isAssignable(
+                                candidate.parameterTypes[i],
+                                arguments[i]
+                            )
+                        ) {
+                            matches =
+                                false;
+
+                            break;
+                        }
+                    }
+
+                    if (!matches) {
+                        continue;
+                    }
+
+                    if (
+                        binaryFunction !=
+                        nullptr
+                    ) {
+                        throw std::runtime_error(
+                            "Ambiguous call to method '" +
+                            objectInfo.type.className +
+                            "." +
+                            member->member +
+                            "'"
+                        );
+                    }
+
+                    binaryFunction =
+                        &candidate;
+
+                    binaryModuleName =
+                        module.moduleName;
+                }
+
+                if (
+                    binaryFunction !=
+                    nullptr
+                ) {
+                    break;
+                }
+            }
+
+            if (
+                binaryFunction !=
+                nullptr
+            ) {
+                if (
+                    !expression.typeArguments.empty()
+                ) {
+                    throw std::runtime_error(
+                        "Generic methods in binary classes are not supported"
+                    );
+                }
+
+                if (
+                    !binaryFunction->hasReturnType &&
+                    !allowNoReturn
+                ) {
+                    throw std::runtime_error(
+                        "Method '" +
+                        binaryFunction->name +
+                        "' has no return type"
+                    );
+                }
+
+                if (
+                    bytecode.functions.size() >=
+                    std::numeric_limits<
+                        std::uint16_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Function count limit exceeded"
+                    );
+                }
+
+                const std::string importKey =
+                    binaryModuleName +
+                    "::" +
+                    binaryFunction->ownerClass +
+                    "::" +
+                    signatureName(
+                        binaryFunction->name,
+                        binaryFunction->parameterTypes
+                    );
+
+                std::uint16_t functionIndex =
+                    0;
+
+                bool foundImport =
+                    false;
+
+                for (
+                    const BytecodeImport& import :
+                    bytecode.imports
+                ) {
+                    if (
+                        import.functionIndex >=
+                        bytecode.functions.size()
+                    ) {
+                        continue;
+                    }
+
+                    const FunctionInfo& info =
+                        bytecode.functions[
+                            import.functionIndex
+                        ];
+
+                    if (
+                        import.moduleName ==
+                            binaryModuleName &&
+                        import.functionName ==
+                            binaryFunction->name &&
+                        import.ownerClass ==
+                            binaryFunction->ownerClass &&
+                        !import.isConstructor &&
+                        info.specializationKey ==
+                            importKey
+                    ) {
+                        functionIndex =
+                            import.functionIndex;
+
+                        foundImport =
+                            true;
+
+                        break;
+                    }
+                }
+
+                if (
+                    !foundImport
+                ) {
+                    functionIndex =
+                        static_cast<
+                            std::uint16_t
+                        >(
+                            bytecode.functions.size()
+                        );
+
+                    FunctionInfo info =
+                        *binaryFunction;
+
+                    info.address =
+                        0;
+
+                    info.registerCount =
+                        0;
+
+                    info.genericArguments.clear();
+
+                    info.specializationKey =
+                        importKey;
+
+                    bytecode.functions.push_back(
+                        std::move(
+                            info
+                        )
+                    );
+
+                    BytecodeImport import;
+
+                    import.functionIndex =
+                        functionIndex;
+
+                    import.moduleName =
+                        binaryModuleName;
+
+                    import.functionName =
+                        binaryFunction->name;
+
+                    import.ownerClass =
+                        binaryFunction->ownerClass;
+
+                    import.isConstructor =
+                        false;
+
+                    bytecode.imports.push_back(
+                        std::move(
+                            import
+                        )
+                    );
+                }
+
+                std::vector<
+                    std::uint8_t
+                > argumentRegisters;
+
+                argumentRegisters.reserve(
+                    expression.arguments.size() + 1
+                );
+
+                argumentRegisters.push_back(
+                    objectRegister
+                );
+
+                for (
+                    std::size_t i = 0;
+                    i < expression.arguments.size();
+                    ++i
+                ) {
+                    argumentRegisters.push_back(
+                        generateExpression(
+                            *expression.arguments[i],
+                            &binaryFunction->parameterTypes[i]
+                        )
+                    );
+                }
+
+                if (
+                    argumentRegisters.size() >
+                    std::numeric_limits<
+                        std::uint8_t
+                    >::max()
+                ) {
+                    throw std::runtime_error(
+                        "Too many function arguments"
+                    );
+                }
+
+                std::vector<
+                    std::uint8_t
+                > callRegisters;
+
+                callRegisters.reserve(
+                    argumentRegisters.size()
+                );
+
+                for (
+                    const std::uint8_t sourceRegister :
+                    argumentRegisters
+                ) {
+                    const std::uint8_t destinationRegister =
+                        allocateRegister();
+
+                    bytecode.instructions.push_back({
+                        OpCode::MOVE,
+                        destinationRegister,
+                        sourceRegister
+                    });
+
+                    callRegisters.push_back(
+                        destinationRegister
+                    );
+                }
+
+                const std::uint8_t result =
+                    allowNoReturn &&
+                    !binaryFunction->hasReturnType
+                        ? 0
+                        : allocateRegister();
+
+                const std::uint8_t argumentBase =
+                    callRegisters.empty()
+                        ? 0
+                        : callRegisters.front();
+
+                bytecode.instructions.push_back({
+                    OpCode::CALL,
+                    result,
+                    argumentBase,
+                    static_cast<
+                        std::uint8_t
+                    >(
+                        callRegisters.size()
+                    ),
+                    functionIndex
+                });
+
+                return result;
+            }
+        }
+    }
 
     const FunctionDeclaration*
         functionDeclaration =
@@ -2905,6 +3295,12 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 import.functionName =
                     function.name;
 
+                import.ownerClass =
+                    function.ownerClass;
+
+                import.isConstructor =
+                    function.isConstructor;
+
                 bytecode.imports.push_back(
                     std::move(
                         import
@@ -2918,6 +3314,15 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             );
         }
     }
+
+    const std::uint8_t argumentCount =
+        static_cast<
+            std::uint8_t
+        >(
+            expression.arguments.size()
+        );
+
+    (void)argumentCount;
 
     std::vector<
         std::uint8_t
@@ -2971,11 +3376,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
         }
 
-        argumentRegisters.push_back(
+        const std::uint8_t argumentRegister =
             generateExpression(
                 *expression.arguments[i],
                 &parameterType
-            )
+            );
+
+        argumentRegisters.push_back(
+            argumentRegister
         );
     }
 

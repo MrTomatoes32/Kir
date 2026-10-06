@@ -7,6 +7,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <iostream>
 
 namespace {
 
@@ -1841,6 +1842,109 @@ void TypeChecker::checkExpressionStatement(
             return;
         }
 
+        if (binaryModuleGraph != nullptr) {
+            for (
+                const auto& [modulePath, binaryModule] :
+                *binaryModuleGraph
+            ) {
+                (void)modulePath;
+
+                bool binaryClassFound = false;
+
+                for (
+                    const ::ClassInfo& classInfo :
+                    binaryModule.classes
+                ) {
+                    if (
+                        classInfo.name ==
+                        object.type.className
+                    ) {
+                        binaryClassFound = true;
+                        break;
+                    }
+                }
+
+                if (!binaryClassFound) {
+                    continue;
+                }
+
+                const ::FunctionInfo* selected =
+                    nullptr;
+
+                for (
+                    const ::FunctionInfo& function :
+                    binaryModule.functions
+                ) {
+                    if (
+                        function.ownerClass !=
+                        object.type.className
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        function.name !=
+                        memberAccess->member
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        function.parameterTypes.size() !=
+                        arguments.size() + 1
+                    ) {
+                        continue;
+                    }
+
+                    bool matches = true;
+
+                    for (
+                        std::size_t i = 0;
+                        i < arguments.size();
+                        ++i
+                    ) {
+                        if (
+                            !isAssignable(
+                                function.parameterTypes[i + 1],
+                                arguments[i]
+                            )
+                        ) {
+                            matches = false;
+                            break;
+                        }
+                    }
+
+                    if (!matches) {
+                        continue;
+                    }
+
+                    if (selected != nullptr) {
+                        error(
+                            "Ambiguous method '" +
+                            object.type.className +
+                            "." +
+                            memberAccess->member +
+                            "'"
+                        );
+                    }
+
+                    selected = &function;
+                }
+
+                if (selected == nullptr) {
+                    error(
+                        "No matching method '" +
+                        object.type.className +
+                        "." +
+                        memberAccess->member +
+                        "'"
+                    );
+                }
+
+                return;
+            }
+        }
+
         const ClassDeclaration& classDeclaration =
             lookupClass(
                 object.type.className
@@ -1933,9 +2037,39 @@ void TypeChecker::checkVariableDeclaration(
                 );
             }
             else {
-                lookupEnum(
-                    currentType.className
-                );
+                bool binaryClassFound = false;
+
+                if (binaryModuleGraph != nullptr) {
+                    for (
+                        const auto& [modulePath, binaryModule] :
+                        *binaryModuleGraph
+                    ) {
+                        (void)modulePath;
+
+                        for (
+                            const ::ClassInfo& classInfo :
+                            binaryModule.classes
+                        ) {
+                            if (
+                                classInfo.name ==
+                                currentType.className
+                            ) {
+                                binaryClassFound = true;
+                                break;
+                            }
+                        }
+
+                        if (binaryClassFound) {
+                            break;
+                        }
+                    }
+                }
+
+                if (!binaryClassFound) {
+                    lookupEnum(
+                        currentType.className
+                    );
+                }
             }
         }
 
@@ -3839,6 +3973,178 @@ TypeChecker::ExpressionInfo
 TypeChecker::checkNewExpression(
     const NewExpression& expression
 ) {
+    if (binaryModuleGraph != nullptr) {
+        const ModuleInfo* binaryModule =
+            nullptr;
+
+        const ::ClassInfo* binaryClass =
+            nullptr;
+
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            (void)modulePath;
+
+            for (
+                const ::ClassInfo& classInfo :
+                module.classes
+            ) {
+                if (
+                    classInfo.name !=
+                    expression.className
+                ) {
+                    continue;
+                }
+
+                if (binaryClass != nullptr) {
+                    error(
+                        "Ambiguous imported class '" +
+                        expression.className +
+                        "'"
+                    );
+                }
+
+                binaryModule =
+                    &module;
+
+                binaryClass =
+                    &classInfo;
+            }
+        }
+
+        if (binaryClass != nullptr) {
+            if (
+                !expression.typeArguments.empty()
+            ) {
+                error(
+                    "Generic imported classes are not supported"
+                );
+            }
+
+            std::vector<ExpressionInfo> arguments;
+            arguments.reserve(
+                expression.arguments.size()
+            );
+
+            for (
+                const std::unique_ptr<Expression>& argument :
+                expression.arguments
+            ) {
+                if (argument == nullptr) {
+                    error(
+                        "Constructor argument cannot be null expression"
+                    );
+                }
+
+                ExpressionInfo argumentInfo =
+                    checkExpression(
+                        *argument
+                    );
+
+                arguments.push_back(
+                    argumentInfo
+                );
+            }
+
+            const ::FunctionInfo* selected =
+                nullptr;
+
+            for (
+                const ::FunctionInfo& function :
+                binaryModule->functions
+            ) {
+                if (
+                    function.ownerClass !=
+                    expression.className
+                ) {
+                    continue;
+                }
+
+                if (
+                    !function.isConstructor
+                ) {
+                    continue;
+                }
+
+                if (
+                    function.parameterTypes.size() !=
+                    arguments.size() + 1
+                ) {
+                    continue;
+                }
+
+                bool matches =
+                    true;
+
+                for (
+                    std::size_t i = 0;
+                    i < arguments.size();
+                    ++i
+                ) {
+                    if (
+                        !isAssignable(
+                            function.parameterTypes[i + 1],
+                            arguments[i]
+                        )
+                    ) {
+                        matches =
+                            false;
+
+                        break;
+                    }
+                }
+
+                if (!matches) {
+                    continue;
+                }
+
+                if (selected != nullptr) {
+                    error(
+                        "Ambiguous constructor for imported class '" +
+                        expression.className +
+                        "'"
+                    );
+                }
+
+                selected =
+                    &function;
+            }
+
+            if (selected == nullptr) {
+                error(
+                    "No matching constructor for imported class '" +
+                    expression.className +
+                    "' with " +
+                    std::to_string(
+                        arguments.size()
+                    ) +
+                    " arguments"
+                );
+            }
+
+            Type result;
+
+            result.valueType =
+                ValueType::Object;
+
+            result.nullable =
+                false;
+
+            result.isArray =
+                false;
+
+            result.className =
+                expression.className;
+
+            return {
+                result,
+                false,
+                std::nullopt
+            };
+        }
+    }
+
     const ClassDeclaration& classDeclaration =
         lookupClass(
             expression.className
@@ -3863,10 +4169,18 @@ TypeChecker::checkNewExpression(
     }
 
     Type objectType;
-    objectType.valueType = ValueType::Object;
-    objectType.nullable = false;
-    objectType.isArray = false;
-    objectType.className = classDeclaration.name;
+    objectType.valueType =
+        ValueType::Object;
+
+    objectType.nullable =
+        false;
+
+    objectType.isArray =
+        false;
+
+    objectType.className =
+        classDeclaration.name;
+
     objectType.genericArguments.reserve(
         expression.typeArguments.size()
     );
@@ -3878,7 +4192,9 @@ TypeChecker::checkNewExpression(
         Type resolved =
             resolveType(argument);
 
-        validateType(resolved);
+        validateType(
+            resolved
+        );
 
         objectType.genericArguments.push_back(
             resolved
@@ -3920,12 +4236,10 @@ TypeChecker::checkNewExpression(
         const std::unique_ptr<ConstructorDeclaration>& constructor :
         classDeclaration.constructors
     ) {
-
         if (
             constructor->parameters.size() !=
             arguments.size()
         ) {
-
             continue;
         }
 
@@ -3957,7 +4271,6 @@ TypeChecker::checkNewExpression(
                 );
 
             if (!assignable) {
-
                 matches =
                     false;
 
@@ -3970,7 +4283,6 @@ TypeChecker::checkNewExpression(
                     arguments[i].type
                 )
             ) {
-
                 continue;
             }
 
@@ -3999,11 +4311,9 @@ TypeChecker::checkNewExpression(
             }
 
             ++score;
-
         }
 
         if (!matches) {
-
             continue;
         }
 
@@ -4029,7 +4339,6 @@ TypeChecker::checkNewExpression(
     }
 
     if (selected == nullptr) {
-
         error(
             "No matching constructor for class '" +
             classDeclaration.name +
@@ -4042,6 +4351,7 @@ TypeChecker::checkNewExpression(
     }
 
     Type result;
+
     result.valueType =
         ValueType::Object;
 
@@ -5351,6 +5661,140 @@ TypeChecker::checkCallExpression(
                 false,
                 std::nullopt
             };
+        }
+
+        if (binaryModuleGraph != nullptr) {
+            const ::ClassInfo* binaryClass =
+                nullptr;
+
+            const ModuleInfo* binaryModule =
+                nullptr;
+
+            for (
+                const auto& [modulePath, module] :
+                *binaryModuleGraph
+            ) {
+                (void)modulePath;
+
+                for (
+                    const ::ClassInfo& classInfo :
+                    module.classes
+                ) {
+                    if (
+                        classInfo.name !=
+                        object.type.className
+                    ) {
+                        continue;
+                    }
+
+                    if (binaryClass != nullptr) {
+                        error(
+                            "Ambiguous imported class '" +
+                            object.type.className +
+                            "'"
+                        );
+                    }
+
+                    binaryClass =
+                        &classInfo;
+
+                    binaryModule =
+                        &module;
+                }
+            }
+
+            if (binaryClass != nullptr) {
+                const ::FunctionInfo* selected =
+                    nullptr;
+
+                for (
+                    const ::FunctionInfo& function :
+                    binaryModule->functions
+                ) {
+                    if (
+                        function.ownerClass !=
+                        object.type.className
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        function.name !=
+                        memberAccess->member
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        function.parameterTypes.size() !=
+                        arguments.size() + 1
+                    ) {
+                        continue;
+                    }
+
+                    bool matches =
+                        true;
+
+                    for (
+                        std::size_t i = 0;
+                        i < arguments.size();
+                        ++i
+                    ) {
+                        if (
+                            !isAssignable(
+                                function.parameterTypes[i + 1],
+                                arguments[i]
+                            )
+                        ) {
+                            matches =
+                                false;
+
+                            break;
+                        }
+                    }
+
+                    if (!matches) {
+                        continue;
+                    }
+
+                    if (selected != nullptr) {
+                        error(
+                            "Ambiguous method '" +
+                            object.type.className +
+                            "." +
+                            memberAccess->member +
+                            "'"
+                        );
+                    }
+
+                    selected =
+                        &function;
+                }
+
+                if (selected == nullptr) {
+                    error(
+                        "No matching method '" +
+                        object.type.className +
+                        "." +
+                        memberAccess->member +
+                        "'"
+                    );
+                }
+
+                if (!selected->hasReturnType) {
+                    error(
+                        "Method '" +
+                        selected->name +
+                        "' has no return type and cannot be used as an expression"
+                    );
+                }
+
+                return {
+                    selected->returnType,
+                    false,
+                    std::nullopt
+                };
+            }
         }
 
         const ClassDeclaration& classDeclaration =
@@ -6890,6 +7334,7 @@ const ClassDeclaration&
 TypeChecker::lookupClass(
     const std::string& name
 ) const {
+
     const auto it =
         classes.find(name);
 
