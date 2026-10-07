@@ -194,10 +194,6 @@ struct CallExpression : Expression {
     std::vector<std::unique_ptr<Expression>> arguments;
 };
 
-struct Println : Statement {
-    std::vector<std::unique_ptr<Expression>> arguments;
-};
-
 struct VariableDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;

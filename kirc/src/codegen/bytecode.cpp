@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include <filesystem>
+#include <iostream>
 
 namespace {
 
@@ -2077,6 +2078,15 @@ void BytecodeGenerator::generateFunction(
     const EnumDeclaration* enumDeclaration,
     const std::vector<Type>* genericArguments
 ) {
+    if (
+        functionIndex >=
+        bytecode.functions.size()
+    ) {
+        throw std::runtime_error(
+            "Invalid function index in generateFunction"
+        );
+    }
+
     bytecode.functions[
         functionIndex
     ].isVariadic =
@@ -2159,6 +2169,10 @@ void BytecodeGenerator::generateFunction(
     currentEnum =
         enumDeclaration;
 
+    /*
+     * Methods and enum methods receive an implicit "this"
+     * register before their explicit parameters.
+     */
     if (
         classDeclaration != nullptr ||
         enumDeclaration != nullptr
@@ -2247,16 +2261,6 @@ void BytecodeGenerator::generateFunction(
             }
         );
     }
-
-    for (
-        const auto& body :
-        statement.body
-    ) {
-        generateStatement(
-            *body
-        );
-    }
-
     const bool endsWithReturn =
         !statement.body.empty() &&
         dynamic_cast<

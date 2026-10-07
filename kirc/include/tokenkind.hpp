@@ -101,8 +101,6 @@ enum class TokenKind {
     AndAnd,               // &&
     OrOr,                 // ||
 
-    Println,              // println
-
     IntegerLiteral,      // integer value: 123
     FloatLiteral,        // float value: 5.0f
     StringLiteral,       // string value: "Hello"

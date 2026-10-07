@@ -42,7 +42,9 @@ private:
 
     std::unique_ptr<Statement> parsePackage();
     std::unique_ptr<Statement> parseImport();
-    std::unique_ptr<Statement> parseExtern();
+    std::unique_ptr<Statement> parseExtern(
+    Visibility visibility = Visibility::Private
+);
 
     std::unique_ptr<Expression> parseExpression();
     std::unique_ptr<Expression> parseLogicalOr();
@@ -67,8 +69,6 @@ private:
     std::unique_ptr<Expression> parseRange();
     std::unique_ptr<Expression> parseNew();
     std::unique_ptr<Expression> parseArrayLiteral();
-
-    std::unique_ptr<Statement> parsePrintln();
 
     std::unique_ptr<Statement> parseVariableDeclaration(
         Visibility visibility = Visibility::Private

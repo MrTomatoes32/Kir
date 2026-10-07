@@ -21,7 +21,11 @@ static std::string getSourceLine(
 
     std::string sourceLine;
 
-    for (int currentLine = 1; currentLine <= line; ++currentLine) {
+    for (
+        int currentLine = 1;
+        currentLine <= line;
+        ++currentLine
+    ) {
         if (!std::getline(file, sourceLine)) {
             return "";
         }

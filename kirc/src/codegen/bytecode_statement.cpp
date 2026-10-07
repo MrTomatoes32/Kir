@@ -95,36 +95,6 @@ void BytecodeGenerator::generateStatement(
     }
 
     if (
-        const auto* println =
-            dynamic_cast<const Println*>(
-                &statement
-            )
-    ) {
-        for (
-            const auto& argument :
-            println->arguments
-        ) {
-            if (argument == nullptr) {
-                throw std::runtime_error(
-                    "Println argument cannot be null"
-                );
-            }
-
-            const std::uint8_t valueRegister =
-                generateExpression(
-                    *argument
-                );
-
-            bytecode.instructions.push_back({
-                OpCode::PRINTLN,
-                valueRegister
-            });
-        }
-
-        return;
-    }
-
-    if (
         const auto* expression =
             dynamic_cast<
                 const ExpressionStatement*

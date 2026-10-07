@@ -297,6 +297,36 @@ static std::size_t resolveFunctionGlobal(
             std::size_t
         >::max();
 
+    std::cerr
+        << "[LINK DEBUG] resolveFunctionGlobal("
+        << "module="
+        << moduleIndex
+        << ", function="
+        << localFunctionIndex
+        << ")"
+        << '\n';
+
+    if (
+        moduleIndex >=
+        modules.size()
+    ) {
+        throw std::runtime_error(
+            "Invalid module index during function resolution"
+        );
+    }
+
+    if (
+        localFunctionIndex >=
+        modules[moduleIndex]
+            .bytecode
+            .functions
+            .size()
+    ) {
+        throw std::runtime_error(
+            "Invalid function index during function resolution"
+        );
+    }
+
     std::size_t& mapping =
         functionMaps[
             moduleIndex
@@ -307,6 +337,11 @@ static std::size_t resolveFunctionGlobal(
     if (
         mapping != noMapping
     ) {
+        std::cerr
+            << "[LINK DEBUG] already mapped -> global="
+            << mapping
+            << '\n';
+
         return mapping;
     }
 
@@ -329,12 +364,33 @@ static std::size_t resolveFunctionGlobal(
     ] = true;
 
     const Bytecode& sourceBytecode =
-        modules[moduleIndex].bytecode;
+        modules[
+            moduleIndex
+        ].bytecode;
 
     const FunctionInfo& sourceFunction =
         sourceBytecode.functions[
             localFunctionIndex
         ];
+
+    std::cerr
+        << "[LINK DEBUG] source function:"
+        << " name='"
+        << sourceFunction.name
+        << "'"
+        << " params="
+        << static_cast<int>(
+            sourceFunction.parameterCount
+        )
+        << " registers="
+        << static_cast<int>(
+            sourceFunction.registerCount
+        )
+        << " address="
+        << sourceFunction.address
+        << " extern="
+        << sourceFunction.isExtern
+        << '\n';
 
     const BytecodeImport* importInfo =
         nullptr;
@@ -343,6 +399,21 @@ static std::size_t resolveFunctionGlobal(
         const BytecodeImport& import :
         sourceBytecode.imports
     ) {
+        std::cerr
+            << "[LINK DEBUG] checking import:"
+            << " module='"
+            << import.moduleName
+            << "'"
+            << " function='"
+            << import.functionName
+            << "'"
+            << " functionIndex="
+            << import.functionIndex
+            << " ownerClass='"
+            << import.ownerClass
+            << "'"
+            << '\n';
+
         if (
             import.functionIndex ==
             localFunctionIndex
@@ -357,21 +428,54 @@ static std::size_t resolveFunctionGlobal(
     if (
         importInfo == nullptr
     ) {
+        resolvingFunctions[
+            moduleIndex
+        ][
+            localFunctionIndex
+        ] = false;
+
         throw std::runtime_error(
             "Internal linker error: "
             "function is not an import"
         );
     }
 
+    std::cerr
+        << "[LINK DEBUG] import selected:"
+        << " module='"
+        << importInfo->moduleName
+        << "'"
+        << " function='"
+        << importInfo->functionName
+        << "'"
+        << " ownerClass='"
+        << importInfo->ownerClass
+        << "'"
+        << '\n';
+
     const std::size_t targetModule =
         findImportedModule(
-            modules[moduleIndex],
+            modules[
+                moduleIndex
+            ],
             *importInfo,
             moduleIndices
         );
 
+    std::cerr
+        << "[LINK DEBUG] target module="
+        << targetModule
+        << " path='"
+        << modules[
+            targetModule
+        ].path.string()
+        << "'"
+        << '\n';
+
     const Bytecode& targetBytecode =
-        modules[targetModule].bytecode;
+        modules[
+            targetModule
+        ].bytecode;
 
     std::size_t targetFunction =
         noMapping;
@@ -381,22 +485,51 @@ static std::size_t resolveFunctionGlobal(
         i < targetBytecode.functions.size();
         ++i
     ) {
+        const FunctionInfo& candidate =
+            targetBytecode.functions[i];
+
+        std::cerr
+            << "[LINK DEBUG] candidate ["
+            << i
+            << "]"
+            << " name='"
+            << candidate.name
+            << "'"
+            << " params="
+            << static_cast<int>(
+                candidate.parameterCount
+            )
+            << " registers="
+            << static_cast<int>(
+                candidate.registerCount
+            )
+            << " address="
+            << candidate.address
+            << " extern="
+            << candidate.isExtern
+            << '\n';
+
         if (
             isImportedFunction(
                 targetBytecode,
                 i
             )
         ) {
+            std::cerr
+                << "[LINK DEBUG]   skip: candidate is itself an import"
+                << '\n';
+
             continue;
         }
-
-        const FunctionInfo& candidate =
-            targetBytecode.functions[i];
 
         if (
             candidate.name !=
             importInfo->functionName
         ) {
+            std::cerr
+                << "[LINK DEBUG]   skip: name mismatch"
+                << '\n';
+
             continue;
         }
 
@@ -404,6 +537,10 @@ static std::size_t resolveFunctionGlobal(
             candidate.ownerClass !=
             importInfo->ownerClass
         ) {
+            std::cerr
+                << "[LINK DEBUG]   skip: owner class mismatch"
+                << '\n';
+
             continue;
         }
 
@@ -411,6 +548,10 @@ static std::size_t resolveFunctionGlobal(
             candidate.isConstructor !=
             importInfo->isConstructor
         ) {
+            std::cerr
+                << "[LINK DEBUG]   skip: constructor mismatch"
+                << '\n';
+
             continue;
         }
 
@@ -418,6 +559,18 @@ static std::size_t resolveFunctionGlobal(
             candidate.parameterCount !=
             sourceFunction.parameterCount
         ) {
+            std::cerr
+                << "[LINK DEBUG]   skip: parameter count mismatch"
+                << " candidate="
+                << static_cast<int>(
+                    candidate.parameterCount
+                )
+                << " source="
+                << static_cast<int>(
+                    sourceFunction.parameterCount
+                )
+                << '\n';
+
             continue;
         }
 
@@ -427,6 +580,10 @@ static std::size_t resolveFunctionGlobal(
                 sourceFunction
             )
         ) {
+            std::cerr
+                << "[LINK DEBUG]   skip: parameter type mismatch"
+                << '\n';
+
             continue;
         }
 
@@ -434,6 +591,12 @@ static std::size_t resolveFunctionGlobal(
             targetFunction !=
             noMapping
         ) {
+            resolvingFunctions[
+                moduleIndex
+            ][
+                localFunctionIndex
+            ] = false;
+
             throw std::runtime_error(
                 "Ambiguous imported function '" +
                 importInfo->moduleName +
@@ -445,12 +608,23 @@ static std::size_t resolveFunctionGlobal(
 
         targetFunction =
             i;
+
+        std::cerr
+            << "[LINK DEBUG]   MATCH -> targetFunction="
+            << targetFunction
+            << '\n';
     }
 
     if (
         targetFunction ==
         noMapping
     ) {
+        resolvingFunctions[
+            moduleIndex
+        ][
+            localFunctionIndex
+        ] = false;
+
         throw std::runtime_error(
             "Imported function '" +
             importInfo->moduleName +
@@ -459,6 +633,14 @@ static std::size_t resolveFunctionGlobal(
             "' not found"
         );
     }
+
+    std::cerr
+        << "[LINK DEBUG] resolving target:"
+        << " module="
+        << targetModule
+        << " function="
+        << targetFunction
+        << '\n';
 
     mapping =
         resolveFunctionGlobal(
@@ -469,6 +651,16 @@ static std::size_t resolveFunctionGlobal(
             functionMaps,
             resolvingFunctions
         );
+
+    std::cerr
+        << "[LINK DEBUG] FINAL:"
+        << " module="
+        << moduleIndex
+        << " function="
+        << localFunctionIndex
+        << " -> global="
+        << mapping
+        << '\n';
 
     resolvingFunctions[
         moduleIndex

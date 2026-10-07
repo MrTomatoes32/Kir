@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -702,8 +703,7 @@ ModuleLoader::resolveModulePath(
         );
     }
 
-    std::filesystem::path path =
-        sourceRoot;
+    std::filesystem::path relativePath;
 
     std::size_t start = 0;
 
@@ -739,7 +739,7 @@ ModuleLoader::resolveModulePath(
             );
         }
 
-        path /= component;
+        relativePath /= component;
 
         if (separator == std::string::npos) {
             break;
@@ -748,16 +748,65 @@ ModuleLoader::resolveModulePath(
         start = separator + 1;
     }
 
-    const std::filesystem::path binaryPath =
-        path.string() + ".bkir";
+    auto resolveFromRoot =
+        [&](const std::filesystem::path& root)
+        -> std::filesystem::path {
+            const std::filesystem::path path =
+                root / relativePath;
 
-    if (std::filesystem::exists(binaryPath)) {
-        return binaryPath.lexically_normal();
+            const std::filesystem::path binaryPath =
+                path.string() + ".bkir";
+
+            if (
+                std::filesystem::exists(
+                    binaryPath
+                )
+            ) {
+                return binaryPath.lexically_normal();
+            }
+
+            const std::filesystem::path sourcePath =
+                path.string() + ".kir";
+
+            if (
+                std::filesystem::exists(
+                    sourcePath
+                )
+            ) {
+                return sourcePath.lexically_normal();
+            }
+
+            return {};
+        };
+
+    if (const char* kirHome =
+            std::getenv("KIR_HOME")) {
+
+        const std::filesystem::path stdlibRoot =
+            std::filesystem::path(kirHome) /
+            "stdlib";
+
+        const std::filesystem::path stdlibPath =
+            resolveFromRoot(stdlibRoot);
+
+        if (!stdlibPath.empty()) {
+            return stdlibPath;
+        }
     }
 
-    path += ".kir";
+    const std::filesystem::path localPath =
+        resolveFromRoot(sourceRoot);
 
-    return path.lexically_normal();
+    if (!localPath.empty()) {
+        return localPath;
+    }
+
+    const std::filesystem::path fallbackPath =
+        sourceRoot / relativePath;
+
+    return std::filesystem::path(
+        fallbackPath.string() + ".kir"
+    ).lexically_normal();
 }
 
 std::string
@@ -777,8 +826,7 @@ ModuleLoader::parseFile(
 ) {
     if (!std::filesystem::exists(path)) {
         throw std::runtime_error(
-            "Module file not found: " +
-            path.string()
+            "Module file not found: " + path.string()
         );
     }
 
@@ -1257,7 +1305,7 @@ void ModuleLoader::validateImport(
         throw std::runtime_error(
             "Invalid import path: " +
             import.path
-    );
+        );
     }
 
     if (

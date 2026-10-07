@@ -173,6 +173,12 @@ Parser::parseStatement() {
     if (check(TokenKind::Pub)) {
 
         advance();
+        
+        if (check(TokenKind::Extern)) {
+            return parseExtern(
+                Visibility::Public
+            );
+        }
 
         if (check(TokenKind::Let)) {
             return parseVariableDeclaration(
@@ -228,10 +234,6 @@ Parser::parseStatement() {
 
     if (check(TokenKind::Return)) {
         return parseReturn();
-    }
-
-    if (check(TokenKind::Println)) {
-        return parsePrintln();
     }
 
     if (check(TokenKind::If)) {
@@ -2340,36 +2342,6 @@ Parser::parseRange() {
     return expression;
 }
 
-std::unique_ptr<Statement>
-Parser::parsePrintln() {
-
-    expect(TokenKind::Println);
-    expect(TokenKind::LParen);
-
-    auto statement =
-        std::make_unique<Println>();
-
-    if (!check(TokenKind::RParen)) {
-
-        while (true) {
-
-            statement->arguments.push_back(
-                parseExpression()
-            );
-
-            if (!check(TokenKind::Comma)) {
-                break;
-            }
-
-            advance();
-        }
-    }
-
-    expect(TokenKind::RParen);
-
-    return statement;
-}
-
 std::unique_ptr<VariableDeclaration>
 Parser::parseClassField(
     Visibility visibility
@@ -2706,12 +2678,14 @@ Parser::parseReturn() {
 }
 
 std::unique_ptr<Statement>
-Parser::parseExtern() {
+Parser::parseExtern(
+    Visibility visibility
+) {
     expect(TokenKind::Extern);
 
     if (check(TokenKind::Fun)) {
         return parseFunction(
-            Visibility::Private,
+            visibility,
             true
         );
     }

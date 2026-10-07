@@ -577,9 +577,6 @@ std::vector<Token> Lexer::tokenize() {
             else if (text == "continue") {
                 kind = TokenKind::Continue;
             }
-            else if (text == "println") {
-                kind = TokenKind::Println;
-            }
 
             tokens.push_back({
                 kind,

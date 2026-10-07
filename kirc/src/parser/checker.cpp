@@ -1363,16 +1363,6 @@ void TypeChecker::checkStatement(
 
     if (
         const auto* value =
-            dynamic_cast<const Println*>(
-                &statement
-            )
-    ) {
-        checkPrintln(*value);
-        return;
-    }
-
-    if (
-        const auto* value =
             dynamic_cast<const VariableDeclaration*>(
                 &statement
             )
@@ -1683,19 +1673,6 @@ TypeChecker::checkExpression(
     error(
         "Unknown expression node"
     );
-}
-
-void TypeChecker::checkPrintln(
-    const Println& statement
-) {
-    for (
-        const std::unique_ptr<Expression>& argument :
-        statement.arguments
-    ) {
-        checkExpression(
-            *argument
-        );
-    }
 }
 
 void TypeChecker::checkExpressionStatement(

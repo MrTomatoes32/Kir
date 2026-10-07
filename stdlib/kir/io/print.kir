@@ -1,4 +1,4 @@
-pkg kir.os
+pkg kir.io
 
 imp "kir/os/writeout"
 

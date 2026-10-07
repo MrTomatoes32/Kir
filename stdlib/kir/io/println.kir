@@ -1,0 +1,48 @@
+pkg kir.io
+
+imp "kir/os/writeout"
+
+pub fun println(value: char) {
+    writeChar(value)
+    writeLine()
+}
+
+pub fun println(value: string) {
+    writeString(value)
+    writeLine()
+}
+
+pub fun println(value: int) {
+    writeInt(value)
+    writeLine()
+}
+
+pub fun println(value: uint) {
+    writeUInt(value)
+    writeLine()
+}
+
+pub fun println(value: long) {
+    writeLong(value)
+    writeLine()
+}
+
+pub fun println(value: ulong) {
+    writeULong(value)
+    writeLine()
+}
+
+pub fun println(value: float) {
+    writeFloat(value)
+    writeLine()
+}
+
+pub fun println(value: bool) {
+    writeBool(value)
+    writeLine()
+}
+
+pub fun println(value: byte) {
+    writeByte(value)
+    writeLine()
+}

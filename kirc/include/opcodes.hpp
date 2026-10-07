@@ -26,8 +26,6 @@ enum class OpCode : std::uint8_t {
     OR         = 0x1D,
     IS         = 0x1E,
 
-    PRINTLN    = 0x20,
-
     JUMP       = 0x21,
     JUMP_IF_FALSE = 0x22,
 

@@ -1633,10 +1633,24 @@ void VM::checkRegister(
 const FunctionInfo& VM::getFunction(
     std::uint16_t functionIndex
 ) const {
+    std::cerr
+        << "[VM DEBUG] getFunction("
+        << functionIndex
+        << ")"
+        << '\n';
+
     if (
         functionIndex >=
         functions.size()
     ) {
+        std::cerr
+            << "[VM DEBUG] ERROR:"
+            << " function index "
+            << functionIndex
+            << " >= functions.size()="
+            << functions.size()
+            << '\n';
+
         throw std::runtime_error(
             "Function index out of range"
         );
@@ -1645,15 +1659,107 @@ const FunctionInfo& VM::getFunction(
     const FunctionInfo& function =
         functions[functionIndex];
 
+    std::cerr
+        << "[VM DEBUG] Function #"
+        << functionIndex
+        << '\n'
+        << "    name       = '"
+        << function.name
+        << "'"
+        << '\n'
+        << "    ownerClass = '"
+        << function.ownerClass
+        << "'"
+        << '\n'
+        << "    params     = "
+        << static_cast<int>(
+            function.parameterCount
+        )
+        << '\n'
+        << "    registers  = "
+        << static_cast<int>(
+            function.registerCount
+        )
+        << '\n'
+        << "    address    = "
+        << function.address
+        << '\n'
+        << "    extern     = "
+        << (
+            function.isExtern
+                ? "true"
+                : "false"
+        )
+        << '\n'
+        << "    constructor= "
+        << (
+            function.isConstructor
+                ? "true"
+                : "false"
+        )
+        << '\n';
+
+    if (
+        function.parameterTypes.size() !=
+        function.parameterCount
+    ) {
+        std::cerr
+            << "[VM DEBUG] WARNING:"
+            << " parameterTypes.size()="
+            << function.parameterTypes.size()
+            << " but parameterCount="
+            << static_cast<int>(
+                function.parameterCount
+            )
+            << '\n';
+    }
+
     if (
         !function.isExtern &&
         function.registerCount <
         function.parameterCount
     ) {
+        std::cerr
+            << "[VM DEBUG] INVALID FUNCTION"
+            << '\n'
+            << "    index="
+            << functionIndex
+            << '\n'
+            << "    name='"
+            << function.name
+            << "'"
+            << '\n'
+            << "    parameterCount="
+            << static_cast<int>(
+                function.parameterCount
+            )
+            << '\n'
+            << "    registerCount="
+            << static_cast<int>(
+                function.registerCount
+            )
+            << '\n'
+            << "    address="
+            << function.address
+            << '\n'
+            << "    extern="
+            << (
+                function.isExtern
+                    ? "true"
+                    : "false"
+            )
+            << '\n';
+
         throw std::runtime_error(
             "Function register count is smaller than parameter count"
         );
     }
+
+    std::cerr
+        << "[VM DEBUG] Function #"
+        << functionIndex
+        << " OK"
+        << '\n';
 
     return function;
 }
@@ -4174,171 +4280,6 @@ void VM::execute(
                 instruction.dst
             ] =
                 result;
-
-            break;
-        }
-
-        case OpCode::PRINTLN: {
-            checkRegister(
-                frame,
-                instruction.dst,
-                "PRINTLN"
-            );
-
-            std::visit(
-                [this](const auto& value) {
-                    using T =
-                        std::decay_t<
-                            decltype(value)
-                        >;
-
-                    if constexpr (
-                        std::is_same_v<T, bool>
-                    ) {
-                        std::cout
-                            << (
-                                value
-                                    ? "true"
-                                    : "false"
-                            )
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<T, char32_t>
-                    ) {
-                        writeUtf8(
-                            std::cout,
-                            value
-                        );
-
-                        std::cout
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<
-                            T,
-                            NullValue
-                        >
-                    ) {
-                        std::cout
-                            << "null"
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<
-                            T,
-                            std::int8_t
-                        >
-                    ) {
-                        std::cout
-                            << static_cast<int>(
-                                value
-                            )
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<
-                            T,
-                            std::uint8_t
-                        >
-                    ) {
-                        std::cout
-                            << static_cast<
-                                unsigned int
-                            >(value)
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<
-                            T,
-                            KirSize
-                        >
-                    ) {
-                        std::cout
-                            << value.value
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<
-                            T,
-                            KirUSize
-                        >
-                    ) {
-                        std::cout
-                            << value.value
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<
-                            T,
-                            ObjectReference
-                        >
-                    ) {
-                        if (
-                            value.index >=
-                            objects.size()
-                        ) {
-                            throw std::runtime_error(
-                                "Object reference out of range"
-                            );
-                        }
-
-                        const ObjectInstance& object =
-                            objects[
-                                value.index
-                            ];
-
-                        const ClassInfo& classInfo =
-                            getClass(
-                                object.classId
-                            );
-
-                        std::cout
-                            << "<"
-                            << classInfo.name
-                            << "#"
-                            << value.index
-                            << ">"
-                            << '\n';
-                    }
-                    else if constexpr (
-                        std::is_same_v<
-                            T,
-                            ArrayReference
-                        >
-                    ) {
-                        if (
-                            value.index >=
-                            arrays.size()
-                        ) {
-                            throw std::runtime_error(
-                                "Array reference out of range"
-                            );
-                        }
-
-                        const ArrayInstance& array =
-                            arrays[
-                                value.index
-                            ];
-
-                        std::cout
-                            << "<array#"
-                            << value.index
-                            << ", "
-                            << array.elements.size()
-                            << ">"
-                            << '\n';
-                    }
-                    else {
-                        std::cout
-                            << value
-                            << '\n';
-                    }
-                },
-                frame.registers[
-                    instruction.dst
-                ]
-            );
 
             break;
         }

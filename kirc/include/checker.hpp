@@ -209,10 +209,6 @@ private:
         const Type* expectedType
     );
 
-    void checkPrintln(
-        const Println& statement
-    );
-
     void checkExpressionStatement(
         const ExpressionStatement& statement
     );
