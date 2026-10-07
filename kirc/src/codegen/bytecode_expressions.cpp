@@ -1931,9 +1931,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
-    /*
-     * Imported free function from .bkir module.
-     */
     if (
         isImportedCall &&
         binaryModuleGraph != nullptr

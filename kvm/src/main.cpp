@@ -94,9 +94,7 @@ static std::filesystem::path resolveImportPath(
                 error
             )
         ) {
-            return normalizePath(
-                candidate
-            );
+            return normalizePath(candidate);
         }
 
         error.clear();
@@ -356,7 +354,9 @@ static std::size_t resolveFunctionGlobal(
         }
     }
 
-    if (importInfo == nullptr) {
+    if (
+        importInfo == nullptr
+    ) {
         throw std::runtime_error(
             "Internal linker error: "
             "function is not an import"
@@ -825,7 +825,7 @@ static Bytecode linkBytecode(
             ) {
                 continue;
             }
-            
+
             if (
                 moduleIndex != rootModule &&
                 source.functions[i].name == "main"
@@ -1169,6 +1169,8 @@ int main(
         ) {
             const auto& function =
                 bytecode.functions[i];
+
+            (void)function;
         }
 
         VM vm;

@@ -1,3 +1,5 @@
+pkg kir.os
+
 extern fun writeChar(value: char)
 extern fun writeString(value: string)
 extern fun writeInt(value: int)
