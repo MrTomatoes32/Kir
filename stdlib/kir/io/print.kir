@@ -37,3 +37,11 @@ pub fun print(value: bool) {
 pub fun print(value: byte) {
     writeByte(value)
 }
+
+pub fun print(value: size) {
+    writeSize(value)
+}
+
+pub fun print(value: usize) {
+    writeUSize(value)
+}

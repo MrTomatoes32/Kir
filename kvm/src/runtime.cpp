@@ -4,9 +4,11 @@
 #include <utility>
 
 void registerRuntimeWriteOut(Runtime& runtime);
+void registerRuntimeString(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
+    registerRuntimeString(*this);
 }
 
 RegisterValue Runtime::invoke(

@@ -1633,24 +1633,11 @@ void VM::checkRegister(
 const FunctionInfo& VM::getFunction(
     std::uint16_t functionIndex
 ) const {
-    std::cerr
-        << "[VM DEBUG] getFunction("
-        << functionIndex
-        << ")"
-        << '\n';
 
     if (
         functionIndex >=
         functions.size()
     ) {
-        std::cerr
-            << "[VM DEBUG] ERROR:"
-            << " function index "
-            << functionIndex
-            << " >= functions.size()="
-            << functions.size()
-            << '\n';
-
         throw std::runtime_error(
             "Function index out of range"
         );
@@ -1659,107 +1646,15 @@ const FunctionInfo& VM::getFunction(
     const FunctionInfo& function =
         functions[functionIndex];
 
-    std::cerr
-        << "[VM DEBUG] Function #"
-        << functionIndex
-        << '\n'
-        << "    name       = '"
-        << function.name
-        << "'"
-        << '\n'
-        << "    ownerClass = '"
-        << function.ownerClass
-        << "'"
-        << '\n'
-        << "    params     = "
-        << static_cast<int>(
-            function.parameterCount
-        )
-        << '\n'
-        << "    registers  = "
-        << static_cast<int>(
-            function.registerCount
-        )
-        << '\n'
-        << "    address    = "
-        << function.address
-        << '\n'
-        << "    extern     = "
-        << (
-            function.isExtern
-                ? "true"
-                : "false"
-        )
-        << '\n'
-        << "    constructor= "
-        << (
-            function.isConstructor
-                ? "true"
-                : "false"
-        )
-        << '\n';
-
-    if (
-        function.parameterTypes.size() !=
-        function.parameterCount
-    ) {
-        std::cerr
-            << "[VM DEBUG] WARNING:"
-            << " parameterTypes.size()="
-            << function.parameterTypes.size()
-            << " but parameterCount="
-            << static_cast<int>(
-                function.parameterCount
-            )
-            << '\n';
-    }
-
     if (
         !function.isExtern &&
         function.registerCount <
         function.parameterCount
     ) {
-        std::cerr
-            << "[VM DEBUG] INVALID FUNCTION"
-            << '\n'
-            << "    index="
-            << functionIndex
-            << '\n'
-            << "    name='"
-            << function.name
-            << "'"
-            << '\n'
-            << "    parameterCount="
-            << static_cast<int>(
-                function.parameterCount
-            )
-            << '\n'
-            << "    registerCount="
-            << static_cast<int>(
-                function.registerCount
-            )
-            << '\n'
-            << "    address="
-            << function.address
-            << '\n'
-            << "    extern="
-            << (
-                function.isExtern
-                    ? "true"
-                    : "false"
-            )
-            << '\n';
-
         throw std::runtime_error(
             "Function register count is smaller than parameter count"
         );
     }
-
-    std::cerr
-        << "[VM DEBUG] Function #"
-        << functionIndex
-        << " OK"
-        << '\n';
 
     return function;
 }

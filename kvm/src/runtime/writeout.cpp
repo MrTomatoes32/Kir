@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -145,6 +146,52 @@ void registerRuntimeWriteOut(Runtime& runtime) {
     );
 
     runtime.registerFunction(
+        "writeSize",
+        [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
+            if (arguments.size() != 1) {
+                throw std::runtime_error(
+                    "writeSize expects 1 argument"
+                );
+            }
+
+            const auto* value = std::get_if<KirSize>(&arguments[0]);
+
+            if (!value) {
+                throw std::runtime_error(
+                    "writeSize expects size"
+                );
+            }
+
+            std::cout << value->value;
+
+            return NullValue{};
+        }
+    );
+
+    runtime.registerFunction(
+        "writeUSize",
+        [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
+            if (arguments.size() != 1) {
+                throw std::runtime_error(
+                    "writeUSize expects 1 argument"
+                );
+            }
+
+            const auto* value = std::get_if<KirUSize>(&arguments[0]);
+
+            if (!value) {
+                throw std::runtime_error(
+                    "writeUSize expects usize"
+                );
+            }
+
+            std::cout << value->value;
+
+            return NullValue{};
+        }
+    );
+
+    runtime.registerFunction(
         "writeFloat",
         [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             if (arguments.size() != 1) {
@@ -222,7 +269,7 @@ void registerRuntimeWriteOut(Runtime& runtime) {
                 );
             }
 
-            std::cout << '\n';
+            std::cout << '\n' << std::flush;
 
             return NullValue{};
         }

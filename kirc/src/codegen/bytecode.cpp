@@ -1252,6 +1252,18 @@ Bytecode BytecodeGenerator::generate(
     generateFunctionsFromProgram(
         program
     );
+    
+    if (moduleGraph != nullptr) {
+        for (const auto& [modulePath, module] : *moduleGraph) {
+            if (module == nullptr || module.get() == &program) {
+                continue;
+            }
+
+            generateFunctionsFromProgram(
+                *module
+            );
+        }
+    }
 
     generateConstructorsFromProgram(
         program
@@ -2169,10 +2181,6 @@ void BytecodeGenerator::generateFunction(
     currentEnum =
         enumDeclaration;
 
-    /*
-     * Methods and enum methods receive an implicit "this"
-     * register before their explicit parameters.
-     */
     if (
         classDeclaration != nullptr ||
         enumDeclaration != nullptr
@@ -2261,6 +2269,16 @@ void BytecodeGenerator::generateFunction(
             }
         );
     }
+
+    for (
+        const auto& bodyStatement :
+        statement.body
+    ) {
+        generateStatement(
+            *bodyStatement
+        );
+    }
+
     const bool endsWithReturn =
         !statement.body.empty() &&
         dynamic_cast<

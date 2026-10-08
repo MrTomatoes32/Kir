@@ -1,0 +1,113 @@
+pkg kir.lang
+
+pub extern fun stringLength(value: string): size
+pub extern fun stringEquals(left: string, right: string): bool
+pub extern fun stringContains(value: string, search: string): bool
+pub extern fun stringStartsWith(value: string, prefix: string): bool
+pub extern fun stringEndsWith(value: string, suffix: string): bool
+pub extern fun stringIndexOf(value: string, search: string): int
+pub extern fun stringSubstring(value: string, start: size, length: size): string
+pub extern fun stringConcat(left: string, right: string): string
+pub extern fun stringToUpper(value: string): string
+pub extern fun stringToLower(value: string): string
+pub extern fun stringTrim(value: string): string
+
+pub extern fun stringGraphemeLength(value: string): size
+pub extern fun stringGraphemeAt(value: string, index: size): string
+pub extern fun stringGraphemeSubstring(value: string, start: size, length: size): string
+pub extern fun stringGraphemeIndexOf(value: string, search: string): int
+
+pub fun isEmpty(value: string): bool {
+    return stringLength(value) == 0
+}
+
+pub fun isNotEmpty(value: string): bool {
+    return stringLength(value) != 0
+}
+
+pub fun length(value: string): size {
+    return stringLength(value)
+}
+
+pub fun contains(value: string, search: string): bool {
+    return stringContains(value, search)
+}
+
+pub fun startsWith(value: string, prefix: string): bool {
+    return stringStartsWith(value, prefix)
+}
+
+pub fun endsWith(value: string, suffix: string): bool {
+    return stringEndsWith(value, suffix)
+}
+
+pub fun indexOf(value: string, search: string): int {
+    return stringIndexOf(value, search)
+}
+
+pub fun substring(
+    value: string,
+    start: size,
+    length: size
+): string {
+    return stringSubstring(
+        value,
+        start,
+        length
+    )
+}
+
+pub fun concat(
+    left: string,
+    right: string
+): string {
+    return stringConcat(left, right)
+}
+
+pub fun upper(value: string): string {
+    return stringToUpper(value)
+}
+
+pub fun lower(value: string): string {
+    return stringToLower(value)
+}
+
+pub fun trim(value: string): string {
+    return stringTrim(value)
+}
+
+pub fun graphemeLength(value: string): size {
+    return stringGraphemeLength(value)
+}
+
+pub fun graphemeAt(
+    value: string,
+    index: size
+): string {
+    return stringGraphemeAt(
+        value,
+        index
+    )
+}
+
+pub fun graphemeSubstring(
+    value: string,
+    start: size,
+    length: size
+): string {
+    return stringGraphemeSubstring(
+        value,
+        start,
+        length
+    )
+}
+
+pub fun graphemeIndexOf(
+    value: string,
+    search: string
+): int {
+    return stringGraphemeIndexOf(
+        value,
+        search
+    )
+}
