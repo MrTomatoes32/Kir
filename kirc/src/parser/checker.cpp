@@ -4803,6 +4803,7 @@ TypeChecker::checkBinaryExpression(
     };
 }
 
+
 TypeChecker::ExpressionInfo
 TypeChecker::checkComparisonExpression(
     const ComparisonExpression& expression
@@ -4842,11 +4843,49 @@ TypeChecker::checkComparisonExpression(
         };
     }
 
+    const bool leftIsIntegerLiteral =
+        left.type.valueType == ValueType::Int &&
+        !left.type.nullable &&
+        !left.type.isArray &&
+        left.integerLiteral.has_value();
+
+    const bool rightIsIntegerLiteral =
+        right.type.valueType == ValueType::Int &&
+        !right.type.nullable &&
+        !right.type.isArray &&
+        right.integerLiteral.has_value();
+
+    const bool leftAcceptsRightLiteral =
+        rightIsIntegerLiteral &&
+        isIntegerValueType(
+            left.type.valueType
+        ) &&
+        !left.type.nullable &&
+        !left.type.isArray &&
+        isIntegerLiteralInRange(
+            left.type.valueType,
+            *right.integerLiteral
+        );
+
+    const bool rightAcceptsLeftLiteral =
+        leftIsIntegerLiteral &&
+        isIntegerValueType(
+            right.type.valueType
+        ) &&
+        !right.type.nullable &&
+        !right.type.isArray &&
+        isIntegerLiteralInRange(
+            right.type.valueType,
+            *left.integerLiteral
+        );
+
     if (
         !sameType(
             left.type,
             right.type
-        )
+        ) &&
+        !leftAcceptsRightLiteral &&
+        !rightAcceptsLeftLiteral
     ) {
         error(
             "Comparison operands must have the same "
@@ -4857,7 +4896,10 @@ TypeChecker::checkComparisonExpression(
         );
     }
 
-    if (left.type.nullable) {
+    if (
+        left.type.nullable ||
+        right.type.nullable
+    ) {
         if (
             expression.operatorType !=
                 ComparisonOperator::Equal &&

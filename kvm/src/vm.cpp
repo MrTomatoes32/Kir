@@ -1633,7 +1633,6 @@ void VM::checkRegister(
 const FunctionInfo& VM::getFunction(
     std::uint16_t functionIndex
 ) const {
-
     if (
         functionIndex >=
         functions.size()
@@ -1963,11 +1962,6 @@ void VM::invokeExtern(
     }
 
     if (!function.hasReturnType) {
-        frame.registers[
-            instruction.dst
-        ] =
-            NullValue{};
-
         return;
     }
 
@@ -2066,12 +2060,6 @@ void VM::invokeRuntime(
             instruction.dst
         ] =
             std::move(result);
-    }
-    else {
-        frame.registers[
-            instruction.dst
-        ] =
-            NullValue{};
     }
 }
 
@@ -2406,6 +2394,9 @@ void VM::run(
                 instruction.dst;
 
             newFrame.hasCaller = true;
+            
+            newFrame.returnsValue =
+                function.hasReturnType;
 
             for (
                 std::size_t i = 0;
@@ -2425,10 +2416,7 @@ void VM::run(
             continue;
         }
 
-        if (
-            instruction.opcode ==
-            OpCode::RETURN
-        ) {
+        if (instruction.opcode == OpCode::RETURN) {
             checkRegister(
                 frame,
                 instruction.src1,
@@ -2436,9 +2424,7 @@ void VM::run(
             );
 
             const RegisterValue returnValue =
-                frame.registers[
-                    instruction.src1
-                ];
+                frame.registers[instruction.src1];
 
             if (!frame.hasCaller) {
                 callStack.pop_back();
@@ -2451,6 +2437,9 @@ void VM::run(
             const std::size_t returnInstructionPointer =
                 frame.returnInstructionPointer;
 
+            const bool returnsValue =
+                frame.returnsValue;
+
             callStack.pop_back();
 
             if (callStack.empty()) {
@@ -2462,16 +2451,17 @@ void VM::run(
             Frame& caller =
                 callStack.back();
 
-            checkRegister(
-                caller,
-                returnRegister,
-                "RETURN destination"
-            );
+            if (returnsValue) {
+                checkRegister(
+                    caller,
+                    returnRegister,
+                    "RETURN destination"
+                );
 
-            caller.registers[
-                returnRegister
-            ] =
-                returnValue;
+                caller.registers[
+                    returnRegister
+                ] = returnValue;
+            }
 
             caller.instructionPointer =
                 returnInstructionPointer;

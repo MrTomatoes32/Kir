@@ -46,6 +46,7 @@ private:
         std::uint8_t returnRegister = 0;
 
         bool hasCaller = false;
+        bool returnsValue = false;
     };
 
     ConstantPool constantPool;
