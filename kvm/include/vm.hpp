@@ -24,8 +24,11 @@ struct ArrayInstance {
 
 class VM {
 public:
-    VM()
-        : gc(*this) {
+    explicit VM(
+        unsigned int wordSizeBits = sizeof(void*) * 8
+    )
+        : wordSizeBits(wordSizeBits),
+          gc(*this) {
     }
 
     void run(
@@ -64,6 +67,13 @@ private:
     KFFI kffi;
 
     Runtime runtime;
+    
+    unsigned int wordSizeBits;
+    
+    void checkWordSize(
+        const RegisterValue& value,
+        const char* operation
+    ) const;
 
     GC gc;
 

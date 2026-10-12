@@ -496,7 +496,7 @@ void Encoder::write(
                 sizeof(type)
             );
 
-            const std::intptr_t value =
+            const std::int64_t value =
                 std::get<KirSize>(
                     constant
                 ).value;
@@ -519,7 +519,7 @@ void Encoder::write(
                 sizeof(type)
             );
 
-            const std::uintptr_t value =
+            const std::uint64_t value =
                 std::get<KirUSize>(
                     constant
                 ).value;

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
+#include <fstream>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -1109,19 +1110,34 @@ static Bytecode linkBytecode(
     return linked;
 }
 
-int main(
-    int argc,
-    char* argv[]
-) {
-    if (argc < 2) {
+int main(int argc, char* argv[]) {
+    unsigned int wordSizeBits = sizeof(void*) * 8;
+    int argIndex = 1;
+
+    if (
+        argIndex < argc &&
+        std::string(argv[argIndex]) == "--word-size=32"
+    ) {
+        wordSizeBits = 32;
+        ++argIndex;
+    }
+    else if (
+        argIndex < argc &&
+        std::string(argv[argIndex]) == "--word-size=64"
+    ) {
+        wordSizeBits = 64;
+        ++argIndex;
+    }
+
+    if (argIndex >= argc) {
         std::cerr
-            << "Usage: kvm <file.bkir> [args...]\n";
+            << "Usage: kvm [--word-size=32|--word-size=64] "
+            << "<file.bkir> [args...]\n";
 
         return 1;
     }
 
-    const std::string path =
-        argv[1];
+    const std::string path = argv[argIndex++];
 
     try {
         std::vector<LoadedModule> modules;
@@ -1131,65 +1147,35 @@ int main(
             std::size_t
         > moduleIndices;
 
-        std::unordered_set<
-            std::string
-        > loading;
+        std::unordered_set<std::string> loading;
 
-        const std::size_t rootModule =
-            loadModule(
-                path,
-                modules,
-                moduleIndices,
-                loading
-            );
+        const std::size_t rootModule = loadModule(
+            path,
+            modules,
+            moduleIndices,
+            loading
+        );
 
-        Bytecode bytecode =
-            linkBytecode(
-                modules,
-                rootModule,
-                moduleIndices
-            );
+        Bytecode bytecode = linkBytecode(
+            modules,
+            rootModule,
+            moduleIndices
+        );
 
         std::vector<std::string> arguments;
 
-        for (
-            int i = 2;
-            i < argc;
-            ++i
-        ) {
-            arguments.emplace_back(
-                argv[i]
-            );
+        for (int i = argIndex; i < argc; ++i) {
+            arguments.emplace_back(argv[i]);
         }
 
-        for (
-            std::size_t i = 0;
-            i < bytecode.functions.size();
-            ++i
-        ) {
-            const auto& function =
-                bytecode.functions[i];
+        VM vm(wordSizeBits);
 
-            (void)function;
-        }
-
-        VM vm;
-
-        vm.run(
-            bytecode,
-            arguments
-        );
+        vm.run(bytecode, arguments);
 
         return 0;
     }
-    catch (
-        const std::exception& error
-    ) {
-        std::cerr
-            << "kvm: "
-            << error.what()
-            << '\n';
-
+    catch (const std::exception& error) {
+        std::cerr << "kvm: " << error.what() << '\n';
         return 1;
     }
 }

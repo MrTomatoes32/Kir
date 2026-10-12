@@ -62,7 +62,7 @@ struct ArrayReference {
 };
 
 struct KirSize {
-    std::intptr_t value;
+    std::int64_t value;
 
     friend bool operator==(
         const KirSize& left,
@@ -80,7 +80,7 @@ struct KirSize {
 };
 
 struct KirUSize {
-    std::uintptr_t value;
+    std::uint64_t value;
 
     friend bool operator==(
         const KirUSize& left,

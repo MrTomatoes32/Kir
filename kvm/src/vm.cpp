@@ -113,7 +113,7 @@ struct VmIntegerTraits<KirSize> {
     static constexpr bool supported = true;
 
     using raw_type =
-        std::intptr_t;
+        std::int64_t;
 };
 
 template <>
@@ -121,7 +121,7 @@ struct VmIntegerTraits<KirUSize> {
     static constexpr bool supported = true;
 
     using raw_type =
-        std::uintptr_t;
+        std::uint64_t;
 };
 
 template <typename T>
@@ -2485,6 +2485,41 @@ void VM::run(
     }
 }
 
+void VM::checkWordSize(
+    const RegisterValue& value,
+    const char* operation
+) const {
+    if (wordSizeBits == 64) {
+        return;
+    }
+
+    if (const auto* size = std::get_if<KirSize>(&value)) {
+        if (
+            size->value <
+                std::numeric_limits<std::int32_t>::min() ||
+            size->value >
+                std::numeric_limits<std::int32_t>::max()
+        ) {
+            throw std::runtime_error(
+                std::string(operation) +
+                ": size overflow for 32-bit target"
+            );
+        }
+    }
+
+    if (const auto* size = std::get_if<KirUSize>(&value)) {
+        if (
+            size->value >
+                std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                std::string(operation) +
+                ": usize overflow for 32-bit target"
+            );
+        }
+    }
+}
+
 void VM::execute(
     Frame& frame,
     const Instruction& instruction
@@ -4602,5 +4637,12 @@ void VM::execute(
             throw std::runtime_error(
                 "Unknown opcode"
             );
+    }
+    
+    if (instruction.dst < frame.registers.size()) {
+        checkWordSize(
+            frame.registers[instruction.dst],
+            "Runtime"
+        );
     }
 }

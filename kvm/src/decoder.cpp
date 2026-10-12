@@ -639,7 +639,7 @@ Bytecode readBytecode(
                 break;
 
             case 13: {
-                const std::intptr_t value =
+                const std::int64_t value =
                     static_cast<std::intptr_t>(
                         static_cast<std::int32_t>(
                             readUInt32(input)
@@ -654,7 +654,7 @@ Bytecode readBytecode(
             }
 
             case 14: {
-                const std::uintptr_t value =
+                const std::uint64_t value =
                     static_cast<std::uintptr_t>(
                         readUInt32(input)
                     );
