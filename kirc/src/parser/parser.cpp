@@ -257,7 +257,9 @@ Parser::parseStatement() {
     }
 
     if (check(TokenKind::Identifier) ||
-        check(TokenKind::This)) {
+        check(TokenKind::This) ||
+        check(TokenKind::PlusPlus) ||
+        check(TokenKind::MinusMinus)) {
 
         auto expression =
             parseExpression();
@@ -1981,39 +1983,23 @@ std::unique_ptr<Expression>
 Parser::parsePostfix(
     std::unique_ptr<Expression> expression
 ) {
-
     while (true) {
-
         if (check(TokenKind::Less)) {
-
-            const std::size_t savedPosition =
-                position;
+            const std::size_t savedPosition = position;
 
             try {
-
-                auto typeArguments =
-                    parseTypeArguments();
+                auto typeArguments = parseTypeArguments();
 
                 if (check(TokenKind::LParen)) {
-
                     advance();
 
-                    auto call =
-                        std::make_unique<CallExpression>();
-
-                    call->callee =
-                        std::move(expression);
-
-                    call->typeArguments =
-                        std::move(typeArguments);
+                    auto call = std::make_unique<CallExpression>();
+                    call->callee = std::move(expression);
+                    call->typeArguments = std::move(typeArguments);
 
                     if (!check(TokenKind::RParen)) {
-
                         while (true) {
-
-                            call->arguments.push_back(
-                                parseExpression()
-                            );
+                            call->arguments.push_back(parseExpression());
 
                             if (!check(TokenKind::Comma)) {
                                 break;
@@ -2024,41 +2010,26 @@ Parser::parsePostfix(
                     }
 
                     expect(TokenKind::RParen);
-
-                    expression =
-                        std::move(call);
-
+                    expression = std::move(call);
                     continue;
                 }
 
-                position =
-                    savedPosition;
-
+                position = savedPosition;
             }
             catch (const std::exception&) {
-
-                position =
-                    savedPosition;
+                position = savedPosition;
             }
         }
 
         if (check(TokenKind::LParen)) {
-
             advance();
 
-            auto call =
-                std::make_unique<CallExpression>();
-
-            call->callee =
-                std::move(expression);
+            auto call = std::make_unique<CallExpression>();
+            call->callee = std::move(expression);
 
             if (!check(TokenKind::RParen)) {
-
                 while (true) {
-
-                    call->arguments.push_back(
-                        parseExpression()
-                    );
+                    call->arguments.push_back(parseExpression());
 
                     if (!check(TokenKind::Comma)) {
                         break;
@@ -2069,105 +2040,78 @@ Parser::parsePostfix(
             }
 
             expect(TokenKind::RParen);
-
-            expression =
-                std::move(call);
-
+            expression = std::move(call);
             continue;
         }
 
         if (check(TokenKind::LBracket)) {
-
             advance();
 
-            auto index =
-                std::make_unique<IndexExpression>();
-
-            index->object =
-                std::move(expression);
-
-            index->index =
-                parseExpression();
+            auto index = std::make_unique<IndexExpression>();
+            index->object = std::move(expression);
+            index->index = parseExpression();
 
             expect(TokenKind::RBracket);
 
-            expression =
-                std::move(index);
-
+            expression = std::move(index);
             continue;
         }
 
         if (check(TokenKind::Dot)) {
-
             advance();
 
-            const Token& name =
-                expect(TokenKind::Identifier);
+            const Token& name = expect(TokenKind::Identifier);
 
-            auto member =
-                std::make_unique<MemberAccessExpression>();
+            auto member = std::make_unique<MemberAccessExpression>();
+            member->object = std::move(expression);
+            member->member = name.text;
 
-            member->object =
-                std::move(expression);
-
-            member->member =
-                name.text;
-
-            expression =
-                std::move(member);
-
+            expression = std::move(member);
             continue;
         }
 
         if (check(TokenKind::Colon)) {
-
-            expression =
-                parseClassMethod(
-                    std::move(expression)
-                );
-
+            expression = parseClassMethod(std::move(expression));
             continue;
         }
 
         if (check(TokenKind::PlusPlus)) {
+            if (
+                dynamic_cast<const Identifier*>(expression.get()) == nullptr &&
+                dynamic_cast<const MemberAccessExpression*>(expression.get()) == nullptr &&
+                dynamic_cast<const IndexExpression*>(expression.get()) == nullptr
+            ) {
+                break;
+            }
 
             advance();
 
-            auto unary =
-                std::make_unique<UnaryExpression>();
-
-            unary->operatorType =
-                UnaryOperator::Increment;
-
-            unary->operand =
-                std::move(expression);
-
+            auto unary = std::make_unique<UnaryExpression>();
+            unary->operatorType = UnaryOperator::Increment;
+            unary->operand = std::move(expression);
             unary->postfix = true;
 
-            expression =
-                std::move(unary);
-
+            expression = std::move(unary);
             continue;
         }
 
         if (check(TokenKind::MinusMinus)) {
+            if (
+                dynamic_cast<const Identifier*>(expression.get()) == nullptr &&
+                dynamic_cast<const MemberAccessExpression*>(expression.get()) == nullptr &&
+                dynamic_cast<const IndexExpression*>(expression.get()) == nullptr
+            ) {
+                break;
+            }
 
             advance();
 
-            auto unary =
-                std::make_unique<UnaryExpression>();
-
-            unary->operatorType =
-                UnaryOperator::Decrement;
-
-            unary->operand =
-                std::move(expression);
-
+            auto unary = std::make_unique<UnaryExpression>();
+            unary->operatorType = UnaryOperator::Decrement;
+            unary->operand = std::move(expression);
             unary->postfix = true;
 
-            expression =
-                std::move(unary);
-
+            expression = std::move(unary);
             continue;
         }
 

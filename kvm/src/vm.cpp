@@ -2819,6 +2819,12 @@ void VM::execute(
                         ) {
                             return a + b;
                         }
+                        else if constexpr (
+                            std::is_same_v<A, std::string> &&
+                            std::is_same_v<B, std::string>
+                        ) {
+                            return a + b;
+                        }
                         else {
                             throw std::runtime_error(
                                 "ADD requires matching numeric types"
