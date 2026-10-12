@@ -64,7 +64,7 @@ The main difference between the integer types is how many bits they use and, as 
 | `int` | -2,147,483,648 | 2,147,483,647 |
 | `uint` | 0 | 4,294,967,295 |
 | `long` | -2⁶³ | 2⁶³ − 1 |
-| `ulong` | 0 | 2⁶⁴ − 1 |
+| `ulong` | 0 | 2⁶³ − 1 |
 
 For most everyday integer values, `int` is a good place to start. Use a different type when you need a different range.
 
