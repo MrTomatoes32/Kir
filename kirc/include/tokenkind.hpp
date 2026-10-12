@@ -73,7 +73,9 @@ enum class TokenKind {
     GreaterEq,           // >=
 
     Plus,               // +
+    PlusPlus,           // ++
     Minus,              // -
+    MinusMinus,         // --
     Star,               // *
     Slash,              // /
     Percent,             // %

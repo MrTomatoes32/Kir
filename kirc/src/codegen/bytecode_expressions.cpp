@@ -1730,6 +1730,81 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
         );
     }
 
+    if (
+        expression.operatorType ==
+            UnaryOperator::Increment ||
+        expression.operatorType ==
+            UnaryOperator::Decrement
+    ) {
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                expression.operand.get()
+            );
+
+        if (identifier == nullptr) {
+            throw std::runtime_error(
+                "++ and -- currently require a variable"
+            );
+        }
+
+        const std::uint8_t variableRegister =
+            generateExpression(
+                *expression.operand
+            );
+
+        std::uint8_t previousRegister = 0;
+
+        if (expression.postfix) {
+            previousRegister =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                OpCode::MOVE,
+                previousRegister,
+                variableRegister
+            });
+        }
+
+        const std::uint8_t oneRegister =
+            allocateRegister();
+
+        const std::uint16_t oneConstant =
+            bytecode.constantPool.add(
+                static_cast<std::int32_t>(1)
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            oneRegister,
+            0,
+            0,
+            oneConstant
+        });
+
+        const std::uint8_t resultRegister =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            expression.operatorType ==
+                    UnaryOperator::Increment
+                ? OpCode::ADD
+                : OpCode::SUB,
+            resultRegister,
+            variableRegister,
+            oneRegister
+        });
+
+        bytecode.instructions.push_back({
+            OpCode::MOVE,
+            variableRegister,
+            resultRegister
+        });
+
+        return expression.postfix
+            ? previousRegister
+            : resultRegister;
+    }
+
     const std::uint8_t operand =
         generateExpression(
             *expression.operand
@@ -1777,6 +1852,10 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
 
             return result;
         }
+
+        case UnaryOperator::Increment:
+        case UnaryOperator::Decrement:
+            break;
     }
 
     throw std::runtime_error(

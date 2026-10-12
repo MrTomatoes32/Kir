@@ -1,8 +1,8 @@
-<p align="center">
-  <img src="images/logo.png" width="256" alt="Kir logo">
-</p>
-
 ## Kir
+
+<p align="center">
+  <img src="images/logo.png" width="64" alt="Kir logo">
+</p>
 
 ## Introduction
 
@@ -32,3 +32,111 @@ I like Kotlin's readable syntax, but I wanted something lighter while still havi
 I also wanted to build my own compiler and virtual machine instead of relying on someone else's implementation.
 
 My goal is to make Kir simple to write, comfortable to use, and capable of running across different platforms.
+
+## Features
+
+- Kotlin-inspired syntax with selected features from C and Rust
+- Static type checking at compile time
+- Type inference and explicit type declarations
+- Signed and unsigned integer types: `byte`, `ubyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`
+- Platform-sized integer types: `size` and `usize`
+- Built-in `float`, `string`, `char`, and `bool` types
+- Nullable types and `null` values
+- Variables declared with `let`
+- Functions with typed parameters and return types
+- Function and method overloading
+- Generic functions, classes, and methods
+- Classes with fields, constructors, and methods
+- Single inheritance
+- Enums with constants, associated arguments, fields, and methods
+- Arrays with literals, allocation, indexing, and length operations
+- Conditional statements: `if`, `else if`, and `else`
+- `while` loops and range-based `for` loops
+- Loop control with `break` and `continue`
+- Return statements with `return`
+- Arithmetic, comparison, logical, and unary operators
+- Bitwise operators: `&`, `|`, `^`, `~`, `<<`, and `>>`
+- Compound assignment operators, including arithmetic and bitwise assignments
+- Range expressions using `..`
+- Runtime type checks using `is`
+- String concatenation using `+`
+- Packages and module imports with optional aliases
+- Visibility modifiers using `pub`, with private visibility by default
+- Foreign Function Interface (FFI) for calling native library functions, including variadic functions
+- Automatic garbage collection for objects and arrays
+- Custom bytecode format: `.bkir`
+- Dedicated compiler, `kirc`, and virtual machine, `kvm`
+- Modular compilation and bytecode execution
+- Built-in `print()` and `println()` functions
+- Cross-platform language design
+
+## Getting Started
+
+Kir is a statically typed programming language currently under active development.
+
+### Installation
+
+There are two ways to install Kir.
+
+#### 1. Build from Source
+
+Clone the repository:
+
+```bash
+git clone https://github.com/MrTomatoes32/Kir.git
+cd Kir
+```
+
+Build the compiler (`kirc`) and virtual machine (`kvm`) using CMake:
+
+```bash
+cmake -S . -B build
+cmake --build build
+```
+
+#### 2. GitHub Releases
+
+Download a prebuilt version of Kir from [GitHub Releases](https://github.com/MrTomatoes32/Kir/releases).
+
+Choose the archive for your platform and extract it.
+
+### Environment Setup
+
+Set the `KIR_HOME` environment variable to your Kir installation directory.
+
+```bash
+export KIR_HOME="/path/to/Kir"
+export PATH="$KIR_HOME/bin:$PATH"
+```
+
+Replace `/path/to/Kir` with the actual path to your Kir installation.
+
+### Hello, World!
+
+Create a file named `main.kir`:
+
+```kir
+fun main() {
+    println("Hello, World!")
+}
+```
+
+### Compile and Run
+
+Compile the source file into Kir bytecode (`.bkir`):
+
+```bash
+kirc -c main.kir
+```
+
+Run the compiled program using the Kir Virtual Machine:
+
+```bash
+kvm main.bkir
+```
+
+### Documentation
+
+See the [documentation](docs/) to learn more about Kir's syntax, types, operators, and other language features.
+
+**Note:** Kir is under active development. Features, syntax, and commands may change between releases.

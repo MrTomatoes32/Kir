@@ -4987,6 +4987,48 @@ TypeChecker::checkUnaryExpression(
 
     if (
         expression.operatorType ==
+        UnaryOperator::Increment ||
+        expression.operatorType ==
+        UnaryOperator::Decrement
+    ) {
+        if (
+            operand.isNullLiteral ||
+            operand.type.nullable ||
+            operand.type.isArray ||
+            !isNumericValueType(
+                operand.type.valueType
+            )
+        ) {
+            error(
+                "++ and -- require a non-nullable numeric operand"
+            );
+        }
+
+        if (
+            dynamic_cast<const Identifier*>(
+                expression.operand.get()
+            ) == nullptr &&
+            dynamic_cast<const MemberAccessExpression*>(
+                expression.operand.get()
+            ) == nullptr &&
+            dynamic_cast<const IndexExpression*>(
+                expression.operand.get()
+            ) == nullptr
+        ) {
+            error(
+                "++ and -- require a modifiable variable, field, or array element"
+            );
+        }
+
+        return {
+            operand.type,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        expression.operatorType ==
         UnaryOperator::Not
     ) {
         if (

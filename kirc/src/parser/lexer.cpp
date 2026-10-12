@@ -743,6 +743,36 @@ std::vector<Token> Lexer::tokenize() {
             const char next =
                 source[position + 1];
 
+            if (current == '+' &&
+                next == '+') {
+
+                tokens.push_back({
+                    TokenKind::PlusPlus,
+                    "++",
+                    line,
+                    column
+                });
+
+                position += 2;
+                column += 2;
+                continue;
+            }
+
+            if (current == '-' &&
+                next == '-') {
+
+                tokens.push_back({
+                    TokenKind::MinusMinus,
+                    "--",
+                    line,
+                    column
+                });
+
+                position += 2;
+                column += 2;
+                continue;
+            }
+
             if (current == '=' &&
                 next == '=') {
 

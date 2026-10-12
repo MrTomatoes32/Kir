@@ -77,7 +77,9 @@ enum class UnaryOperator {
     Not,
     Tilde,
     Plus,
-    Minus
+    Minus,
+    Increment,
+    Decrement
 };
 
 struct TreeNode {
@@ -176,6 +178,7 @@ struct LogicalExpression : Expression {
 struct UnaryExpression : Expression {
     UnaryOperator operatorType;
     std::unique_ptr<Expression> operand;
+    bool postfix = false;
 };
 
 struct IsExpression : Expression {

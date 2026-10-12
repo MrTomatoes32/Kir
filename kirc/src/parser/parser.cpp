@@ -1331,6 +1331,42 @@ Parser::parseMultiplication() {
 std::unique_ptr<Expression>
 Parser::parseUnary() {
 
+    if (check(TokenKind::PlusPlus)) {
+
+        advance();
+
+        auto unary =
+            std::make_unique<UnaryExpression>();
+
+        unary->operatorType =
+            UnaryOperator::Increment;
+
+        unary->operand =
+            parseUnary();
+
+        unary->postfix = false;
+
+        return unary;
+    }
+
+    if (check(TokenKind::MinusMinus)) {
+
+        advance();
+
+        auto unary =
+            std::make_unique<UnaryExpression>();
+
+        unary->operatorType =
+            UnaryOperator::Decrement;
+
+        unary->operand =
+            parseUnary();
+
+        unary->postfix = false;
+
+        return unary;
+    }
+
     if (check(TokenKind::Not)) {
 
         advance();
@@ -2089,6 +2125,48 @@ Parser::parsePostfix(
                 parseClassMethod(
                     std::move(expression)
                 );
+
+            continue;
+        }
+
+        if (check(TokenKind::PlusPlus)) {
+
+            advance();
+
+            auto unary =
+                std::make_unique<UnaryExpression>();
+
+            unary->operatorType =
+                UnaryOperator::Increment;
+
+            unary->operand =
+                std::move(expression);
+
+            unary->postfix = true;
+
+            expression =
+                std::move(unary);
+
+            continue;
+        }
+
+        if (check(TokenKind::MinusMinus)) {
+
+            advance();
+
+            auto unary =
+                std::make_unique<UnaryExpression>();
+
+            unary->operatorType =
+                UnaryOperator::Decrement;
+
+            unary->operand =
+                std::move(expression);
+
+            unary->postfix = true;
+
+            expression =
+                std::move(unary);
 
             continue;
         }
