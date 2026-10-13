@@ -5,10 +5,18 @@
 
 void registerRuntimeWriteOut(Runtime& runtime);
 void registerRuntimeString(Runtime& runtime);
+void registerRuntimeInt(Runtime& runtime);
+void registerRuntimeLong(Runtime& runtime);
+void registerRuntimeByte(Runtime& runtime);
+void registerRuntimeShort(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
     registerRuntimeString(*this);
+    registerRuntimeInt(*this);
+    registerRuntimeLong(*this);
+    registerRuntimeByte(*this);
+    registerRuntimeShort(*this);
 }
 
 RegisterValue Runtime::invoke(

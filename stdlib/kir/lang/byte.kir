@@ -1,0 +1,28 @@
+pkg kir.lang
+
+pub extern fun byteParse(value: string): byte
+pub extern fun byteIsValid(value: string): bool
+pub extern fun byteToString(value: byte): string
+
+pub extern fun byteParseRadix(value: string, radix: int): byte
+pub extern fun byteToRadixString(value: byte, radix: int): string
+
+pub fun parseByte(value: string): byte {
+    return byteParse(value)
+}
+
+pub fun isValidByte(value: string): bool {
+    return byteIsValid(value)
+}
+
+pub fun toString(value: byte): string {
+    return byteToString(value)
+}
+
+pub fun parseByteRadix(value: string, radix: int): byte {
+    return byteParseRadix(value, radix)
+}
+
+pub fun toRadixString(value: byte, radix: int): string {
+    return byteToRadixString(value, radix)
+}

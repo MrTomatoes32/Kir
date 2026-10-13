@@ -1,0 +1,17 @@
+pkg kir.lang
+
+pub extern fun intParse(value: string): int
+pub extern fun intIsValid(value: string): bool
+pub extern fun intToString(value: int): string
+
+pub fun parse(value: string): int {
+    return intParse(value)
+}
+
+pub fun isValid(value: string): bool {
+    return intIsValid(value)
+}
+
+pub fun toString(value: int): string {
+    return intToString(value)
+}
