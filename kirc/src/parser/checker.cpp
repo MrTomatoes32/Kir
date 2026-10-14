@@ -4378,9 +4378,13 @@ TypeChecker::checkNewArrayExpression(
             *currentType.elementType;
     }
 
+
+    currentType = resolveType(currentType);
+
     if (
         currentType.valueType ==
-        ValueType::Object
+            ValueType::Object &&
+        !currentType.isGenericParameter
     ) {
         if (
             classes.find(
@@ -4397,6 +4401,7 @@ TypeChecker::checkNewArrayExpression(
             );
         }
     }
+
 
     for (
         const std::unique_ptr<Expression>& dimension :
@@ -5881,8 +5886,15 @@ TypeChecker::checkCallExpression(
             );
         }
 
+        Type returnType =
+            substituteClassGenericType(
+                method.returnType,
+                classDeclaration,
+                object.type
+            );
+
         return {
-            method.returnType,
+            returnType,
             false,
             std::nullopt
         };
