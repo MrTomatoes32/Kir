@@ -10,7 +10,7 @@ The `while` loop executes a block of code as long as its condition is `true`.
 
 ```kir
 fun main() {
-    let i = 0
+    let i: int = 0
 
     while i < 5 {
         println(i)
@@ -61,7 +61,7 @@ You can also use a variable as a range endpoint:
 
 ```kir
 fun main() {
-    let limit = 3
+    let limit: int = 3
 
     for i in 1..limit {
         println(i)
@@ -85,7 +85,7 @@ Use `break` to terminate the current loop immediately.
 
 ```kir
 fun main() {
-    let i = 0
+    let i: int = 0
 
     while i < 10 {
         if i == 5 {
@@ -116,7 +116,7 @@ Use `continue` to skip the remaining statements in the current iteration and pro
 
 ```kir
 fun main() {
-    let i = 0
+    let i: int = 0
 
     while i < 5 {
         i = i + 1

@@ -1277,6 +1277,26 @@ Bytecode BytecodeGenerator::generate(
         program
     );
 
+    if (moduleGraph != nullptr) {
+        for (const auto& [modulePath, module] : *moduleGraph) {
+            if (module == nullptr || module.get() == &program) {
+                continue;
+            }
+
+            generateConstructorsFromProgram(
+                *module
+            );
+
+            generateMethodsFromProgram(
+                *module
+            );
+
+            generateEnumsFromProgram(
+                *module
+            );
+        }
+    }
+
     const std::size_t mainAddress =
         bytecode.instructions.size();
 
@@ -3667,6 +3687,7 @@ BytecodeGenerator::expressionInfo(
             const FunctionDeclaration& method =
                 resolveMethod(
                     classDeclaration,
+                    object.type,
                     member->member,
                     arguments
                 );
@@ -4090,6 +4111,7 @@ BytecodeGenerator::resolveConstructor(
 const FunctionDeclaration&
 BytecodeGenerator::resolveMethod(
     const ClassDeclaration& classDeclaration,
+    const Type& objectType,
     const std::string& name,
     const std::vector<ExpressionInfo>& arguments
 ) const {
@@ -4119,8 +4141,12 @@ BytecodeGenerator::resolveMethod(
             i < arguments.size();
             ++i
         ) {
-            const Type& target =
-                method->parameters[i].type;
+            const Type target =
+                substituteGenericType(
+                    method->parameters[i].type,
+                    classDeclaration.genericParameters,
+                    objectType.genericArguments
+                );
 
             const ExpressionInfo& argument =
                 arguments[i];
@@ -4206,6 +4232,7 @@ BytecodeGenerator::resolveMethod(
 
         return resolveMethod(
             baseClass,
+            objectType,
             name,
             arguments
         );

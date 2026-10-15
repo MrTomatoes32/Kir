@@ -2734,9 +2734,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
-    /*
-     * Normal source-code function/method resolution.
-     */
     const FunctionDeclaration*
         functionDeclaration =
             nullptr;
@@ -2831,6 +2828,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             functionDeclaration =
                 &resolveMethod(
                     classDeclaration,
+                    objectInfo.type,
                     member->member,
                     arguments
                 );
@@ -3158,6 +3156,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 const FunctionDeclaration& resolved =
                     resolveMethod(
                         classDeclaration,
+                        objectInfo.type,
                         member->member,
                         arguments
                     );

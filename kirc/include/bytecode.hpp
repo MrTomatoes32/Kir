@@ -696,6 +696,7 @@ private:
 
     const FunctionDeclaration& resolveMethod(
         const ClassDeclaration& classDeclaration,
+        const Type& objectType,
         const std::string& name,
         const std::vector<ExpressionInfo>& arguments
     ) const;

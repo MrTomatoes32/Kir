@@ -1651,8 +1651,13 @@ const FunctionInfo& VM::getFunction(
         function.parameterCount
     ) {
         throw std::runtime_error(
-            "Function register count is smaller than parameter count"
-        );
+                "Function '" +
+                function.name +
+                "': registerCount=" +
+                std::to_string(function.registerCount) +
+                ", parameterCount=" +
+                std::to_string(function.parameterCount)
+            );
     }
 
     return function;

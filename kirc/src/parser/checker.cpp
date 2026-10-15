@@ -2000,9 +2000,12 @@ void TypeChecker::checkVariableDeclaration(
                 *currentType.elementType;
         }
 
+        currentType = resolveType(currentType);
+
         if (
             currentType.valueType ==
-            ValueType::Object
+            ValueType::Object &&
+            !currentType.isGenericParameter
         ) {
             if (
                 classes.find(
