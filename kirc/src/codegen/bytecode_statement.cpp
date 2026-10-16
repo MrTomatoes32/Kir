@@ -261,15 +261,12 @@ void BytecodeGenerator::generateVariableDeclaration(
         );
     }
 
-    const ExpressionInfo info =
-        expressionInfo(
-            *statement.initializer
-        );
-
     const Type variableType =
         statement.hasExplicitType
             ? statement.type
-            : info.type;
+            : expressionInfo(
+                *statement.initializer
+            ).type;
 
     const std::uint8_t valueRegister =
         generateExpression(

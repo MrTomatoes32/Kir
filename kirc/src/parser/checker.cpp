@@ -5457,14 +5457,30 @@ TypeChecker::checkCallExpression(
                     memberAccess->object.get()
                 )
         ) {
+            bool isLocalVariable = false;
+
+            for (
+                auto scope = scopes.rbegin();
+                scope != scopes.rend();
+                ++scope
+            ) {
+                if (
+                    scope->find(identifier->name) !=
+                    scope->end()
+                ) {
+                    isLocalVariable = true;
+                    break;
+                }
+            }
+
             const auto module =
                 currentImportAliases.find(
                     identifier->name
                 );
 
             if (
-                module !=
-                currentImportAliases.end()
+                module != currentImportAliases.end() &&
+                !isLocalVariable
             ) {
                 bool isBinaryModule = false;
 

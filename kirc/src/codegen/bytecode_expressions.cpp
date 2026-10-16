@@ -1441,9 +1441,16 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
     const ArrayLiteralExpression& expression,
     const Type* expectedType
 ) {
-    if (expression.elements.empty()) {
+    if (
+        expression.elements.empty() &&
+        (
+            expectedType == nullptr ||
+            !expectedType->isArray ||
+            expectedType->elementType == nullptr
+        )
+    ) {
         throw std::runtime_error(
-            "Cannot generate empty array literal"
+            "Cannot infer type of empty array literal"
         );
     }
 

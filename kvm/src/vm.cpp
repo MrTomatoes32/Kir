@@ -4616,7 +4616,7 @@ void VM::execute(
                 array.elements.size() >
                 static_cast<std::size_t>(
                     std::numeric_limits<
-                        std::int64_t
+                        std::int32_t
                     >::max()
                 )
             ) {
@@ -4629,7 +4629,7 @@ void VM::execute(
                 instruction.dst
             ] =
                 static_cast<
-                    std::int64_t
+                    std::int32_t
                 >(
                     array.elements.size()
                 );

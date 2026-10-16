@@ -1,0 +1,89 @@
+pkg kir.os
+
+pub extern fun bufferCreate(capacity: size): size
+pub extern fun bufferDispose(handle: size)
+
+pub extern fun bufferCapacity(handle: size): size
+pub extern fun bufferPosition(handle: size): size
+pub extern fun bufferLimit(handle: size): size
+
+pub extern fun bufferSetPosition(handle: size, value: size)
+pub extern fun bufferSetLimit(handle: size, value: size)
+
+pub extern fun bufferPut(handle: size, value: byte)
+pub extern fun bufferGet(handle: size): byte
+
+pub extern fun bufferPutAt(handle: size, index: size, value: byte)
+pub extern fun bufferGetAt(handle: size, index: size): byte
+
+pub class Buffer {
+    let handle: size
+
+    Buffer(capacity: size) {
+        this.handle = bufferCreate(capacity)
+    }
+
+    pub fun capacity(): size {
+        return bufferCapacity(this.handle)
+    }
+
+    pub fun position(): size {
+        return bufferPosition(this.handle)
+    }
+
+    pub fun limit(): size {
+        return bufferLimit(this.handle)
+    }
+
+    pub fun remaining(): size {
+        return this.limit() - this.position()
+    }
+
+    pub fun hasRemaining(): bool {
+        return this.position() < this.limit()
+    }
+
+    pub fun setPosition(value: size) {
+        bufferSetPosition(this.handle, value)
+    }
+
+    pub fun setLimit(value: size) {
+        bufferSetLimit(this.handle, value)
+    }
+
+    pub fun put(value: byte) {
+        bufferPut(this.handle, value)
+    }
+
+    pub fun get(): byte {
+        return bufferGet(this.handle)
+    }
+
+    pub fun putAt(index: size, value: byte) {
+        bufferPutAt(this.handle, index, value)
+    }
+
+    pub fun getAt(index: size): byte {
+        return bufferGetAt(this.handle, index)
+    }
+
+    pub fun flip() {
+        let currentPosition: size = this.position()
+
+        this.setLimit(currentPosition)
+        this.setPosition(0)
+    }
+
+    pub fun rewind() {
+        this.setPosition(0)
+    }
+
+    pub fun clear() {
+        this.setLimit(this.capacity())
+        this.setPosition(0)
+    }
+
+    pub fun dispose() {
+        bufferDispose(this.handle)
+    }
+}
