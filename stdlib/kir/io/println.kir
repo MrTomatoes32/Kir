@@ -47,6 +47,11 @@ pub fun println(value: byte) {
     writeLine()
 }
 
+pub fun println(value: ubyte) {
+    writeUByte(value)
+    writeLine()
+}
+
 pub fun println(value: size) {
     writeSize(value)
     writeLine()
@@ -54,5 +59,15 @@ pub fun println(value: size) {
 
 pub fun println(value: usize) {
     writeUSize(value)
+    writeLine()
+}
+
+pub fun println(value: short) {
+    writeShort(value)
+    writeLine()
+}
+
+pub fun println(value: ushort) {
+    writeUShort(value)
     writeLine()
 }

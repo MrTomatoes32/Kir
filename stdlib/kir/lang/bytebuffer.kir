@@ -1,0 +1,75 @@
+pkg kir.lang
+
+imp "kir/os/buffer"
+imp "kir/lang/byte"
+
+pub class ByteBuffer {
+    let buffer: Buffer
+
+    ByteBuffer(capacity: size) {
+        this.buffer = new Buffer(capacity)
+    }
+
+    pub fun capacity(): size {
+        return this.buffer.capacity()
+    }
+
+    pub fun position(): size {
+        return this.buffer.position()
+    }
+
+    pub fun limit(): size {
+        return this.buffer.limit()
+    }
+
+    pub fun remaining(): size {
+        return this.buffer.remaining()
+    }
+
+    pub fun hasRemaining(): bool {
+        return this.buffer.hasRemaining()
+    }
+
+    pub fun put(value: byte) {
+        this.buffer.put(value)
+    }
+
+    pub fun get(): byte {
+        return this.buffer.get()
+    }
+
+    pub fun putAt(index: size, value: byte) {
+        this.buffer.putAt(index, value)
+    }
+
+    pub fun getAt(index: size): byte {
+        return this.buffer.getAt(index)
+    }
+
+    pub fun putParsed(value: string) {
+        let parsed: byte = parseByte(value)
+        this.put(parsed)
+    }
+
+    pub fun getAsString(): string {
+        let value: byte = this.get()
+        return toString(value)
+    }
+
+    pub fun flip() {
+        this.buffer.flip()
+    }
+
+    pub fun rewind() {
+        this.buffer.rewind()
+    }
+
+    pub fun clear() {
+        this.buffer.clear()
+    }
+
+    pub fun dispose() {
+        this.buffer.dispose()
+    }
+
+}

@@ -1,0 +1,159 @@
+pkg kir.lang
+
+imp "kir/os/buffer"
+imp "kir/lang/byte"
+imp "kir/lang/short"
+
+pub class ShortBuffer {
+    let buffer: Buffer
+
+    ShortBuffer(capacity: size) {
+        let elementSize: size = 2
+        let byteCapacity: size = capacity * elementSize
+        this.buffer = new Buffer(byteCapacity)
+    }
+
+    pub fun capacity(): size {
+        let elementSize: size = 2
+        return this.buffer.capacity() / elementSize
+    }
+
+    pub fun position(): size {
+        let elementSize: size = 2
+        return this.buffer.position() / elementSize
+    }
+
+    pub fun limit(): size {
+        let elementSize: size = 2
+        return this.buffer.limit() / elementSize
+    }
+
+    pub fun remaining(): size {
+        let elementSize: size = 2
+        return this.buffer.remaining() / elementSize
+    }
+
+    pub fun hasRemaining(): bool {
+        return this.buffer.hasRemaining()
+    }
+
+    pub fun setPosition(value: size) {
+        let elementSize: size = 2
+        this.buffer.setPosition(value * elementSize)
+    }
+
+    pub fun setLimit(value: size) {
+        let elementSize: size = 2
+        this.buffer.setLimit(value * elementSize)
+    }
+
+    pub fun put(value: short) {
+        let base: short = parseShort("256")
+        let zero: short = parseShort("0")
+        let boundary: short = parseShort("127")
+
+        let low: short = value % base
+
+        if (low < zero) {
+            low = low + base
+        }
+
+        let high: short = (value - low) / base
+
+        if (low > boundary) {
+            low = low - base
+        }
+
+        this.buffer.put(parseByte(shortToString(high)))
+        this.buffer.put(parseByte(shortToString(low)))
+    }
+
+    pub fun get(): short {
+        let base: short = parseShort("256")
+        let zero: short = parseShort("0")
+
+        let highByte: byte = this.buffer.get()
+        let lowByte: byte = this.buffer.get()
+
+        let high: short = parseShort(byteToString(highByte))
+        let low: short = parseShort(byteToString(lowByte))
+
+        if (low < zero) {
+            low = low + base
+        }
+
+        return high * base + low
+    }
+
+    pub fun putAt(index: size, value: short) {
+        let elementSize: size = 2
+        let one: size = 1
+        let byteIndex: size = index * elementSize
+
+        let base: short = parseShort("256")
+        let zero: short = parseShort("0")
+        let boundary: short = parseShort("127")
+
+        let low: short = value % base
+
+        if (low < zero) {
+            low = low + base
+        }
+
+        let high: short = (value - low) / base
+
+        if (low > boundary) {
+            low = low - base
+        }
+
+        this.buffer.putAt(byteIndex, parseByte(shortToString(high)))
+        this.buffer.putAt(byteIndex + one, parseByte(shortToString(low)))
+    }
+
+    pub fun getAt(index: size): short {
+        let elementSize: size = 2
+        let one: size = 1
+        let byteIndex: size = index * elementSize
+
+        let base: short = parseShort("256")
+        let zero: short = parseShort("0")
+
+        let highByte: byte = this.buffer.getAt(byteIndex)
+        let lowByte: byte = this.buffer.getAt(byteIndex + one)
+
+        let high: short = parseShort(byteToString(highByte))
+        let low: short = parseShort(byteToString(lowByte))
+
+        if (low < zero) {
+            low = low + base
+        }
+
+        return high * base + low
+    }
+
+    pub fun putParsed(value: string) {
+        let parsed: short = parseShort(value)
+        this.put(parsed)
+    }
+
+    pub fun getAsString(): string {
+        let value: short = this.get()
+        return shortToString(value)
+    }
+
+    pub fun flip() {
+        this.buffer.flip()
+    }
+
+    pub fun rewind() {
+        this.buffer.rewind()
+    }
+
+    pub fun clear() {
+        this.buffer.clear()
+    }
+
+    pub fun dispose() {
+        this.buffer.dispose()
+    }
+}

@@ -261,6 +261,75 @@ void registerRuntimeWriteOut(Runtime& runtime) {
     );
 
     runtime.registerFunction(
+        "writeUByte",
+        [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
+            if (arguments.size() != 1) {
+                throw std::runtime_error(
+                    "writeUByte expects 1 argument"
+                );
+            }
+
+            const auto* value = std::get_if<std::uint8_t>(&arguments[0]);
+
+            if (!value) {
+                throw std::runtime_error(
+                    "writeUByte expects ubyte"
+                );
+            }
+
+            std::cout << static_cast<unsigned int>(*value);
+
+            return NullValue{};
+        }
+    );
+
+    runtime.registerFunction(
+        "writeShort",
+        [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
+            if (arguments.size() != 1) {
+                throw std::runtime_error(
+                    "writeShort expects 1 argument"
+                );
+            }
+
+            const auto* value = std::get_if<std::int16_t>(&arguments[0]);
+
+            if (!value) {
+                throw std::runtime_error(
+                    "writeShort expects short"
+                );
+            }
+
+            std::cout << static_cast<int>(*value);
+
+            return NullValue{};
+        }
+    );
+
+    runtime.registerFunction(
+        "writeUShort",
+        [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
+            if (arguments.size() != 1) {
+                throw std::runtime_error(
+                    "writeUShort expects 1 argument"
+                );
+            }
+
+            const auto* value = std::get_if<std::uint16_t>(&arguments[0]);
+
+            if (!value) {
+                throw std::runtime_error(
+                    "writeUShort expects ushort"
+                );
+            }
+
+            std::cout << static_cast<unsigned int>(*value);
+
+            return NullValue{};
+        }
+    );
+
+    runtime.registerFunction(
         "writeLine",
         [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             if (!arguments.empty()) {

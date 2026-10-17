@@ -80,6 +80,19 @@ There are two ways to install Kir.
 
 #### 1. Build from Source
 
+#### Build Requirements
+
+To build KIR from source, you need the following tools and libraries:
+
+| Dependency | Requirement | Purpose |
+|---|---|---|
+| CMake | 3.20 or newer | Configures the build |
+| C++ compiler | C++20 support | Compiles Kirc and KVM |
+| Clang / LLVM | Recommended | Alternative C++ compiler toolchain |
+| pkg-config | Required | Detects libffi |
+| libffi | Required, including development files | Foreign Function Interface (FFI) |
+| CMake generator | Make or Ninja | Runs the build process |
+
 Clone the repository:
 
 ```bash
@@ -110,6 +123,23 @@ export PATH="$KIR_HOME/bin:$PATH"
 ```
 
 Replace `/path/to/Kir` with the actual path to your Kir installation.
+
+## KVM Platform Support
+
+**Legend:**
+- ✅ — Build and execution verified
+- 🟡 — Partially tested; further verification required
+- ❌ — Known to be unsupported
+- ⚪ — Not yet tested
+
+| Operating System | x86_64 | arm64 | i686 | arm |
+|---|---|---|---|---|
+| Linux | 🟡 | 🟡 | ⚪ | ⚪ |
+| Windows | ⚪ | ⚪ | ⚪ | ⚪ |
+| macOS | ⚪ | ⚪ | ⚪ | ⚪ |
+| freeBSD | ⚪️ | ⚪️ | ⚪️ | ⚪️ |
+
+> **Note:** These statuses describe testing and verification, not guaranteed compatibility. Android ARM 32-bit has been tested in a Termux environment, but broader platform support still needs verification.
 
 ### Hello, World!
 

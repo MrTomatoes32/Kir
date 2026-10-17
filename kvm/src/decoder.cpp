@@ -640,11 +640,7 @@ Bytecode readBytecode(
 
             case 13: {
                 const std::int64_t value =
-                    static_cast<std::intptr_t>(
-                        static_cast<std::int32_t>(
-                            readUInt32(input)
-                        )
-                    );
+                    readInt64(input);
 
                 bytecode.constantPool.add(
                     KirSize{value}
@@ -655,9 +651,7 @@ Bytecode readBytecode(
 
             case 14: {
                 const std::uint64_t value =
-                    static_cast<std::uintptr_t>(
-                        readUInt32(input)
-                    );
+                    readUInt64(input);
 
                 bytecode.constantPool.add(
                     KirUSize{value}

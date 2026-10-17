@@ -69,18 +69,21 @@ pub class Buffer {
 
     pub fun flip() {
         let currentPosition: size = this.position()
+        let zero: size = 0
 
         this.setLimit(currentPosition)
-        this.setPosition(0)
+        this.setPosition(zero)
     }
 
     pub fun rewind() {
-        this.setPosition(0)
+        let zero: size = 0
+        this.setPosition(zero)
     }
 
     pub fun clear() {
+        let zero: size = 0
         this.setLimit(this.capacity())
-        this.setPosition(0)
+        this.setPosition(zero)
     }
 
     pub fun dispose() {
