@@ -1,0 +1,27 @@
+pkg kir.lang
+
+pub extern fun charParse(value: string): char
+pub extern fun charIsValid(value: string): bool
+pub extern fun charToString(value: char): string
+pub extern fun charToCodePoint(value: char): int
+pub extern fun charFromCodePoint(value: int): char
+
+pub fun parseChar(value: string): char {
+    return charParse(value)
+}
+
+pub fun isValidChar(value: string): bool {
+    return charIsValid(value)
+}
+
+pub fun toString(value: char): string {
+    return charToString(value)
+}
+
+pub fun toCodePoint(value: char): int {
+    return charToCodePoint(value)
+}
+
+pub fun fromCodePoint(value: int): char {
+    return charFromCodePoint(value)
+}

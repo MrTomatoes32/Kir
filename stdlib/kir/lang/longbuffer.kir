@@ -1,0 +1,312 @@
+pkg kir.lang
+
+imp "kir/os/buffer"
+imp "kir/lang/byte"
+imp "kir/lang/long"
+
+pub class LongBuffer {
+    let buffer: Buffer
+
+    LongBuffer(capacity: size) {
+        let elementSize: size = 8
+        let byteCapacity: size = capacity * elementSize
+        this.buffer = new Buffer(byteCapacity)
+    }
+
+    pub fun capacity(): size {
+        let elementSize: size = 8
+        return this.buffer.capacity() / elementSize
+    }
+
+    pub fun position(): size {
+        let elementSize: size = 8
+        return this.buffer.position() / elementSize
+    }
+
+    pub fun limit(): size {
+        let elementSize: size = 8
+        return this.buffer.limit() / elementSize
+    }
+
+    pub fun remaining(): size {
+        let elementSize: size = 8
+        return this.buffer.remaining() / elementSize
+    }
+
+    pub fun hasRemaining(): bool {
+        return this.buffer.hasRemaining()
+    }
+
+    pub fun setPosition(value: size) {
+        let elementSize: size = 8
+        this.buffer.setPosition(value * elementSize)
+    }
+
+    pub fun setLimit(value: size) {
+        let elementSize: size = 8
+        this.buffer.setLimit(value * elementSize)
+    }
+
+    pub fun put(value: long) {
+        let base: long = parseLong("256")
+        let zero: long = parseLong("0")
+        let boundary: long = parseLong("127")
+
+        let current: long = value
+
+        let r0: long = current % base
+        if (r0 < zero) {
+            r0 = r0 + base
+        }
+        current = (current - r0) / base
+
+        let r1: long = current % base
+        if (r1 < zero) {
+            r1 = r1 + base
+        }
+        current = (current - r1) / base
+
+        let r2: long = current % base
+        if (r2 < zero) {
+            r2 = r2 + base
+        }
+        current = (current - r2) / base
+
+        let r3: long = current % base
+        if (r3 < zero) {
+            r3 = r3 + base
+        }
+        current = (current - r3) / base
+
+        let r4: long = current % base
+        if (r4 < zero) {
+            r4 = r4 + base
+        }
+        current = (current - r4) / base
+
+        let r5: long = current % base
+        if (r5 < zero) {
+            r5 = r5 + base
+        }
+        current = (current - r5) / base
+
+        let r6: long = current % base
+        if (r6 < zero) {
+            r6 = r6 + base
+        }
+        current = (current - r6) / base
+
+        let r7: long = current % base
+        if (r7 < zero) {
+            r7 = r7 + base
+        }
+
+        let b0: long = r0
+        let b1: long = r1
+        let b2: long = r2
+        let b3: long = r3
+        let b4: long = r4
+        let b5: long = r5
+        let b6: long = r6
+        let b7: long = r7
+
+        if (b0 > boundary) { b0 = b0 - base }
+        if (b1 > boundary) { b1 = b1 - base }
+        if (b2 > boundary) { b2 = b2 - base }
+        if (b3 > boundary) { b3 = b3 - base }
+        if (b4 > boundary) { b4 = b4 - base }
+        if (b5 > boundary) { b5 = b5 - base }
+        if (b6 > boundary) { b6 = b6 - base }
+        if (b7 > boundary) { b7 = b7 - base }
+
+        this.buffer.put(parseByte(longToString(b7)))
+        this.buffer.put(parseByte(longToString(b6)))
+        this.buffer.put(parseByte(longToString(b5)))
+        this.buffer.put(parseByte(longToString(b4)))
+        this.buffer.put(parseByte(longToString(b3)))
+        this.buffer.put(parseByte(longToString(b2)))
+        this.buffer.put(parseByte(longToString(b1)))
+        this.buffer.put(parseByte(longToString(b0)))
+    }
+
+    pub fun get(): long {
+        let base: long = parseLong("256")
+        let zero: long = parseLong("0")
+
+        let b7: byte = this.buffer.get()
+        let b6: byte = this.buffer.get()
+        let b5: byte = this.buffer.get()
+        let b4: byte = this.buffer.get()
+        let b3: byte = this.buffer.get()
+        let b2: byte = this.buffer.get()
+        let b1: byte = this.buffer.get()
+        let b0: byte = this.buffer.get()
+
+        let result: long = parseLong(byteToString(b7))
+
+        let v6: long = parseLong(byteToString(b6))
+        let v5: long = parseLong(byteToString(b5))
+        let v4: long = parseLong(byteToString(b4))
+        let v3: long = parseLong(byteToString(b3))
+        let v2: long = parseLong(byteToString(b2))
+        let v1: long = parseLong(byteToString(b1))
+        let v0: long = parseLong(byteToString(b0))
+
+        if (v6 < zero) { v6 = v6 + base }
+        if (v5 < zero) { v5 = v5 + base }
+        if (v4 < zero) { v4 = v4 + base }
+        if (v3 < zero) { v3 = v3 + base }
+        if (v2 < zero) { v2 = v2 + base }
+        if (v1 < zero) { v1 = v1 + base }
+        if (v0 < zero) { v0 = v0 + base }
+
+        result = result * base + v6
+        result = result * base + v5
+        result = result * base + v4
+        result = result * base + v3
+        result = result * base + v2
+        result = result * base + v1
+        result = result * base + v0
+
+        return result
+    }
+
+    pub fun putAt(index: size, value: long) {
+        let elementSize: size = 8
+        let byteIndex: size = index * elementSize
+
+        let base: long = parseLong("256")
+        let zero: long = parseLong("0")
+        let boundary: long = parseLong("127")
+
+        let current: long = value
+
+        let r0: long = current % base
+        if (r0 < zero) { r0 = r0 + base }
+        current = (current - r0) / base
+
+        let r1: long = current % base
+        if (r1 < zero) { r1 = r1 + base }
+        current = (current - r1) / base
+
+        let r2: long = current % base
+        if (r2 < zero) { r2 = r2 + base }
+        current = (current - r2) / base
+
+        let r3: long = current % base
+        if (r3 < zero) { r3 = r3 + base }
+        current = (current - r3) / base
+
+        let r4: long = current % base
+        if (r4 < zero) { r4 = r4 + base }
+        current = (current - r4) / base
+
+        let r5: long = current % base
+        if (r5 < zero) { r5 = r5 + base }
+        current = (current - r5) / base
+
+        let r6: long = current % base
+        if (r6 < zero) { r6 = r6 + base }
+        current = (current - r6) / base
+
+        let r7: long = current % base
+        if (r7 < zero) { r7 = r7 + base }
+
+        let b0: long = r0
+        let b1: long = r1
+        let b2: long = r2
+        let b3: long = r3
+        let b4: long = r4
+        let b5: long = r5
+        let b6: long = r6
+        let b7: long = r7
+
+        if (b0 > boundary) { b0 = b0 - base }
+        if (b1 > boundary) { b1 = b1 - base }
+        if (b2 > boundary) { b2 = b2 - base }
+        if (b3 > boundary) { b3 = b3 - base }
+        if (b4 > boundary) { b4 = b4 - base }
+        if (b5 > boundary) { b5 = b5 - base }
+        if (b6 > boundary) { b6 = b6 - base }
+        if (b7 > boundary) { b7 = b7 - base }
+
+        this.buffer.putAt(byteIndex, parseByte(longToString(b7)))
+        this.buffer.putAt(byteIndex + 1, parseByte(longToString(b6)))
+        this.buffer.putAt(byteIndex + 2, parseByte(longToString(b5)))
+        this.buffer.putAt(byteIndex + 3, parseByte(longToString(b4)))
+        this.buffer.putAt(byteIndex + 4, parseByte(longToString(b3)))
+        this.buffer.putAt(byteIndex + 5, parseByte(longToString(b2)))
+        this.buffer.putAt(byteIndex + 6, parseByte(longToString(b1)))
+        this.buffer.putAt(byteIndex + 7, parseByte(longToString(b0)))
+    }
+
+    pub fun getAt(index: size): long {
+        let elementSize: size = 8
+        let byteIndex: size = index * elementSize
+
+        let base: long = parseLong("256")
+        let zero: long = parseLong("0")
+
+        let b7: byte = this.buffer.getAt(byteIndex)
+        let b6: byte = this.buffer.getAt(byteIndex + 1)
+        let b5: byte = this.buffer.getAt(byteIndex + 2)
+        let b4: byte = this.buffer.getAt(byteIndex + 3)
+        let b3: byte = this.buffer.getAt(byteIndex + 4)
+        let b2: byte = this.buffer.getAt(byteIndex + 5)
+        let b1: byte = this.buffer.getAt(byteIndex + 6)
+        let b0: byte = this.buffer.getAt(byteIndex + 7)
+
+        let result: long = parseLong(byteToString(b7))
+        let v6: long = parseLong(byteToString(b6))
+        let v5: long = parseLong(byteToString(b5))
+        let v4: long = parseLong(byteToString(b4))
+        let v3: long = parseLong(byteToString(b3))
+        let v2: long = parseLong(byteToString(b2))
+        let v1: long = parseLong(byteToString(b1))
+        let v0: long = parseLong(byteToString(b0))
+
+        if (v6 < zero) { v6 = v6 + base }
+        if (v5 < zero) { v5 = v5 + base }
+        if (v4 < zero) { v4 = v4 + base }
+        if (v3 < zero) { v3 = v3 + base }
+        if (v2 < zero) { v2 = v2 + base }
+        if (v1 < zero) { v1 = v1 + base }
+        if (v0 < zero) { v0 = v0 + base }
+
+        result = result * base + v6
+        result = result * base + v5
+        result = result * base + v4
+        result = result * base + v3
+        result = result * base + v2
+        result = result * base + v1
+        result = result * base + v0
+
+        return result
+    }
+
+    pub fun putParsed(value: string) {
+        let parsed: long = parseLong(value)
+        this.put(parsed)
+    }
+
+    pub fun getAsString(): string {
+        let value: long = this.get()
+        return longToString(value)
+    }
+
+    pub fun flip() {
+        this.buffer.flip()
+    }
+
+    pub fun rewind() {
+        this.buffer.rewind()
+    }
+
+    pub fun clear() {
+        this.buffer.clear()
+    }
+
+    pub fun dispose() {
+        this.buffer.dispose()
+    }
+}

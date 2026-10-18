@@ -1,0 +1,198 @@
+pkg kir.lang
+
+imp "kir/os/buffer"
+imp "kir/lang/byte"
+imp "kir/lang/int"
+imp "kir/lang/char"
+
+pub class CharBuffer {
+    let buffer: Buffer
+
+    CharBuffer(capacity: size) {
+        let elementSize: size = 4
+        this.buffer = new Buffer(capacity * elementSize)
+    }
+
+    pub fun capacity(): size {
+        let elementSize: size = 4
+        return this.buffer.capacity() / elementSize
+    }
+
+    pub fun position(): size {
+        let elementSize: size = 4
+        return this.buffer.position() / elementSize
+    }
+
+    pub fun limit(): size {
+        let elementSize: size = 4
+        return this.buffer.limit() / elementSize
+    }
+
+    pub fun remaining(): size {
+        let elementSize: size = 4
+        return this.buffer.remaining() / elementSize
+    }
+
+    pub fun hasRemaining(): bool {
+        return this.buffer.hasRemaining()
+    }
+
+    pub fun setPosition(value: size) {
+        let elementSize: size = 4
+        this.buffer.setPosition(value * elementSize)
+    }
+
+    pub fun setLimit(value: size) {
+        let elementSize: size = 4
+        this.buffer.setLimit(value * elementSize)
+    }
+
+    pub fun put(value: char) {
+        let code: int = toCodePoint(value)
+        let base: int = 256
+        let zero: int = 0
+        let boundary: int = 127
+
+        let b0: int = code / 16777216
+        let b1: int = (code / 65536) % base
+        let b2: int = (code / base) % base
+        let b3: int = code % base
+
+        if (b0 > boundary) {
+            b0 = b0 - base
+        }
+        if (b1 > boundary) {
+            b1 = b1 - base
+        }
+        if (b2 > boundary) {
+            b2 = b2 - base
+        }
+        if (b3 > boundary) {
+            b3 = b3 - base
+        }
+
+        this.buffer.put(parseByte(intToString(b0)))
+        this.buffer.put(parseByte(intToString(b1)))
+        this.buffer.put(parseByte(intToString(b2)))
+        this.buffer.put(parseByte(intToString(b3)))
+    }
+
+    pub fun get(): char {
+        let base: int = 256
+        let zero: int = 0
+
+        let b0: int = parseInt(byteToString(this.buffer.get()))
+        let b1: int = parseInt(byteToString(this.buffer.get()))
+        let b2: int = parseInt(byteToString(this.buffer.get()))
+        let b3: int = parseInt(byteToString(this.buffer.get()))
+
+        if (b0 < zero) {
+            b0 = b0 + base
+        }
+        if (b1 < zero) {
+            b1 = b1 + base
+        }
+        if (b2 < zero) {
+            b2 = b2 + base
+        }
+        if (b3 < zero) {
+            b3 = b3 + base
+        }
+
+        let code: int = b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
+        return fromCodePoint(code)
+    }
+
+    pub fun putAt(index: size, value: char) {
+        let elementSize: size = 4
+        let one: size = 1
+        let two: size = 2
+        let three: size = 3
+        let byteIndex: size = index * elementSize
+
+        let code: int = toCodePoint(value)
+        let base: int = 256
+        let boundary: int = 127
+
+        let b0: int = code / 16777216
+        let b1: int = (code / 65536) % base
+        let b2: int = (code / base) % base
+        let b3: int = code % base
+
+        if (b0 > boundary) {
+            b0 = b0 - base
+        }
+        if (b1 > boundary) {
+            b1 = b1 - base
+        }
+        if (b2 > boundary) {
+            b2 = b2 - base
+        }
+        if (b3 > boundary) {
+            b3 = b3 - base
+        }
+
+        this.buffer.putAt(byteIndex, parseByte(intToString(b0)))
+        this.buffer.putAt(byteIndex + one, parseByte(intToString(b1)))
+        this.buffer.putAt(byteIndex + two, parseByte(intToString(b2)))
+        this.buffer.putAt(byteIndex + three, parseByte(intToString(b3)))
+    }
+
+    pub fun getAt(index: size): char {
+        let elementSize: size = 4
+        let one: size = 1
+        let two: size = 2
+        let three: size = 3
+        let byteIndex: size = index * elementSize
+
+        let base: int = 256
+        let zero: int = 0
+
+        let b0: int = parseInt(byteToString(this.buffer.getAt(byteIndex)))
+        let b1: int = parseInt(byteToString(this.buffer.getAt(byteIndex + one)))
+        let b2: int = parseInt(byteToString(this.buffer.getAt(byteIndex + two)))
+        let b3: int = parseInt(byteToString(this.buffer.getAt(byteIndex + three)))
+
+        if (b0 < zero) {
+            b0 = b0 + base
+        }
+        if (b1 < zero) {
+            b1 = b1 + base
+        }
+        if (b2 < zero) {
+            b2 = b2 + base
+        }
+        if (b3 < zero) {
+            b3 = b3 + base
+        }
+
+        let code: int = b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
+        return fromCodePoint(code)
+    }
+
+    pub fun putParsed(value: string) {
+        let parsed: char = parseChar(value)
+        this.put(parsed)
+    }
+
+    pub fun getAsString(): string {
+        let value: char = this.get()
+        return charToString(value)
+    }
+
+    pub fun flip() {
+        this.buffer.flip()
+    }
+
+    pub fun rewind() {
+        this.buffer.rewind()
+    }
+
+    pub fun clear() {
+        this.buffer.clear()
+    }
+
+    pub fun dispose() {
+        this.buffer.dispose()
+    }
+}

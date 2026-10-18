@@ -87,7 +87,7 @@ To build KIR from source, you need the following tools and libraries:
 | Dependency | Requirement | Purpose |
 |---|---|---|
 | CMake | 3.20 or newer | Configures the build |
-| C++ compiler | C++20 support | Compiles Kirc and KVM |
+| C++ compiler | C++20 support | Compiles Kir Projects |
 | Clang / LLVM | Recommended | Alternative C++ compiler toolchain |
 | pkg-config | Required | Detects libffi |
 | libffi | Required, including development files | Foreign Function Interface (FFI) |
@@ -138,8 +138,6 @@ Replace `/path/to/Kir` with the actual path to your Kir installation.
 | Windows | ⚪ | ⚪ | ⚪ | ⚪ |
 | macOS | ⚪ | ⚪ | ⚪ | ⚪ |
 | freeBSD | ⚪️ | ⚪️ | ⚪️ | ⚪️ |
-
-> **Note:** These statuses describe testing and verification, not guaranteed compatibility. Android ARM 32-bit has been tested in a Termux environment, but broader platform support still needs verification.
 
 ### Hello, World!
 

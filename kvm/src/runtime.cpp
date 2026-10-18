@@ -10,6 +10,7 @@ void registerRuntimeLong(Runtime& runtime);
 void registerRuntimeByte(Runtime& runtime);
 void registerRuntimeShort(Runtime& runtime);
 void registerRuntimeBuffer(Runtime& runtime);
+void registerRuntimeChar(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -19,6 +20,7 @@ Runtime::Runtime() {
     registerRuntimeByte(*this);
     registerRuntimeShort(*this);
     registerRuntimeBuffer(*this);
+    registerRuntimeChar(*this);
 }
 
 RegisterValue Runtime::invoke(
