@@ -6181,39 +6181,55 @@ bool BytecodeGenerator::isAssignable(
         );
     }
 
-    if (
-        target.isGenericParameter
-    ) {
+    if (target.isGenericParameter) {
+        return true;
+    }
+
+    if (sameType(target, value.type)) {
         return true;
     }
 
     if (
-        sameType(
-            target,
-            value.type
-        )
+        target.nullable ||
+        target.isArray ||
+        value.type.nullable ||
+        value.type.isArray ||
+        value.type.valueType != ValueType::Int ||
+        !value.integerLiteral.has_value()
     ) {
-        return true;
+        return false;
     }
 
-    if (
-        target.valueType ==
-            ValueType::Byte &&
-        !target.nullable &&
-        !target.isArray &&
-        value.type.valueType ==
-            ValueType::Int &&
-        !value.type.nullable &&
-        !value.type.isArray &&
-        value.integerLiteral.has_value()
-    ) {
-        return (
-            *value.integerLiteral >= 0 &&
-            *value.integerLiteral <= 255
-        );
-    }
+    const std::int64_t literal =
+        *value.integerLiteral;
 
-    return false;
+    switch (target.valueType) {
+        case ValueType::Byte:
+            return literal >= 0 && literal <= 255;
+
+        case ValueType::UByte:
+            return literal >= 0 && literal <= 255;
+
+        case ValueType::Short:
+            return literal >= -32768 && literal <= 32767;
+
+        case ValueType::UShort:
+            return literal >= 0 && literal <= 65535;
+
+        case ValueType::Int:
+        case ValueType::UInt:
+        case ValueType::Long:
+        case ValueType::ULong:
+        case ValueType::Size:
+        case ValueType::USize:
+            return literal >= 0 ||
+                target.valueType == ValueType::Int ||
+                target.valueType == ValueType::Long ||
+                target.valueType == ValueType::Size;
+
+        default:
+            return false;
+    }
 }
 
 std::string BytecodeGenerator::typeName(

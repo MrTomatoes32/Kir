@@ -1,0 +1,72 @@
+pkg kir.lang
+
+imp "kir/lang/string"
+imp "kir/lang/int"
+imp "kir/lang/char"
+
+pub class StringBuffer {
+    let value: string
+    let maxCapacity: size
+
+    StringBuffer(capacity: size) {
+        this.value = ""
+        this.maxCapacity = capacity
+    }
+
+    pub fun capacity(): size {
+        return this.maxCapacity
+    }
+
+    pub fun length(): size {
+        return stringLength(this.value)
+    }
+
+    pub fun isEmpty(): bool {
+        return stringLength(this.value) == 0
+    }
+
+    pub fun append(value: string) {
+        let currentLength: size = stringLength(this.value)
+        let addedLength: size = stringLength(value)
+
+        if (currentLength + addedLength <= this.maxCapacity) {
+            this.value = stringConcat(this.value, value)
+        }
+    }
+
+    pub fun appendChar(value: char) {
+        let text: string = toString(value)
+        this.append(text)
+    }
+
+    pub fun appendInt(value: int) {
+        let text: string = toString(value)
+        this.append(text)
+    }
+
+    pub fun clear() {
+        this.value = ""
+    }
+
+    pub fun set(value: string) {
+        if (stringLength(value) <= this.maxCapacity) {
+            this.value = value
+        }
+    }
+
+    pub fun contains(value: string): bool {
+        return stringContains(this.value, value)
+    }
+
+    pub fun indexOf(value: string): int {
+        return stringIndexOf(this.value, value)
+    }
+
+    pub fun substring(start: size, length: size): string {
+        return stringSubstring(this.value, start, length)
+    }
+
+    pub fun toString(): string {
+        return this.value
+    }
+}

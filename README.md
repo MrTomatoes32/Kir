@@ -130,7 +130,7 @@ Replace `/path/to/Kir` with the actual path to your Kir installation.
 - ✅ — Build and execution verified
 - 🟡 — Partially tested; further verification required
 - ❌ — Known to be unsupported
-- ⚪ — Not yet tested
+- ⚪ — Not yet trb,bg66uutested
 
 | Operating System | x86_64 | arm64 | i686 | arm |
 |---|---|---|---|---|

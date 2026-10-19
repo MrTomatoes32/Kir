@@ -4235,7 +4235,9 @@ TypeChecker::checkNewExpression(
             ++i
         ) {
             const Type originalParameterType =
-                constructor->parameters[i].type;
+                resolveType(
+                    constructor->parameters[i].type
+                );
 
             Type parameterType =
                 substituteClassGenericType(

@@ -1,0 +1,67 @@
+pkg kir.lang
+
+pub class FloatBuffer {
+    let values: float[]
+    let count: int
+    let capacity: int
+
+    FloatBuffer(initialCapacity: int) {
+        this.values = new float[initialCapacity]
+        this.count = 0
+        this.capacity = initialCapacity
+    }
+
+    pub fun append(value: float) {
+        if (this.count >= this.capacity) {
+            this.resize(this.capacity * 2)
+        }
+
+        this.values[this.count] = value
+        this.count = this.count + 1
+    }
+
+    pub fun get(index: int): float {
+        return this.values[index]
+    }
+
+    pub fun set(index: int, value: float) {
+        this.values[index] = value
+    }
+
+    pub fun length(): int {
+        return this.count
+    }
+
+    pub fun isEmpty(): bool {
+        return this.count == 0
+    }
+
+    pub fun clear() {
+        this.count = 0
+    }
+
+    pub fun toArray(): float[] {
+        let result: float[] = new float[this.count]
+
+        let i: int = 0
+        while (i < this.count) {
+            result[i] = this.values[i]
+            i = i + 1
+        }
+
+        return result
+    }
+
+    fun resize(newCapacity: int) {
+        let newValues: float[] = new float[newCapacity]
+
+        let i: int = 0
+        while (i < this.count) {
+            newValues[i] = this.values[i]
+            i = i + 1
+        }
+
+        this.values = newValues
+        this.capacity = newCapacity
+    }
+}
