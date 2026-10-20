@@ -1,0 +1,7 @@
+pkg kir.os
+
+pub extern fun readInput(prompt: string): string
+
+pub fun input(prompt: string): string {
+    return readInput(prompt)
+}

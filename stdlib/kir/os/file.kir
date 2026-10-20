@@ -1,0 +1,244 @@
+pkg kir.os
+
+pub extern fun fileExists(path: string): bool
+pub extern fun fileIsFile(path: string): bool
+pub extern fun fileIsDirectory(path: string): bool
+
+pub extern fun fileIsReadable(path: string): bool
+pub extern fun fileIsWritable(path: string): bool
+
+pub extern fun fileSize(path: string): size
+
+pub extern fun fileReadText(path: string): string
+pub extern fun fileWriteText(path: string, content: string): bool
+pub extern fun fileAppendText(path: string, content: string): bool
+
+pub extern fun fileCreateFile(path: string): bool
+pub extern fun fileCreateDirectory(path: string): bool
+pub extern fun fileCreateDirectories(path: string): bool
+pub extern fun fileDelete(path: string): bool
+
+pub extern fun fileCopy(source: string, destination: string): bool
+pub extern fun fileMove(source: string, destination: string): bool
+
+pub extern fun fileAbsolutePath(path: string): string
+pub extern fun fileParentPath(path: string): string
+pub extern fun fileName(path: string): string
+pub extern fun fileExtension(path: string): string
+pub extern fun fileStem(path: string): string
+pub extern fun fileJoinPath(directory: string, name: string): string
+
+pub extern fun fileLastError(): string
+
+pub extern fun fileOpenDirectory(path: string): size
+pub extern fun fileDirectoryNext(handle: size): bool
+pub extern fun fileDirectoryEntryName(handle: size): string
+pub extern fun fileDirectoryEntryIsFile(handle: size): bool
+pub extern fun fileDirectoryEntryIsDirectory(handle: size): bool
+pub extern fun fileCloseDirectory(handle: size)
+
+
+pub fun exists(path: string): bool {
+    return fileExists(path)
+}
+
+pub fun isFile(path: string): bool {
+    return fileIsFile(path)
+}
+
+pub fun isDirectory(path: string): bool {
+    return fileIsDirectory(path)
+}
+
+pub fun isReadable(path: string): bool {
+    return fileIsReadable(path)
+}
+
+pub fun isWritable(path: string): bool {
+    return fileIsWritable(path)
+}
+
+pub fun sizeOf(path: string): size {
+    return fileSize(path)
+}
+
+pub fun readText(path: string): string {
+    return fileReadText(path)
+}
+
+pub fun writeText(path: string, content: string): bool {
+    return fileWriteText(path, content)
+}
+
+pub fun appendText(path: string, content: string): bool {
+    return fileAppendText(path, content)
+}
+
+pub fun createFile(path: string): bool {
+    return fileCreateFile(path)
+}
+
+pub fun createDirectory(path: string): bool {
+    return fileCreateDirectory(path)
+}
+
+pub fun createDirectories(path: string): bool {
+    return fileCreateDirectories(path)
+}
+
+pub fun delete(path: string): bool {
+    return fileDelete(path)
+}
+
+pub fun copy(source: string, destination: string): bool {
+    return fileCopy(source, destination)
+}
+
+pub fun move(source: string, destination: string): bool {
+    return fileMove(source, destination)
+}
+
+pub fun absolutePath(path: string): string {
+    return fileAbsolutePath(path)
+}
+
+pub fun parentPath(path: string): string {
+    return fileParentPath(path)
+}
+
+pub fun joinPath(directory: string, name: string): string {
+    return fileJoinPath(directory, name)
+}
+
+
+pub class File {
+    let location: string
+
+    File(path: string) {
+        this.location = path
+    }
+
+    pub fun getPath(): string {
+        return this.location
+    }
+
+    pub fun exists(): bool {
+        return fileExists(this.location)
+    }
+
+    pub fun isFile(): bool {
+        return fileIsFile(this.location)
+    }
+
+    pub fun isDirectory(): bool {
+        return fileIsDirectory(this.location)
+    }
+
+    pub fun isReadable(): bool {
+        return fileIsReadable(this.location)
+    }
+
+    pub fun isWritable(): bool {
+        return fileIsWritable(this.location)
+    }
+
+    pub fun Size(): size {
+        return fileSize(this.location)
+    }
+
+    pub fun readText(): string {
+        return fileReadText(this.location)
+    }
+
+    pub fun writeText(content: string): bool {
+        return fileWriteText(this.location, content)
+    }
+
+    pub fun appendText(content: string): bool {
+        return fileAppendText(this.location, content)
+    }
+
+    pub fun create(): bool {
+        return fileCreateFile(this.location)
+    }
+
+    pub fun createDirectory(): bool {
+        return fileCreateDirectory(this.location)
+    }
+
+    pub fun createDirectories(): bool {
+        return fileCreateDirectories(this.location)
+    }
+
+    pub fun delete(): bool {
+        return fileDelete(this.location)
+    }
+
+    pub fun copyTo(destination: string): bool {
+        return fileCopy(this.location, destination)
+    }
+
+    pub fun moveTo(destination: string): bool {
+        return fileMove(this.location, destination)
+    }
+
+    pub fun absolutePath(): string {
+        return fileAbsolutePath(this.location)
+    }
+
+    pub fun parentPath(): string {
+        return fileParentPath(this.location)
+    }
+
+    pub fun name(): string {
+        return fileName(this.location)
+    }
+
+    pub fun extension(): string {
+        return fileExtension(this.location)
+    }
+
+    pub fun stem(): string {
+        return fileStem(this.location)
+    }
+}
+
+
+pub class DirectoryIterator {
+    let handle: size
+
+    DirectoryIterator(path: string) {
+        this.handle = fileOpenDirectory(path)
+    }
+
+    pub fun isOpen(): bool {
+        return this.handle != 0
+    }
+
+    pub fun next(): bool {
+        if (this.handle == 0) {
+            return false
+        }
+
+        return fileDirectoryNext(this.handle)
+    }
+
+    pub fun name(): string {
+        return fileDirectoryEntryName(this.handle)
+    }
+
+    pub fun isFile(): bool {
+        return fileDirectoryEntryIsFile(this.handle)
+    }
+
+    pub fun isDirectory(): bool {
+        return fileDirectoryEntryIsDirectory(this.handle)
+    }
+
+    pub fun close() {
+        if (this.handle != 0) {
+            fileCloseDirectory(this.handle)
+            this.handle = 0
+        }
+    }
+}

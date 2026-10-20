@@ -9,6 +9,25 @@
 #include <iostream>
 #include <string>
 
+static constexpr const char* KIRC_VERSION = "0.1.0";
+
+static void printHelp() {
+    std::cout
+        << "Kir Compiler (kirc) "
+        << KIRC_VERSION
+        << "\n\n"
+        << "Usage:\n"
+        << "  kirc -c <file.kir>\n"
+        << "  kirc -check <file.kir>\n"
+        << "  kirc -v | -version\n"
+        << "  kirc -h | -help\n\n"
+        << "Options:\n"
+        << "  -c <file.kir>   Compile Kir source file\n"
+        << "  -check <file>   Check source without generating bytecode\n"
+        << "  -v, -version    Show compiler version\n"
+        << "  -h, -help       Show this help message\n";
+}
+
 static std::string getSourceLine(
     const std::filesystem::path& path,
     int line
@@ -39,21 +58,14 @@ static std::filesystem::path getOutputPath(
     const std::string& modulePath,
     const Program& program
 ) {
-    std::filesystem::path outputDirectory =
-        sourceRoot;
+    std::filesystem::path outputDirectory = sourceRoot;
 
     if (!program.packageName.empty()) {
         std::size_t start = 0;
 
-        while (
-            start <
-            program.packageName.size()
-        ) {
+        while (start < program.packageName.size()) {
             const std::size_t separator =
-                program.packageName.find(
-                    '.',
-                    start
-                );
+                program.packageName.find('.', start);
 
             const std::size_t length =
                 separator == std::string::npos
@@ -61,23 +73,15 @@ static std::filesystem::path getOutputPath(
                     : separator - start;
 
             const std::string component =
-                program.packageName.substr(
-                    start,
-                    length
-                );
+                program.packageName.substr(start, length);
 
-            outputDirectory /=
-                component;
+            outputDirectory /= component;
 
-            if (
-                separator ==
-                std::string::npos
-            ) {
+            if (separator == std::string::npos) {
                 break;
             }
 
-            start =
-                separator + 1;
+            start = separator + 1;
         }
     }
 
@@ -85,15 +89,9 @@ static std::filesystem::path getOutputPath(
         outputDirectory /
         std::filesystem::path(modulePath).filename();
 
-    if (
-        outputPath.extension() ==
-        ".kir"
-    ) {
-        outputPath.replace_extension(
-            ".bkir"
-        );
-    }
-    else {
+    if (outputPath.extension() == ".kir") {
+        outputPath.replace_extension(".bkir");
+    } else {
         outputPath += ".bkir";
     }
 
@@ -102,43 +100,57 @@ static std::filesystem::path getOutputPath(
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        std::cerr
-            << "Usage: kirc -c <file.kir>\n";
-
+        printHelp();
         return 1;
     }
 
-    if (std::string(argv[1]) != "-c") {
-        std::cerr
-            << "kirc: unknown option: "
-            << argv[1]
+    const std::string option = argv[1];
+
+    if (option == "-v" || option == "-version") {
+        std::cout
+            << "Kir Compiler \xC2\xA9 "
+            << KIRC_VERSION
             << '\n';
 
-        return 1;
+        return 0;
     }
 
-    if (argc < 3) {
+    if (option == "-h" || option == "-help") {
+        printHelp();
+        return 0;
+    }
+
+    const bool checkOnly = option == "-check";
+
+    if (option != "-c" && !checkOnly) {
         std::cerr
-            << "kirc: missing input file\n"
-            << "Usage: kirc -c <file.kir>\n";
+            << "kirc: unknown option: "
+            << option
+            << "\nUse 'kirc -help' to see available options.\n";
 
         return 1;
     }
 
-    const std::filesystem::path inputPath =
-        argv[2];
+    if (argc != 3) {
+        std::cerr
+            << "kirc: "
+            << (argc < 3
+                    ? "missing input file\n"
+                    : "unexpected argument\n");
+
+        printHelp();
+        return 1;
+    }
+
+    const std::filesystem::path inputPath = argv[2];
 
     try {
         const std::filesystem::path sourceRoot =
             std::filesystem::current_path();
 
-        const std::filesystem::path entryFile =
-            inputPath;
-
         ModuleLoader loader(sourceRoot);
 
-        Program& program =
-            loader.load(entryFile);
+        Program& program = loader.load(inputPath);
 
         TypeChecker checker;
 
@@ -147,6 +159,10 @@ int main(int argc, char* argv[]) {
             loader.getModules(),
             loader.getBinaryModules()
         );
+
+        if (checkOnly) {
+            return 0;
+        }
 
         BytecodeGenerator generator;
 
@@ -172,33 +188,23 @@ int main(int argc, char* argv[]) {
                     *module
                 );
 
-            std::filesystem::create_directories(
-                outputPath.parent_path()
-            );
+            if (!outputPath.parent_path().empty()) {
+                std::filesystem::create_directories(
+                    outputPath.parent_path()
+                );
+            }
 
             Encoder::write(
                 bytecode,
                 outputPath.string()
             );
-
-            std::cout
-                << "Compiled: "
-                << modulePath
-                << " -> "
-                << outputPath.string()
-                << '\n';
         }
 
         return 0;
     }
-    catch (
-        const CompilerError& error
-    ) {
+    catch (const CompilerError& error) {
         const std::string sourceLine =
-            getSourceLine(
-                inputPath,
-                error.line()
-            );
+            getSourceLine(inputPath, error.line());
 
         std::cerr
             << "kirc: compilation failed:\n"
@@ -214,9 +220,7 @@ int main(int argc, char* argv[]) {
 
         return 1;
     }
-    catch (
-        const std::exception& error
-    ) {
+    catch (const std::exception& error) {
         std::cerr
             << "kirc: compilation failed: "
             << error.what()
