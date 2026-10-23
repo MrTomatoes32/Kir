@@ -1,0 +1,116 @@
+pkg kir.os
+
+pub extern fun systemOsName(): string
+pub extern fun systemOsVersion(): string
+pub extern fun systemArchitecture(): string
+pub extern fun systemHostName(): string
+pub extern fun systemUserName(): string
+pub extern fun systemTempDirectory(): string
+pub extern fun systemCpuCount(): int
+
+pub extern fun systemIsWindows(): bool
+pub extern fun systemIsLinux(): bool
+pub extern fun systemIsAndroid(): bool
+
+pub extern fun systemRunProcess(program: string, args: string[]): int
+pub extern fun systemLastProcessExitCode(): int
+pub extern fun systemLastProcessStdout(): string
+pub extern fun systemLastProcessStderr(): string
+
+pub extern fun systemStartProcess(program: string, args: string[]): int
+pub extern fun systemIsProcessRunning(processId: int): bool
+pub extern fun systemWaitProcess(processId: int): int
+pub extern fun systemTerminateProcess(processId: int): bool
+
+pub extern fun systemProcessId(): int
+pub extern fun systemParentProcessId(): int
+pub extern fun systemSleep(milliseconds: int)
+pub extern fun systemLastError(): string
+
+pub fun osName(): string {
+    return systemOsName()
+}
+
+pub fun osVersion(): string {
+    return systemOsVersion()
+}
+
+pub fun architecture(): string {
+    return systemArchitecture()
+}
+
+pub fun hostName(): string {
+    return systemHostName()
+}
+
+pub fun userName(): string {
+    return systemUserName()
+}
+
+pub fun tempDirectory(): string {
+    return systemTempDirectory()
+}
+
+pub fun cpuCount(): int {
+    return systemCpuCount()
+}
+
+pub fun isWindows(): bool {
+    return systemIsWindows()
+}
+
+pub fun isLinux(): bool {
+    return systemIsLinux()
+}
+
+pub fun isAndroid(): bool {
+    return systemIsAndroid()
+}
+
+pub fun runProcess(program: string, args: string[]): int {
+    return systemRunProcess(program, args)
+}
+
+pub fun lastProcessExitCode(): int {
+    return systemLastProcessExitCode()
+}
+
+pub fun lastProcessStdout(): string {
+    return systemLastProcessStdout()
+}
+
+pub fun lastProcessStderr(): string {
+    return systemLastProcessStderr()
+}
+
+pub fun startProcess(program: string, args: string[]): int {
+    return systemStartProcess(program, args)
+}
+
+pub fun isProcessRunning(processId: int): bool {
+    return systemIsProcessRunning(processId)
+}
+
+pub fun waitProcess(processId: int): int {
+    return systemWaitProcess(processId)
+}
+
+pub fun terminateProcess(processId: int): bool {
+    return systemTerminateProcess(processId)
+}
+
+pub fun processId(): int {
+    return systemProcessId()
+}
+
+pub fun parentProcessId(): int {
+    return systemParentProcessId()
+}
+
+pub fun sleep(milliseconds: int) {
+    systemSleep(milliseconds)
+}
+
+pub fun lastError(): string {
+    return systemLastError()
+}

@@ -35,6 +35,10 @@ public:
         const Bytecode& bytecode,
         const std::vector<std::string>& arguments
     );
+    
+    const std::vector<RegisterValue>& getArrayElements(
+        const ArrayReference& reference
+    ) const;
 
 private:
     friend class GC;

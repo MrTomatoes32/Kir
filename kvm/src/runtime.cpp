@@ -14,6 +14,8 @@ void registerRuntimeChar(Runtime& runtime);
 void registerRuntimeFloat(Runtime& runtime);
 void registerRuntimeInput(Runtime& runtime);
 void registerRuntimeFile(Runtime& runtime);
+void registerRuntimeEnv(Runtime& runtime);
+void registerRuntimeSystem(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -27,6 +29,8 @@ Runtime::Runtime() {
     registerRuntimeFloat(*this);
     registerRuntimeInput(*this);
     registerRuntimeFile(*this);
+    registerRuntimeEnv(*this);
+    registerRuntimeSystem(*this);
 }
 
 RegisterValue Runtime::invoke(

@@ -135,7 +135,8 @@ Replace `/path/to/Kir` with the actual path to your Kir installation.
 | Operating System | x86_64 | arm64 | i686 | arm |
 |---|---|---|---|---|
 | linux | 🟡 | 🟡 | ⚪ | ⚪ |
-| windows | ⚪ | ⚪ | ⚪ | ⚪ |
+| android | ⚪ | 🟡 | ⚪ | 🟡 |
+| windows | 🟡 | ⚪ | ⚪ | ⚪ |
 | macOS | ⚪ | ⚪ | ⚪ | ⚪ |
 | freeBSD | ⚪️ | ⚪️ | ⚪️ | ⚪️ |
 | netBSD | ⚪ | ⚪ | ⚪ | ⚪ |

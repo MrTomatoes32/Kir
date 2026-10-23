@@ -1757,6 +1757,12 @@ const ArrayInstance& VM::getArray(
     ];
 }
 
+const std::vector<RegisterValue>& VM::getArrayElements(
+    const ArrayReference& reference
+) const {
+    return getArray(reference).elements;
+}
+
 std::size_t VM::getArrayIndex(
     const RegisterValue& value,
     const char* operation
