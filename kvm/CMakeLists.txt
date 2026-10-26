@@ -9,13 +9,13 @@ endif()
 find_package(Threads REQUIRED)
 
 file(GLOB_RECURSE KVM_SOURCES CONFIGURE_DEPENDS
-    src/*.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
 
 if(WIN32)
-    list(FILTER KVM_SOURCES EXCLUDE REGEX "kffi_linux\\.cpp$")
+    list(FILTER KVM_SOURCES EXCLUDE REGEX ".*/kffi_linux\\.cpp$")
 else()
-    list(FILTER KVM_SOURCES EXCLUDE REGEX "kffi_windows\\.cpp$")
+    list(FILTER KVM_SOURCES EXCLUDE REGEX ".*/kffi_windows\\.cpp$")
 endif()
 
 add_executable(kvm ${KVM_SOURCES})
