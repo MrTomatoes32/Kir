@@ -1,0 +1,28 @@
+name: Source ZIP
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-archive:
+    name: Archive repository source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create source ZIP
+        run: git archive --format=zip --output=Kir-source.zip HEAD
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kir-source
+          path: Kir-source.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
