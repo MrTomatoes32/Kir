@@ -2,7 +2,6 @@
 
 #include <dlfcn.h>
 
-#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
@@ -19,50 +18,31 @@ KFFI::~KFFI() {
 KFFI::LibraryHandle KFFI::getLibrary(
     const std::string& path
 ) {
-    std::string libraryPath = path;
-
-    if (libraryPath.empty()) {
-        const char* kirHome =
-            std::getenv("KIR_HOME");
-
-        if (
-            kirHome == nullptr ||
-            *kirHome == '\0'
-        ) {
-            throw std::runtime_error(
-                "KFFI: KIR_HOME is not set"
-            );
-        }
-
-        libraryPath =
-            std::string(kirHome) +
-            "/lib/libkir.so";
+    if (path.empty()) {
+        throw std::invalid_argument(
+            "KFFI: library path cannot be empty"
+        );
     }
 
-    auto it =
-        libraries.find(
-            libraryPath
-        );
+    auto it = libraries.find(path);
 
-    if (
-        it != libraries.end()
-    ) {
+    if (it != libraries.end()) {
         return it->second;
     }
 
-    LibraryHandle handle =
-        dlopen(
-            libraryPath.c_str(),
-            RTLD_LAZY
-        );
+    dlerror();
+
+    LibraryHandle handle = dlopen(
+        path.c_str(),
+        RTLD_LAZY
+    );
 
     if (handle == nullptr) {
-        const char* error =
-            dlerror();
+        const char* error = dlerror();
 
         throw std::runtime_error(
             "KFFI: failed to load library '" +
-            libraryPath +
+            path +
             "': " +
             (
                 error != nullptr
@@ -72,10 +52,7 @@ KFFI::LibraryHandle KFFI::getLibrary(
         );
     }
 
-    libraries.emplace(
-        libraryPath,
-        handle
-    );
+    libraries.emplace(path, handle);
 
     return handle;
 }
@@ -84,21 +61,16 @@ void* KFFI::getSymbol(
     const std::string& libraryPath,
     const std::string& functionName
 ) {
-    LibraryHandle handle =
-        getLibrary(
-            libraryPath
-        );
+    LibraryHandle handle = getLibrary(libraryPath);
 
     dlerror();
 
-    void* symbol =
-        dlsym(
-            handle,
-            functionName.c_str()
-        );
+    void* symbol = dlsym(
+        handle,
+        functionName.c_str()
+    );
 
-    const char* error =
-        dlerror();
+    const char* error = dlerror();
 
     if (error != nullptr) {
         throw std::runtime_error(
@@ -125,64 +97,36 @@ void* KFFI::getSymbol(
 void* KFFI::loadLibrary(
     const std::string& path
 ) {
-    return getLibrary(
-        path
-    );
+    return getLibrary(path);
 }
 
 void KFFI::unloadLibrary(
     const std::string& path
 ) {
-    std::string libraryPath = path;
-
-    if (libraryPath.empty()) {
-        const char* kirHome =
-            std::getenv("KIR_HOME");
-
-        if (
-            kirHome == nullptr ||
-            *kirHome == '\0'
-        ) {
-            throw std::runtime_error(
-                "KFFI: KIR_HOME is not set"
-            );
-        }
-
-        libraryPath =
-            std::string(kirHome) +
-            "/lib/libkir.so";
+    if (path.empty()) {
+        throw std::invalid_argument(
+            "KFFI: library path cannot be empty"
+        );
     }
 
-    auto it =
-        libraries.find(
-            libraryPath
-        );
+    auto it = libraries.find(path);
 
-    if (
-        it == libraries.end()
-    ) {
+    if (it == libraries.end()) {
         return;
     }
 
     if (it->second != nullptr) {
-        dlclose(
-            it->second
-        );
+        dlclose(it->second);
     }
 
-    libraries.erase(
-        it
-    );
+    libraries.erase(it);
 }
 
 void* KFFI::resolveSymbol(
     const std::string& libraryPath,
     const std::string& functionName
 ) {
-    return getSymbol(
-        libraryPath,
-        functionName
-    );
+    return getSymbol(libraryPath, functionName);
 }
 
 void KFFI::invoke(
@@ -216,11 +160,10 @@ void KFFI::invoke(
         );
     }
 
-    void* symbol =
-        getSymbol(
-            function.externLibraryPath,
-            function.name
-        );
+    void* symbol = getSymbol(
+        function.externLibraryPath,
+        function.name
+    );
 
     invokeCif(
         symbol,
@@ -298,11 +241,10 @@ void KFFI::invokeVariadic(
         );
     }
 
-    void* symbol =
-        getSymbol(
-            function.externLibraryPath,
-            function.name
-        );
+    void* symbol = getSymbol(
+        function.externLibraryPath,
+        function.name
+    );
 
     invokeVariadicCif(
         symbol,
@@ -330,18 +272,17 @@ void KFFI::invokeCif(
 
     ffi_cif cif;
 
-    const ffi_status status =
-        ffi_prep_cif(
-            &cif,
-            FFI_DEFAULT_ABI,
-            static_cast<unsigned int>(
-                argumentTypes.size()
-            ),
-            returnType,
-            argumentTypes.empty()
-                ? nullptr
-                : argumentTypes.data()
-        );
+    const ffi_status status = ffi_prep_cif(
+        &cif,
+        FFI_DEFAULT_ABI,
+        static_cast<unsigned int>(
+            argumentTypes.size()
+        ),
+        returnType,
+        argumentTypes.empty()
+            ? nullptr
+            : argumentTypes.data()
+    );
 
     if (status != FFI_OK) {
         throw std::runtime_error(
@@ -351,9 +292,7 @@ void KFFI::invokeCif(
 
     ffi_call(
         &cif,
-        reinterpret_cast<void (*)()>(
-            function
-        ),
+        reinterpret_cast<void (*)()>(function),
         result,
         arguments
     );
@@ -383,9 +322,7 @@ void KFFI::invokeVariadicCif(
         );
     }
 
-    if (
-        fixedArgumentTypes.empty()
-    ) {
+    if (fixedArgumentTypes.empty()) {
         throw std::runtime_error(
             "KFFI: variadic function requires at least one fixed argument"
         );
@@ -412,19 +349,18 @@ void KFFI::invokeVariadicCif(
 
     ffi_cif cif;
 
-    const ffi_status status =
-        ffi_prep_cif_var(
-            &cif,
-            FFI_DEFAULT_ABI,
-            static_cast<unsigned int>(
-                fixedArgumentCount
-            ),
-            static_cast<unsigned int>(
-                argumentTypes.size()
-            ),
-            returnType,
-            argumentTypes.data()
-        );
+    const ffi_status status = ffi_prep_cif_var(
+        &cif,
+        FFI_DEFAULT_ABI,
+        static_cast<unsigned int>(
+            fixedArgumentCount
+        ),
+        static_cast<unsigned int>(
+            argumentTypes.size()
+        ),
+        returnType,
+        argumentTypes.data()
+    );
 
     if (status != FFI_OK) {
         throw std::runtime_error(
@@ -434,9 +370,7 @@ void KFFI::invokeVariadicCif(
 
     ffi_call(
         &cif,
-        reinterpret_cast<void (*)()>(
-            function
-        ),
+        reinterpret_cast<void (*)()>(function),
         result,
         arguments
     );

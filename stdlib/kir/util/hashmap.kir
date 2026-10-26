@@ -1,0 +1,157 @@
+pkg kir.util
+
+pub class HashMap<K, V> {
+    let keys: K[]
+    let values: V[]
+    let hashes: int[]
+    let states: int[]
+    let count: int
+    let capacity: int
+
+    HashMap() {
+        this.capacity = 16
+        this.count = 0
+        this.keys = new K[16]
+        this.values = new V[16]
+        this.hashes = new int[16]
+        this.states = new int[16]
+    }
+
+    pub fun length(): int {
+        return this.count
+    }
+
+    pub fun isEmpty(): bool {
+        return this.count == 0
+    }
+
+    pub fun containsKey(key: K): bool {
+        return this.findIndex(key) >= 0
+    }
+
+    pub fun put(key: K, value: V) {
+        if (this.count * 4 >= this.capacity * 3) {
+            this.grow()
+        }
+
+        let hash: int = this.hashKey(key)
+        let index: int = hash % this.capacity
+
+        while this.states[index] == 1 {
+            if this.hashes[index] == hash && this.keys[index] == key {
+                this.values[index] = value
+                return
+            }
+
+            index = (index + 1) % this.capacity
+        }
+
+        this.keys[index] = key
+        this.values[index] = value
+        this.hashes[index] = hash
+        this.states[index] = 1
+        this.count += 1
+    }
+
+    pub fun get(key: K, defaultValue: V): V {
+        let index: int = this.findIndex(key)
+
+        if index < 0 {
+            return defaultValue
+        }
+
+        return this.values[index]
+    }
+
+    pub fun remove(key: K): bool {
+        let index: int = this.findIndex(key)
+
+        if index < 0 {
+            return false
+        }
+
+        this.states[index] = 2
+        this.count -= 1
+        return true
+    }
+
+    pub fun clear() {
+        let i: int = 0
+
+        while i < this.capacity {
+            this.states[i] = 0
+            i += 1
+        }
+
+        this.count = 0
+    }
+
+    fun findIndex(key: K): int {
+        let hash: int = this.hashKey(key)
+        let index: int = hash % this.capacity
+        let start: int = index
+
+        while this.states[index] != 0 {
+            if this.states[index] == 1 {
+                if this.hashes[index] == hash && this.keys[index] == key {
+                    return index
+                }
+            }
+
+            index = (index + 1) % this.capacity
+
+            if index == start {
+                return -1
+            }
+        }
+
+        return -1
+    }
+
+    fun hashKey(key: K): int {
+        return key.hashCode() & 0x7fffffff
+    }
+
+    fun grow() {
+        let oldKeys: K[] = this.keys
+        let oldValues: V[] = this.values
+        let oldHashes: int[] = this.hashes
+        let oldStates: int[] = this.states
+        let oldCapacity: int = this.capacity
+
+        this.capacity = oldCapacity * 2
+        this.keys = new K[this.capacity]
+        this.values = new V[this.capacity]
+        this.hashes = new int[this.capacity]
+        this.states = new int[this.capacity]
+        this.count = 0
+
+        let i: int = 0
+
+        while i < oldCapacity {
+            if oldStates[i] == 1 {
+                this.insertRehashed(
+                    oldKeys[i],
+                    oldValues[i],
+                    oldHashes[i]
+                )
+            }
+
+            i += 1
+        }
+    }
+
+    fun insertRehashed(key: K, value: V, hash: int) {
+        let index: int = hash % this.capacity
+
+        while this.states[index] == 1 {
+            index = (index + 1) % this.capacity
+        }
+
+        this.keys[index] = key
+        this.values[index] = value
+        this.hashes[index] = hash
+        this.states[index] = 1
+        this.count += 1
+    }
+}

@@ -87,11 +87,12 @@ To build KIR from source, you need the following tools and libraries:
 | Dependency | Requirement | Purpose |
 |---|---|---|
 | CMake | 3.20 or newer | Configures the build |
-| C++ compiler | C++20 support | Compiles Kir Projects |
+| C++ compiler | C++20 support | Compiles Kir projects |
+| Visual Studio 2022 Build Tools | Required on Windows when using MSVC | Provides the MSVC C++ compiler and build tools |
 | Clang / LLVM | Recommended | Alternative C++ compiler toolchain |
-| pkg-config | Required | Detects libffi |
-| libffi | Required, including development files | Foreign Function Interface (FFI) |
-| CMake generator | Make or Ninja | Runs the build process |
+| pkg-config | Required on non-Windows platforms | Detects libffi |
+| libffi | Required on all platforms | Provides the Foreign Function Interface (FFI) for native function calls |
+| CMake generator | Make, Ninja, or Visual Studio | Generates build files and runs the build process |
 
 Clone the repository:
 
@@ -130,7 +131,7 @@ Replace `/path/to/Kir` with the actual path to your Kir installation.
 - ✅ — Build and execution verified
 - 🟡 — Partially tested; further verification required
 - ❌ — Known to be unsupported
-- ⚪ — Not yet trb,bg66uutested
+- ⚪ — Not yet tested
 
 | Operating System | x86_64 | arm64 | i686 | arm |
 |---|---|---|---|---|

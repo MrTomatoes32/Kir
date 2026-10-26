@@ -1,37 +1,43 @@
 if(NOT WIN32)
     find_package(PkgConfig REQUIRED)
-    find_package(Threads REQUIRED)
     pkg_check_modules(LIBFFI REQUIRED libffi)
+else()
+    find_path(LIBFFI_INCLUDE_DIRS ffi.h REQUIRED)
+    find_library(LIBFFI_LIBRARIES NAMES ffi libffi REQUIRED)
 endif()
+
+find_package(Threads REQUIRED)
 
 file(GLOB_RECURSE KVM_SOURCES CONFIGURE_DEPENDS
     src/*.cpp
 )
 
-add_executable(kvm
-    ${KVM_SOURCES}
-)
+if(WIN32)
+    list(FILTER KVM_SOURCES EXCLUDE REGEX "kffi_linux\\.cpp$")
+else()
+    list(FILTER KVM_SOURCES EXCLUDE REGEX "kffi_windows\\.cpp$")
+endif()
+
+add_executable(kvm ${KVM_SOURCES})
 
 target_include_directories(kvm PRIVATE
     include
+    ${LIBFFI_INCLUDE_DIRS}
 )
 
-if(WIN32)
-    target_link_libraries(kvm PRIVATE
-        kernel32
-    )
-else()
-    target_include_directories(kvm PRIVATE
-        ${LIBFFI_INCLUDE_DIRS}
-    )
-
+if(NOT WIN32)
     target_link_directories(kvm PRIVATE
         ${LIBFFI_LIBRARY_DIRS}
     )
+endif()
 
-    target_link_libraries(kvm PRIVATE
-        ${LIBFFI_LIBRARIES}
-        Threads::Threads
-        dl
-    )
+target_link_libraries(kvm PRIVATE
+    ${LIBFFI_LIBRARIES}
+    Threads::Threads
+)
+
+if(WIN32)
+    target_link_libraries(kvm PRIVATE kernel32)
+else()
+    target_link_libraries(kvm PRIVATE dl)
 endif()

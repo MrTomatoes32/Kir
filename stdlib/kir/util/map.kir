@@ -1,0 +1,117 @@
+pkg kir.util
+
+pub class Map<K, V> {
+    let keys: K[]
+    let values: V[]
+    let count: int
+    let capacity: int
+
+    Map() {
+        this.capacity = 4
+        this.count = 0
+        this.keys = new K[4]
+        this.values = new V[4]
+    }
+
+    pub fun length(): int {
+        return this.count
+    }
+
+    pub fun isEmpty(): bool {
+        return this.count == 0
+    }
+
+    pub fun containsKey(key: K): bool {
+        return this.indexOf(key) >= 0
+    }
+
+    pub fun put(key: K, value: V) {
+        let index: int = this.indexOf(key)
+
+        if index >= 0 {
+            this.values[index] = value
+            return
+        }
+
+        if this.count == this.capacity {
+            this.grow()
+        }
+
+        this.keys[this.count] = key
+        this.values[this.count] = value
+        this.count += 1
+    }
+
+    pub fun get(key: K, defaultValue: V): V {
+        let index: int = this.indexOf(key)
+
+        if index < 0 {
+            return defaultValue
+        }
+
+        return this.values[index]
+    }
+
+    pub fun remove(key: K): bool {
+        let index: int = this.indexOf(key)
+
+        if index < 0 {
+            return false
+        }
+
+        let i: int = index
+
+        while i < this.count - 1 {
+            this.keys[i] = this.keys[i + 1]
+            this.values[i] = this.values[i + 1]
+            i += 1
+        }
+
+        this.count -= 1
+        return true
+    }
+
+    pub fun clear() {
+        this.count = 0
+    }
+
+    pub fun keyAt(index: int): K {
+        return this.keys[index]
+    }
+
+    pub fun valueAt(index: int): V {
+        return this.values[index]
+    }
+
+    fun indexOf(key: K): int {
+        let i: int = 0
+
+        while i < this.count {
+            if this.keys[i] == key {
+                return i
+            }
+
+            i += 1
+        }
+
+        return -1
+    }
+
+    fun grow() {
+        let newCapacity: int = this.capacity * 2
+        let newKeys: K[] = new K[newCapacity]
+        let newValues: V[] = new V[newCapacity]
+
+        let i: int = 0
+
+        while i < this.count {
+            newKeys[i] = this.keys[i]
+            newValues[i] = this.values[i]
+            i += 1
+        }
+
+        this.keys = newKeys
+        this.values = newValues
+        this.capacity = newCapacity
+    }
+}

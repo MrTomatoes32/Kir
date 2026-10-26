@@ -4141,12 +4141,15 @@ BytecodeGenerator::resolveMethod(
             i < arguments.size();
             ++i
         ) {
-            const Type target =
-                substituteGenericType(
-                    method->parameters[i].type,
+            Type target = method->parameters[i].type;
+
+            if (!objectType.genericArguments.empty()) {
+                target = substituteGenericType(
+                    target,
                     classDeclaration.genericParameters,
                     objectType.genericArguments
                 );
+            }
 
             const ExpressionInfo& argument =
                 arguments[i];
