@@ -1,0 +1,73 @@
+name: Build Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "CMakeLists.txt"
+      - "kirc/**"
+      - "kvm/**"
+      - ".github/workflows/build-linux.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake \
+            g++ \
+            make \
+            pkg-config \
+            libffi-dev
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build kirc and kvm
+        run: |
+          cmake --build build \
+            --target kirc kvm \
+            --parallel 2
+
+      - name: Verify architecture
+        run: |
+          uname -m
+          file build/kirc build/kvm
+
+      - name: Prepare artifacts
+        run: |
+          mkdir -p artifacts
+          cp build/kirc artifacts/kirc-linux-${{ matrix.arch }}
+          cp build/kvm artifacts/kvm-linux-${{ matrix.arch }}
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: kir-linux-${{ matrix.arch }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
