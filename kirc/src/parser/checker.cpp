@@ -1720,6 +1720,54 @@ void TypeChecker::checkExpressionStatement(
                 call->callee.get()
             )
     ) {
+        if (binaryModuleGraph != nullptr) {
+            for (
+                const auto& [modulePath, binaryModule] :
+                *binaryModuleGraph
+            ) {
+                (void)modulePath;
+
+                if (!currentImports.contains(binaryModule.moduleName)) {
+                    continue;
+                }
+
+                bool hasMatchingFunction = false;
+
+                for (const ::FunctionInfo& function : binaryModule.functions) {
+                    if (function.name != identifier->name ||
+                        function.parameterTypes.size() != arguments.size()) {
+                        continue;
+                    }
+
+                    bool matches = true;
+                    for (std::size_t i = 0; i < arguments.size(); ++i) {
+                        if (!isAssignable(function.parameterTypes[i], arguments[i])) {
+                            matches = false;
+                            break;
+                        }
+                    }
+
+                    if (matches) {
+                        hasMatchingFunction = true;
+                        break;
+                    }
+                }
+
+                if (hasMatchingFunction) {
+                    if (!call->typeArguments.empty()) {
+                        error("Generic calls to binary modules are not supported");
+                    }
+
+                    resolveBinaryFunction(
+                        identifier->name,
+                        arguments,
+                        binaryModule.moduleName
+                    );
+                    return;
+                }
+            }
+        }
+
         resolveFunction(
             identifier->name,
             arguments,
@@ -1756,12 +1804,40 @@ void TypeChecker::checkExpressionStatement(
                 module !=
                 currentImportAliases.end()
             ) {
-                resolveFunction(
-                    memberAccess->member,
-                    arguments,
-                    call->typeArguments,
-                    module->second
-                );
+                bool isBinaryModule = false;
+
+                if (binaryModuleGraph != nullptr) {
+                    for (
+                        const auto& [modulePath, binaryModule] :
+                        *binaryModuleGraph
+                    ) {
+                        (void)modulePath;
+
+                        if (
+                            binaryModule.moduleName ==
+                            module->second
+                        ) {
+                            isBinaryModule = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (isBinaryModule) {
+                    resolveBinaryFunction(
+                        memberAccess->member,
+                        arguments,
+                        module->second
+                    );
+                }
+                else {
+                    resolveFunction(
+                        memberAccess->member,
+                        arguments,
+                        call->typeArguments,
+                        module->second
+                    );
+                }
 
                 return;
             }
@@ -5280,6 +5356,67 @@ TypeChecker::checkCallExpression(
                 expression.callee.get()
             )
     ) {
+        if (binaryModuleGraph != nullptr) {
+            for (
+                const auto& [modulePath, binaryModule] :
+                *binaryModuleGraph
+            ) {
+                (void)modulePath;
+
+                if (!currentImports.contains(binaryModule.moduleName)) {
+                    continue;
+                }
+
+                bool hasMatchingFunction = false;
+
+                for (const ::FunctionInfo& candidate : binaryModule.functions) {
+                    if (candidate.name != identifier->name ||
+                        candidate.parameterTypes.size() != arguments.size()) {
+                        continue;
+                    }
+
+                    bool matches = true;
+                    for (std::size_t i = 0; i < arguments.size(); ++i) {
+                        if (!isAssignable(candidate.parameterTypes[i], arguments[i])) {
+                            matches = false;
+                            break;
+                        }
+                    }
+
+                    if (matches) {
+                        hasMatchingFunction = true;
+                        break;
+                    }
+                }
+
+                if (hasMatchingFunction) {
+                    if (!expression.typeArguments.empty()) {
+                        error("Generic calls to binary modules are not supported");
+                    }
+
+                    const ::FunctionInfo& binaryFunction =
+                        resolveBinaryFunction(
+                            identifier->name,
+                            arguments,
+                            binaryModule.moduleName
+                        );
+
+                    if (!binaryFunction.hasReturnType) {
+                        error(
+                            "Function '" + binaryFunction.name +
+                            "' has no return type and cannot be used as an expression"
+                        );
+                    }
+
+                    return {
+                        binaryFunction.returnType,
+                        false,
+                        std::nullopt
+                    };
+                }
+            }
+        }
+
         const FunctionDeclaration& function =
             resolveFunction(
                 identifier->name,

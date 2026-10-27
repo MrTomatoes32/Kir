@@ -470,9 +470,9 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerFunctionsFromProgram =
-        [this, &fillFunctionInfo](const Program& module) {
+        [this, &fillFunctionInfo, &program](const Program& module) {
             auto registerFunctionDeclaration =
-                [this, &module, &fillFunctionInfo](
+                [this, &module, &fillFunctionInfo, &program](
                     const FunctionDeclaration& function
                 ) {
                     if (
@@ -481,6 +481,24 @@ Bytecode BytecodeGenerator::generate(
                         )
                     ) {
                         return;
+                    }
+
+                    if (
+                        &module != &program &&
+                        !function.genericParameters.empty()
+                    ) {
+                        return;
+                    }
+
+                    std::string moduleName;
+
+                    if (&module != &program && moduleGraph != nullptr) {
+                        for (const auto& [modulePath, modulePointer] : *moduleGraph) {
+                            if (modulePointer != nullptr && modulePointer.get() == &module) {
+                                moduleName = graphModuleName(module, modulePath);
+                                break;
+                            }
+                        }
                     }
 
                     if (
@@ -544,8 +562,21 @@ Bytecode BytecodeGenerator::generate(
                         nullptr
                     );
 
-                    info.specializationKey =
-                        function.name;
+                    if (&module == &program) {
+                        info.specializationKey = function.name;
+                    }
+                    else {
+                        std::vector<Type> parameterTypes;
+                        parameterTypes.reserve(function.parameters.size());
+
+                        for (const auto& parameter : function.parameters) {
+                            parameterTypes.push_back(parameter.type);
+                        }
+
+                        info.specializationKey =
+                            moduleName + "::" +
+                            signatureName(function.name, parameterTypes);
+                    }
 
                     bytecode.functions.push_back(
                         std::move(info)
@@ -560,9 +591,19 @@ Bytecode BytecodeGenerator::generate(
                         &function,
                         DeclarationLocation{
                             module.packageName,
-                            ""
+                            moduleName
                         }
                     );
+
+                    if (&module != &program) {
+                        BytecodeImport import;
+                        import.functionIndex = index;
+                        import.moduleName = moduleName;
+                        import.functionName = function.name;
+                        import.ownerClass = function.ownerClass;
+                        import.isConstructor = function.isConstructor;
+                        bytecode.imports.push_back(std::move(import));
+                    }
                 };
 
             for (
@@ -1000,7 +1041,7 @@ Bytecode BytecodeGenerator::generate(
     });
 
     auto generateFunctionsFromProgram =
-        [this](const Program& module) {
+        [this, &program](const Program& module) {
             for (
                 const auto& statement :
                 module.statements
@@ -1011,6 +1052,10 @@ Bytecode BytecodeGenerator::generate(
                     >(statement.get());
 
                 if (function == nullptr) {
+                    continue;
+                }
+
+                if (&module != &program && function->genericParameters.empty()) {
                     continue;
                 }
 
@@ -1252,18 +1297,6 @@ Bytecode BytecodeGenerator::generate(
     generateFunctionsFromProgram(
         program
     );
-    
-    if (moduleGraph != nullptr) {
-        for (const auto& [modulePath, module] : *moduleGraph) {
-            if (module == nullptr || module.get() == &program) {
-                continue;
-            }
-
-            generateFunctionsFromProgram(
-                *module
-            );
-        }
-    }
 
     generateConstructorsFromProgram(
         program
@@ -3362,6 +3395,68 @@ BytecodeGenerator::expressionInfo(
                 const CallExpression*
             >(&expression)
     ) {
+        // Resolve aliased module functions before evaluating the call's
+        // arguments or treating the alias as an ordinary variable.
+        const auto* member =
+            dynamic_cast<const MemberAccessExpression*>(
+                value->callee.get()
+            );
+
+        if (member != nullptr && member->object != nullptr) {
+            if (const auto* alias =
+                    dynamic_cast<const Identifier*>(member->object.get())) {
+                const auto importIt =
+                    currentImportAliases.find(alias->name);
+
+                if (importIt != currentImportAliases.end()) {
+                    const Program& importedModule =
+                        resolveImportedModule(importIt->second);
+
+                    std::vector<ExpressionInfo> arguments;
+                    arguments.reserve(value->arguments.size());
+
+                    for (const auto& argument : value->arguments) {
+                        if (argument == nullptr) {
+                            throw std::runtime_error(
+                                "Function argument cannot be null"
+                            );
+                        }
+                        arguments.push_back(expressionInfo(*argument));
+                    }
+
+                    const FunctionDeclaration& function =
+                        resolveImportedFunction(
+                            importedModule,
+                            member->member,
+                            arguments,
+                            value->typeArguments
+                        );
+
+                    if (!function.hasReturnType) {
+                        throw std::runtime_error(
+                            "Function '" + function.name +
+                            "' has no return type"
+                        );
+                    }
+
+                    Type returnType = function.returnType;
+                    if (!value->typeArguments.empty()) {
+                        returnType = substituteGenericType(
+                            returnType,
+                            function.genericParameters,
+                            value->typeArguments
+                        );
+                    }
+
+                    return {
+                        returnType,
+                        false,
+                        std::nullopt
+                    };
+                }
+            }
+        }
+
         std::vector<ExpressionInfo> arguments;
 
         arguments.reserve(
