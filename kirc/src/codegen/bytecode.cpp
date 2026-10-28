@@ -1020,6 +1020,10 @@ Bytecode BytecodeGenerator::generate(
             const std::string moduleName =
                 graphModuleName(*module, modulePath);
 
+            if (!currentImports.contains(moduleName)) {
+                continue;
+            }
+
             registerClassesFromProgram(*module);
             registerConstructorsFromProgram(*module, moduleName);
             registerEnumsFromProgram(*module);
@@ -1313,6 +1317,13 @@ Bytecode BytecodeGenerator::generate(
     if (moduleGraph != nullptr) {
         for (const auto& [modulePath, module] : *moduleGraph) {
             if (module == nullptr || module.get() == &program) {
+                continue;
+            }
+
+            const std::string moduleName =
+                graphModuleName(*module, modulePath);
+
+            if (!currentImports.contains(moduleName)) {
                 continue;
             }
 

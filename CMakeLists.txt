@@ -8,3 +8,4 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_subdirectory(kirc)
 add_subdirectory(kvm)
+add_subdirectory(kird)

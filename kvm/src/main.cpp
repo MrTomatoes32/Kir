@@ -30,57 +30,70 @@ static std::filesystem::path resolveImportPath(
     const std::filesystem::path& baseDirectory,
     const std::string& moduleName
 ) {
-    std::vector<std::filesystem::path> candidates;
-
     const std::filesystem::path rawPath =
         moduleName;
 
-    if (
-        rawPath.extension() ==
-        ".bkir"
+    std::string slashPath =
+        moduleName;
+
+    for (
+        char& character :
+        slashPath
     ) {
-        candidates.push_back(
-            baseDirectory / rawPath
-        );
-    }
-    else {
-        candidates.push_back(
-            (
-                baseDirectory /
-                rawPath
-            ).replace_extension(
-                ".bkir"
-            )
-        );
-
-        std::string slashPath =
-            moduleName;
-
-        for (
-            char& character :
-            slashPath
-        ) {
-            if (character == '.') {
-                character = '/';
-            }
+        if (character == '.') {
+            character = '/';
         }
+    }
 
-        candidates.push_back(
-            (
-                baseDirectory /
-                slashPath
-            ).replace_extension(
-                ".bkir"
-            )
-        );
+    std::vector<std::filesystem::path> baseDirectories;
 
-        candidates.push_back(
-            baseDirectory /
-            (
-                rawPath.filename().string() +
-                ".bkir"
-            )
-        );
+    for (
+        std::filesystem::path directory = baseDirectory;
+        !directory.empty();
+        directory = directory.parent_path()
+    ) {
+        baseDirectories.push_back(directory);
+
+        if (directory == directory.root_path()) {
+            break;
+        }
+    }
+
+    std::vector<std::filesystem::path> candidates;
+
+    for (const auto& directory : baseDirectories) {
+        if (rawPath.extension() == ".bkir") {
+            candidates.push_back(
+                directory / rawPath
+            );
+        }
+        else {
+            candidates.push_back(
+                (
+                    directory /
+                    rawPath
+                ).replace_extension(
+                    ".bkir"
+                )
+            );
+
+            candidates.push_back(
+                (
+                    directory /
+                    slashPath
+                ).replace_extension(
+                    ".bkir"
+                )
+            );
+
+            candidates.push_back(
+                directory /
+                (
+                    rawPath.filename().string() +
+                    ".bkir"
+                )
+            );
+        }
     }
 
     std::error_code error;

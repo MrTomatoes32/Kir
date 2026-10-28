@@ -199,10 +199,72 @@ std::uint32_t GC::allocateArray(
     array.elementType =
         static_cast<ValueType>(elementType);
 
-    array.elements.resize(
-        size,
-        NullValue{}
-    );
+    RegisterValue defaultValue = NullValue{};
+
+    switch (array.elementType) {
+        case ValueType::Byte:
+            defaultValue = std::int8_t{0};
+            break;
+
+        case ValueType::UByte:
+            defaultValue = std::uint8_t{0};
+            break;
+
+        case ValueType::Short:
+            defaultValue = std::int16_t{0};
+            break;
+
+        case ValueType::UShort:
+            defaultValue = std::uint16_t{0};
+            break;
+
+        case ValueType::Int:
+            defaultValue = std::int64_t{0};
+            break;
+
+        case ValueType::UInt:
+            defaultValue = std::uint32_t{0};
+            break;
+
+        case ValueType::Long:
+            defaultValue = std::int64_t{0};
+            break;
+
+        case ValueType::ULong:
+            defaultValue = std::uint64_t{0};
+            break;
+
+        case ValueType::Size:
+            defaultValue = KirSize{0};
+            break;
+
+        case ValueType::USize:
+            defaultValue = KirUSize{0};
+            break;
+
+        case ValueType::Float:
+            defaultValue = 0.0;
+            break;
+
+        case ValueType::String:
+            defaultValue = std::string{};
+            break;
+
+        case ValueType::Bool:
+            defaultValue = false;
+            break;
+
+        case ValueType::Char:
+            defaultValue = char32_t{0};
+            break;
+
+        case ValueType::Object:
+        case ValueType::Array:
+            defaultValue = NullValue{};
+            break;
+    }
+
+    array.elements.resize(size, defaultValue);
 
     std::uint32_t index;
 
