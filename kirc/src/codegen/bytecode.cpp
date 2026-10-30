@@ -986,6 +986,44 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
+    auto collectClassDeclarationsFromProgram =
+        [this](const Program& module) {
+            for (const auto& statement : module.statements) {
+                const auto* classDeclaration =
+                    dynamic_cast<const ClassDeclaration*>(
+                        statement.get()
+                    );
+
+                if (classDeclaration == nullptr) {
+                    continue;
+                }
+
+                classDeclarations.emplace(
+                    classDeclaration->name,
+                    classDeclaration
+                );
+            }
+        };
+
+    collectClassDeclarationsFromProgram(program);
+
+    if (moduleGraph != nullptr) {
+        for (const auto& [modulePath, module] : *moduleGraph) {
+            if (module == nullptr || module.get() == &program) {
+                continue;
+            }
+
+            const std::string moduleName =
+                graphModuleName(*module, modulePath);
+
+            if (!currentImports.contains(moduleName)) {
+                continue;
+            }
+
+            collectClassDeclarationsFromProgram(*module);
+        }
+    }
+
     registerClassesFromProgram(
         program
     );
@@ -4287,6 +4325,34 @@ BytecodeGenerator::resolveMethod(
                 )
             ) {
                 continue;
+            }
+            
+            if (
+                target.valueType == ValueType::Object &&
+                argument.type.valueType == ValueType::Object &&
+                !target.isArray &&
+                !argument.type.isArray &&
+                target.nullable == argument.type.nullable
+            ) {
+                const ClassDeclaration* argumentClass =
+                    &lookupClass(argument.type.className);
+
+                while (argumentClass->hasBaseClass) {
+                    const ClassDeclaration& baseClass =
+                        lookupClass(argumentClass->baseClassName);
+
+                    if (baseClass.name == target.className) {
+                        ++score;
+                        break;
+                    }
+
+                    argumentClass = &baseClass;
+                }
+
+                if (argumentClass->hasBaseClass ||
+                    argumentClass->name == target.className) {
+                    continue;
+                }
             }
 
             if (

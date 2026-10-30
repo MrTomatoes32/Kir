@@ -39,6 +39,10 @@ public:
     const std::vector<RegisterValue>& getArrayElements(
         const ArrayReference& reference
     ) const;
+    
+    std::string getObjectClassName(
+        const ObjectReference& reference
+    ) const;
 
 private:
     friend class GC;

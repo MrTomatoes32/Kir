@@ -242,6 +242,9 @@ bool isIntegerLiteralInRange(
 void TypeChecker::check(
     const Program& program
 ) {
+    classGenericParameterRegistry.clear();
+    currentClassGenericParameters.clear();
+    currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
     constructors.clear();
@@ -327,6 +330,9 @@ void TypeChecker::check(
         ModuleInfo
     >& binaryModules
 ) {
+    classGenericParameterRegistry.clear();
+    currentClassGenericParameters.clear();
+    currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
     constructors.clear();
@@ -608,6 +614,36 @@ void TypeChecker::collectClasses(
         if (classDeclaration == nullptr) {
             continue;
         }
+
+        // Register all generic parameters before checking classes.
+        GenericParameterTable genericParameters;
+
+        for (
+            const GenericParameter& parameter :
+            classDeclaration->genericParameters
+        ) {
+            if (parameter.name.empty()) {
+                error(
+                    "Generic parameter name cannot be empty"
+                );
+            }
+
+            if (
+                !genericParameters.insert(
+                    parameter.name
+                ).second
+            ) {
+                error(
+                    "Duplicate class generic parameter: " +
+                    parameter.name
+                );
+            }
+        }
+
+        classGenericParameterRegistry.emplace(
+            classDeclaration,
+            genericParameters
+        );
 
         if (
             enums.find(
@@ -2967,19 +3003,6 @@ void TypeChecker::checkClass(
         statement
     );
 
-    for (
-        const GenericParameter& parameter :
-        statement.genericParameters
-    ) {
-        if (
-            parameter.name.empty()
-        ) {
-            error(
-                "Generic parameter name cannot be empty"
-            );
-        }
-    }
-
     if (
         statement.hasBaseClass
     ) {
@@ -3829,6 +3852,16 @@ TypeChecker::checkMemberAccessExpression(
             expression.member +
             "' on nullable object type " +
             typeName(object.type)
+        );
+    }
+    
+    if (object.type.isGenericParameter) {
+        error(
+            "Cannot access field '" +
+            expression.member +
+            "' on generic type '" +
+            object.type.genericParameterName +
+            "'"
         );
     }
 
@@ -8123,30 +8156,26 @@ void TypeChecker::enterClassGenericParameters(
     const ClassDeclaration& classDeclaration
 ) {
     currentClassGenericParameters.clear();
+    currentFunctionGenericParameters.clear();
 
-    for (
-        const GenericParameter& parameter :
-        classDeclaration.genericParameters
+    const auto it =
+        classGenericParameterRegistry.find(
+            &classDeclaration
+        );
+
+    if (
+        it == classGenericParameterRegistry.end()
     ) {
-        if (
-            parameter.name.empty()
-        ) {
-            error(
-                "Generic parameter cannot have an empty name"
-            );
-        }
-
-        if (
-            !currentClassGenericParameters.insert(
-                parameter.name
-            ).second
-        ) {
-            error(
-                "Duplicate class generic parameter: " +
-                parameter.name
-            );
-        }
+        error(
+            "Internal checker error: generic parameters "
+            "were not registered for class '" +
+            classDeclaration.name +
+            "'"
+        );
     }
+
+    currentClassGenericParameters =
+        it->second;
 }
 
 void TypeChecker::enterFunctionGenericParameters(
@@ -8356,7 +8385,7 @@ bool TypeChecker::sameType(
 bool TypeChecker::isAssignable(
     const Type& target,
     const ExpressionInfo& value
-) {
+) const {
     if (value.isNullLiteral) {
         return target.nullable;
     }
@@ -8377,21 +8406,39 @@ bool TypeChecker::isAssignable(
     }
 
     if (
-        isIntegerValueType(
-            target.valueType
-        ) &&
-        !target.nullable &&
+        target.valueType == ValueType::Object &&
+        value.type.valueType == ValueType::Object &&
         !target.isArray &&
-        value.type.valueType ==
-            ValueType::Int &&
-        !value.type.nullable &&
         !value.type.isArray &&
-        value.integerLiteral.has_value()
+        !target.isGenericParameter &&
+        !value.type.isGenericParameter
     ) {
-        return isIntegerLiteralInRange(
-            target.valueType,
-            *value.integerLiteral
-        );
+        if (
+            !target.genericArguments.empty() ||
+            !value.type.genericArguments.empty()
+        ) {
+            return false;
+        }
+
+        const ClassDeclaration* current =
+            &this->lookupClass(
+                value.type.className
+            );
+
+        while (current != nullptr) {
+            if (current->name == target.className) {
+                return true;
+            }
+
+            if (!current->hasBaseClass) {
+                break;
+            }
+
+            current =
+                &this->lookupClass(
+                    current->baseClassName
+                );
+        }
     }
 
     return false;

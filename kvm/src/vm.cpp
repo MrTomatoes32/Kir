@@ -1763,6 +1763,15 @@ const std::vector<RegisterValue>& VM::getArrayElements(
     return getArray(reference).elements;
 }
 
+std::string VM::getObjectClassName(
+    const ObjectReference& reference
+) const {
+    const ObjectInstance& object =
+        getObject(reference);
+
+    return getClass(object.classId).name;
+}
+
 std::size_t VM::getArrayIndex(
     const RegisterValue& value,
     const char* operation

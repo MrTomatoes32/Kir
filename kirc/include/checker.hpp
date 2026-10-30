@@ -145,6 +145,11 @@ private:
 
     GenericParameterTable currentClassGenericParameters;
     GenericParameterTable currentFunctionGenericParameters;
+    
+    std::unordered_map<
+        const ClassDeclaration*,
+        GenericParameterTable
+    > classGenericParameterRegistry;
 
     const std::unordered_map<
         std::string,
@@ -539,10 +544,10 @@ private:
         const Type& right
     );
 
-    static bool isAssignable(
+    bool isAssignable(
         const Type& target,
         const ExpressionInfo& value
-    );
+    ) const;
 
     static bool isByteLiteralInRange(
         const IntegerLiteral& expression

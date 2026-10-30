@@ -1,0 +1,24 @@
+pkg kir.lang
+
+pub extern fun objectHashCode(value: Object): int
+pub extern fun objectEquals(
+    value: Object,
+    other: Object
+): bool
+pub extern fun objectToString(value: Object): string
+
+pub class Object {
+    pub fun hashCode(): int {
+        return objectHashCode(this)
+    }
+
+    pub fun equals(other: Object): bool {
+        return objectEquals(this, other)
+    }
+
+    pub fun toString(): string {
+        return objectToString(this)
+    }
+    
+    Object() {}
+}
