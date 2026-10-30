@@ -3854,27 +3854,28 @@ TypeChecker::checkMemberAccessExpression(
             typeName(object.type)
         );
     }
-    
-    Type resolvedObjectType = resolveType(object.type);
-    
-    if (object.type.isGenericParameter) {
+
+    const Type resolvedObjectType =
+        resolveType(object.type);
+
+    if (resolvedObjectType.isGenericParameter) {
         error(
             "Cannot access field '" +
             expression.member +
             "' on generic type '" +
-            object.type.genericParameterName +
+            resolvedObjectType.genericParameterName +
             "'"
         );
     }
 
     if (
         enums.find(
-            object.type.className
+            resolvedObjectType.className
         ) != enums.end()
     ) {
         const EnumDeclaration& enumDeclaration =
             lookupEnum(
-                object.type.className
+                resolvedObjectType.className
             );
 
         const VariableDeclaration& field =
@@ -3892,7 +3893,7 @@ TypeChecker::checkMemberAccessExpression(
 
     const ClassDeclaration& classDeclaration =
         lookupClass(
-            object.type.className
+            resolvedObjectType.className
         );
 
     const VariableDeclaration& field =
@@ -3905,7 +3906,7 @@ TypeChecker::checkMemberAccessExpression(
         substituteClassGenericType(
             field.type,
             classDeclaration,
-            object.type
+            resolvedObjectType
         );
 
     return {
@@ -5411,6 +5412,7 @@ TypeChecker::checkCallExpression(
                     }
 
                     bool matches = true;
+
                     for (std::size_t i = 0; i < arguments.size(); ++i) {
                         if (!isAssignable(candidate.parameterTypes[i], arguments[i])) {
                             matches = false;
@@ -5895,12 +5897,17 @@ TypeChecker::checkCallExpression(
                 typeName(object.type)
             );
         }
-        
-        Type receiverType = resolveType(object.type);
+
+        Type receiverType =
+            resolveType(
+                object.type
+            );
 
         if (receiverType.isGenericParameter) {
             const ClassDeclaration& objectClass =
-                lookupClass("Object");
+                lookupClass(
+                    "Object"
+                );
 
             const FunctionDeclaration& method =
                 resolveMethod(
@@ -5926,12 +5933,12 @@ TypeChecker::checkCallExpression(
 
         if (
             enums.find(
-                object.type.className
+                receiverType.className
             ) != enums.end()
         ) {
             const EnumDeclaration& enumDeclaration =
                 lookupEnum(
-                    object.type.className
+                    receiverType.className
                 );
 
             resolveEnumMethod(
@@ -5969,7 +5976,7 @@ TypeChecker::checkCallExpression(
                 ) {
                     if (
                         classInfo.name !=
-                        object.type.className
+                        receiverType.className
                     ) {
                         continue;
                     }
@@ -5977,7 +5984,7 @@ TypeChecker::checkCallExpression(
                     if (binaryClass != nullptr) {
                         error(
                             "Ambiguous imported class '" +
-                            object.type.className +
+                            receiverType.className +
                             "'"
                         );
                     }
@@ -6000,7 +6007,7 @@ TypeChecker::checkCallExpression(
                 ) {
                     if (
                         function.ownerClass !=
-                        object.type.className
+                        receiverType.className
                     ) {
                         continue;
                     }
@@ -6047,7 +6054,7 @@ TypeChecker::checkCallExpression(
                     if (selected != nullptr) {
                         error(
                             "Ambiguous method '" +
-                            object.type.className +
+                            receiverType.className +
                             "." +
                             memberAccess->member +
                             "'"
@@ -6061,7 +6068,7 @@ TypeChecker::checkCallExpression(
                 if (selected == nullptr) {
                     error(
                         "No matching method '" +
-                        object.type.className +
+                        receiverType.className +
                         "." +
                         memberAccess->member +
                         "'"
@@ -6084,15 +6091,15 @@ TypeChecker::checkCallExpression(
             }
         }
 
-        Type resolvedObjectType = resolveType(object.type);
-
         const ClassDeclaration& classDeclaration =
-            lookupClass(object.type.className);
+            lookupClass(
+                receiverType.className
+            );
 
         const FunctionDeclaration& method =
             resolveMethod(
                 classDeclaration,
-                object.type,
+                receiverType,
                 memberAccess->member,
                 arguments
             );
@@ -6111,7 +6118,7 @@ TypeChecker::checkCallExpression(
             substituteClassGenericType(
                 method.returnType,
                 classDeclaration,
-                object.type
+                receiverType
             );
 
         return {
@@ -8090,14 +8097,15 @@ void TypeChecker::validateType(
 void TypeChecker::validateGenericArguments(
     const Type& type
 ) const {
-    if (type.className == "K") {
-        error(
-            "DEBUG: validateGenericArguments received K"
-        );
+    const Type resolved =
+        resolveType(type);
+
+    if (resolved.isGenericParameter) {
+        return;
     }
-    
+
     if (
-        type.valueType !=
+        resolved.valueType !=
         ValueType::Object
     ) {
         error(
@@ -8107,34 +8115,32 @@ void TypeChecker::validateGenericArguments(
 
     const ClassDeclaration& classDeclaration =
         lookupClass(
-            type.className
+            resolved.className
         );
 
     if (
         classDeclaration.genericParameters.size() !=
-        type.genericArguments.size()
+        resolved.genericArguments.size()
     ) {
         error(
             "Class '" +
-            type.className +
+            resolved.className +
             "' expects " +
             std::to_string(
                 classDeclaration.genericParameters.size()
             ) +
             " generic argument(s), got " +
             std::to_string(
-                type.genericArguments.size()
+                resolved.genericArguments.size()
             )
         );
     }
 
     for (
         const Type& argument :
-        type.genericArguments
+        resolved.genericArguments
     ) {
-        validateType(
-            argument
-        );
+        validateType(argument);
     }
 }
 

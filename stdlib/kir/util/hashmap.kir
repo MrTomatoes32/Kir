@@ -1,5 +1,7 @@
 pkg kir.util
 
+imp "kir/lang/object"
+
 pub class HashMap<K, V> {
     let keys: K[]
     let values: V[]
@@ -37,10 +39,13 @@ pub class HashMap<K, V> {
         let hash: int = this.hashKey(key)
         let index: int = hash % this.capacity
 
-        while this.states[index] == 1 {
-            if this.hashes[index] == hash && this.keys[index] == key {
-                this.values[index] = value
-                return
+        while this.states[index] != 0 {
+            if this.states[index] == 1 {
+                if this.hashes[index] == hash &&
+                    this.keys[index].equals(key) {
+                    this.values[index] = value
+                    return
+                }
             }
 
             index = (index + 1) % this.capacity
@@ -93,7 +98,8 @@ pub class HashMap<K, V> {
 
         while this.states[index] != 0 {
             if this.states[index] == 1 {
-                if this.hashes[index] == hash && this.keys[index] == key {
+                if this.hashes[index] == hash &&
+                    this.keys[index].equals(key) {
                     return index
                 }
             }
@@ -109,7 +115,7 @@ pub class HashMap<K, V> {
     }
 
     fun hashKey(key: K): int {
-        return 0
+        return key.hashCode()
     }
 
     fun grow() {
