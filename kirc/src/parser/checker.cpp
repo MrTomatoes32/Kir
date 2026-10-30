@@ -3855,6 +3855,8 @@ TypeChecker::checkMemberAccessExpression(
         );
     }
     
+    Type resolvedObjectType = resolveType(object.type);
+    
     if (object.type.isGenericParameter) {
         error(
             "Cannot access field '" +
@@ -5893,6 +5895,34 @@ TypeChecker::checkCallExpression(
                 typeName(object.type)
             );
         }
+        
+        Type receiverType = resolveType(object.type);
+
+        if (receiverType.isGenericParameter) {
+            const ClassDeclaration& objectClass =
+                lookupClass("Object");
+
+            const FunctionDeclaration& method =
+                resolveMethod(
+                    objectClass,
+                    receiverType,
+                    memberAccess->member,
+                    arguments
+                );
+
+            if (!method.hasReturnType) {
+                error(
+                    "Method '" + method.name +
+                    "' has no return type and cannot be used as an expression"
+                );
+            }
+
+            return {
+                method.returnType,
+                false,
+                std::nullopt
+            };
+        }
 
         if (
             enums.find(
@@ -6054,10 +6084,10 @@ TypeChecker::checkCallExpression(
             }
         }
 
+        Type resolvedObjectType = resolveType(object.type);
+
         const ClassDeclaration& classDeclaration =
-            lookupClass(
-                object.type.className
-            );
+            lookupClass(object.type.className);
 
         const FunctionDeclaration& method =
             resolveMethod(
@@ -7603,10 +7633,40 @@ TypeChecker::lookupClass(
         classes.find(name);
 
     if (it == classes.end()) {
-        error(
-            "Unknown class: " +
-            name
-        );
+        std::string debug =
+            "Unknown class: " + name;
+
+        if (currentClass != nullptr) {
+            debug +=
+                "\nCurrent class: " +
+                currentClass->name;
+        }
+
+        if (currentFunction != nullptr) {
+            debug +=
+                "\nCurrent function: " +
+                currentFunction->name;
+        }
+
+        debug += "\nClass generic parameters:";
+
+        for (
+            const std::string& parameter :
+            currentClassGenericParameters
+        ) {
+            debug += " " + parameter;
+        }
+
+        debug += "\nFunction generic parameters:";
+
+        for (
+            const std::string& parameter :
+            currentFunctionGenericParameters
+        ) {
+            debug += " " + parameter;
+        }
+
+        error(debug);
     }
 
     const ClassDeclaration* selected =
@@ -8030,6 +8090,12 @@ void TypeChecker::validateType(
 void TypeChecker::validateGenericArguments(
     const Type& type
 ) const {
+    if (type.className == "K") {
+        error(
+            "DEBUG: validateGenericArguments received K"
+        );
+    }
+    
     if (
         type.valueType !=
         ValueType::Object
