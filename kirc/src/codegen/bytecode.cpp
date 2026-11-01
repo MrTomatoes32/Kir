@@ -1502,6 +1502,93 @@ void BytecodeGenerator::setModuleContext(
     currentImports.clear();
     currentImportAliases.clear();
 
+    std::unordered_set<std::string> expandedModules;
+
+    auto findSourceModule =
+        [this](const std::string& name) -> const Program* {
+            if (moduleGraph == nullptr) {
+                return nullptr;
+            }
+
+            for (
+                const auto& [modulePath, module] :
+                *moduleGraph
+            ) {
+                if (
+                    module == nullptr
+                ) {
+                    continue;
+                }
+
+                if (
+                    graphModuleName(
+                        *module,
+                        modulePath
+                    ) == name
+                ) {
+                    return module.get();
+                }
+            }
+
+            return nullptr;
+        };
+
+    std::function<void(
+        const Program&,
+        const std::string&
+    )> collectTransitiveImports;
+
+    collectTransitiveImports =
+        [this, &expandedModules, &findSourceModule, &collectTransitiveImports](
+            const Program& importedProgram,
+            const std::string& importedModuleName
+        ) {
+            if (
+                !expandedModules.insert(
+                    importedModuleName
+                ).second
+            ) {
+                return;
+            }
+
+            for (
+                const auto& import :
+                importedProgram.imports
+            ) {
+                if (import == nullptr) {
+                    continue;
+                }
+
+                const std::string resolvedModuleName =
+                    resolveImportedModuleName(
+                        import->path
+                    );
+
+                if (resolvedModuleName.empty()) {
+                    throw std::runtime_error(
+                        "Imported module not found: " +
+                        import->path
+                    );
+                }
+
+                currentImports.insert(
+                    resolvedModuleName
+                );
+
+                const Program* dependency =
+                    findSourceModule(
+                        resolvedModuleName
+                    );
+
+                if (dependency != nullptr) {
+                    collectTransitiveImports(
+                        *dependency,
+                        resolvedModuleName
+                    );
+                }
+            }
+        };
+
     for (
         const auto& import :
         program.imports
@@ -1561,6 +1648,18 @@ void BytecodeGenerator::setModuleContext(
             alias,
             resolvedModuleName
         );
+
+        const Program* importedProgram =
+            findSourceModule(
+                resolvedModuleName
+            );
+
+        if (importedProgram != nullptr) {
+            collectTransitiveImports(
+                *importedProgram,
+                resolvedModuleName
+            );
+        }
     }
 }
 

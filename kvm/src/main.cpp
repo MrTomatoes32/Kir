@@ -1,6 +1,7 @@
 #include "vm.hpp"
 #include "decoder.hpp"
 
+#include <charconv>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
@@ -17,6 +18,57 @@ struct LoadedModule {
     Bytecode bytecode;
     std::filesystem::path path;
 };
+
+static constexpr const char* KVM_VERSION = "0.1.0";
+
+static void printHelp() {
+    std::cout
+        << "Kir Virtual Machine (kvm) "
+        << KVM_VERSION
+        << "\n\n"
+        << "Usage:\n"
+        << "  kvm [options] <file.bkir> [args...]\n"
+        << "  kvm -v | --version\n"
+        << "  kvm -h | --help\n\n"
+        << "Options:\n"
+        << "  --word-size=32       Use 32-bit word size\n"
+        << "  --word-size=64       Use 64-bit word size\n"
+        << "  --gc-threshold=N     Collect garbage after N allocations\n"
+        << "  --gc-stress          Collect garbage before every allocation\n"
+        << "  -v, --version        Show VM version\n"
+        << "  -h, --help           Show this help message\n\n"
+        << "Arguments after <file.bkir> are passed to the Kir program.\n";
+}
+
+static bool parsePositiveSize(
+    const std::string& value,
+    std::size_t& result
+) {
+    if (value.empty()) {
+        return false;
+    }
+
+    unsigned long long parsed = 0;
+
+    const auto conversion = std::from_chars(
+        value.data(),
+        value.data() + value.size(),
+        parsed
+    );
+
+    if (
+        conversion.ec != std::errc{} ||
+        conversion.ptr != value.data() + value.size() ||
+        parsed == 0 ||
+        parsed > std::numeric_limits<std::size_t>::max()
+    ) {
+        return false;
+    }
+
+    result = static_cast<std::size_t>(parsed);
+
+    return true;
+}
 
 static std::filesystem::path normalizePath(
     const std::filesystem::path& path
@@ -1125,32 +1177,118 @@ static Bytecode linkBytecode(
 
 int main(int argc, char* argv[]) {
     unsigned int wordSizeBits = sizeof(void*) * 8;
+
+    std::size_t gcThreshold = 1024;
+
+    bool gcStress = false;
+    bool optionsEnded = false;
+
     int argIndex = 1;
 
-    if (
-        argIndex < argc &&
-        std::string(argv[argIndex]) == "--word-size=32"
-    ) {
-        wordSizeBits = 32;
+    std::string path;
+
+    for (; argIndex < argc; ++argIndex) {
+        const std::string argument = argv[argIndex];
+
+        if (!optionsEnded && argument == "--") {
+            optionsEnded = true;
+            continue;
+        }
+
+        if (!optionsEnded) {
+            if (
+                argument == "-h" ||
+                argument == "--help" ||
+                argument == "-help"
+            ) {
+                printHelp();
+                return 0;
+            }
+
+            if (
+                argument == "-v" ||
+                argument == "--version" ||
+                argument == "-version"
+            ) {
+                std::cout
+                    << "Kir Virtual Machine \xC2\xA9 "
+                    << KVM_VERSION
+                    << '\n';
+
+                return 0;
+            }
+
+            if (argument == "--word-size=32") {
+                wordSizeBits = 32;
+                continue;
+            }
+
+            if (argument == "--word-size=64") {
+                wordSizeBits = 64;
+                continue;
+            }
+
+            if (argument == "--gc-stress") {
+                gcStress = true;
+                continue;
+            }
+
+            constexpr const char* gcThresholdPrefix =
+                "--gc-threshold=";
+
+            if (
+                argument.rfind(
+                    gcThresholdPrefix,
+                    0
+                ) == 0
+            ) {
+                const std::string value =
+                    argument.substr(
+                        std::char_traits<char>::length(
+                            gcThresholdPrefix
+                        )
+                    );
+
+                if (
+                    !parsePositiveSize(
+                        value,
+                        gcThreshold
+                    )
+                ) {
+                    std::cerr
+                        << "kvm: invalid GC threshold: "
+                        << value
+                        << '\n';
+
+                    return 1;
+                }
+
+                continue;
+            }
+
+            if (
+                !argument.empty() &&
+                argument[0] == '-'
+            ) {
+                std::cerr
+                    << "kvm: unknown option: "
+                    << argument
+                    << "\nUse 'kvm --help' to see available options.\n";
+
+                return 1;
+            }
+        }
+
+        path = argument;
         ++argIndex;
-    }
-    else if (
-        argIndex < argc &&
-        std::string(argv[argIndex]) == "--word-size=64"
-    ) {
-        wordSizeBits = 64;
-        ++argIndex;
+        break;
     }
 
-    if (argIndex >= argc) {
-        std::cerr
-            << "Usage: kvm [--word-size=32|--word-size=64] "
-            << "<file.bkir> [args...]\n";
-
+    if (path.empty()) {
+        std::cerr << "kvm: no input file specified.\n\n";
+        printHelp();
         return 1;
     }
-
-    const std::string path = argv[argIndex++];
 
     try {
         std::vector<LoadedModule> modules;
@@ -1181,14 +1319,22 @@ int main(int argc, char* argv[]) {
             arguments.emplace_back(argv[i]);
         }
 
-        VM vm(wordSizeBits);
+        VM vm(
+            wordSizeBits,
+            gcThreshold,
+            gcStress
+        );
 
         vm.run(bytecode, arguments);
 
         return 0;
     }
     catch (const std::exception& error) {
-        std::cerr << "kvm: " << error.what() << '\n';
+        std::cerr
+            << "kvm: "
+            << error.what()
+            << '\n';
+
         return 1;
     }
 }

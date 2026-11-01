@@ -10,6 +10,20 @@ GC::GC(VM& vm)
     : vm(vm) {
 }
 
+void GC::setThreshold(std::size_t threshold) {
+    if (threshold == 0) {
+        throw std::invalid_argument(
+            "GC threshold must be greater than zero"
+        );
+    }
+
+    gcThreshold = threshold;
+}
+
+void GC::setStressMode(bool enabled) {
+    stressMode = enabled;
+}
+
 void GC::collect() {
     objectMarks.assign(vm.objects.size(), false);
     arrayMarks.assign(vm.arrays.size(), false);
@@ -23,7 +37,10 @@ void GC::collect() {
 }
 
 void GC::maybeCollect() {
-    if (allocationsSinceGC >= gcThreshold) {
+    if (
+        stressMode ||
+        allocationsSinceGC >= gcThreshold
+    ) {
         collect();
     }
 }
@@ -219,7 +236,7 @@ std::uint32_t GC::allocateArray(
             break;
 
         case ValueType::Int:
-            defaultValue = std::int64_t{0};
+            defaultValue = std::int32_t{0};
             break;
 
         case ValueType::UInt:

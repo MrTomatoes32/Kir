@@ -1,0 +1,25 @@
+imp "kir/os/input"
+imp "kir/io/println"
+imp "kir/lang/int"
+
+fun main() {
+    let first = parseInt(input("Enter the first number: "))
+    let operator = input("Enter an operator: ")
+    let second = parseInt(input("Enter the second number: "))
+
+    if operator == "+" {
+        println(first + second)
+    } else if operator == "-" {
+        println(first - second)
+    } else if operator == "*" {
+        println(first * second)
+    } else if operator == "/" {
+        if second == 0 {
+            println("Error: division by zero")
+        } else {
+            println(first / second)
+        }
+    } else {
+        println("Unknown operator")
+    }
+}

@@ -276,10 +276,19 @@ void BytecodeGenerator::generateVariableDeclaration(
                 : nullptr
         );
 
+    const std::uint8_t variableRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::MOVE,
+        variableRegister,
+        valueRegister
+    });
+
     variables.emplace(
         statement.name,
         VariableInfo{
-            valueRegister,
+            variableRegister,
             variableType
         }
     );

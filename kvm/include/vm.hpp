@@ -25,10 +25,14 @@ struct ArrayInstance {
 class VM {
 public:
     explicit VM(
-        unsigned int wordSizeBits = sizeof(void*) * 8
+        unsigned int wordSizeBits = sizeof(void*) * 8,
+        std::size_t gcThreshold = 1024,
+        bool gcStress = false
     )
         : wordSizeBits(wordSizeBits),
           gc(*this) {
+        gc.setThreshold(gcThreshold);
+        gc.setStressMode(gcStress);
     }
 
     void run(
