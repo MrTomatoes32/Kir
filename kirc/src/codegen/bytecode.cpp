@@ -56,6 +56,55 @@ std::string genericSpecializationName(
     return output.str();
 }
 
+Type makeGenericClassType(
+    const ClassDeclaration& classDeclaration
+) {
+    Type type;
+
+    type.valueType =
+        ValueType::Object;
+
+    type.nullable =
+        false;
+
+    type.isArray =
+        false;
+
+    type.className =
+        classDeclaration.name;
+
+    for (
+        const GenericParameter& parameter :
+        classDeclaration.genericParameters
+    ) {
+        Type genericType;
+
+        genericType.valueType =
+            ValueType::Object;
+
+        genericType.nullable =
+            false;
+
+        genericType.isArray =
+            false;
+
+        genericType.isGenericParameter =
+            true;
+
+        genericType.genericParameterName =
+            parameter.name;
+
+        genericType.className =
+            parameter.name;
+
+        type.genericArguments.push_back(
+            genericType
+        );
+    }
+
+    return type;
+}
+
 std::string graphModuleName(
     const Program& program,
     const std::string& modulePath
@@ -2283,6 +2332,8 @@ void BytecodeGenerator::generateFunction(
     currentEnum =
         enumDeclaration;
 
+    Type thisType;
+
     if (
         classDeclaration != nullptr ||
         enumDeclaration != nullptr
@@ -2290,30 +2341,22 @@ void BytecodeGenerator::generateFunction(
         thisRegister =
             allocateRegister();
 
-        Type thisType;
-
-        thisType.valueType =
-            ValueType::Object;
-
-        thisType.nullable =
-            false;
-
-        thisType.isArray =
-            false;
-
         if (classDeclaration != nullptr) {
-            thisType.className =
-                classDeclaration->name;
-
-            if (
-                genericArguments != nullptr &&
-                !genericArguments->empty()
-            ) {
-                thisType.genericArguments =
-                    *genericArguments;
-            }
+            thisType =
+                makeGenericClassType(
+                    *classDeclaration
+                );
         }
         else {
+            thisType.valueType =
+                ValueType::Object;
+
+            thisType.nullable =
+                false;
+
+            thisType.isArray =
+                false;
+
             thisType.className =
                 enumDeclaration->name;
         }
@@ -2348,6 +2391,20 @@ void BytecodeGenerator::generateFunction(
         Type parameterType =
             parameter.type;
 
+        // Substitute generic class parameters first.
+        if (
+            classDeclaration != nullptr &&
+            !classDeclaration->genericParameters.empty()
+        ) {
+            parameterType =
+                substituteGenericType(
+                    parameterType,
+                    classDeclaration->genericParameters,
+                    thisType.genericArguments
+                );
+        }
+
+        // Then substitute generic method parameters.
         if (
             genericArguments != nullptr &&
             !genericArguments->empty()
@@ -2516,19 +2573,10 @@ void BytecodeGenerator::generateConstructor(
     thisRegister =
         allocateRegister();
 
-    Type thisType;
-
-    thisType.valueType =
-        ValueType::Object;
-
-    thisType.nullable =
-        false;
-
-    thisType.isArray =
-        false;
-
-    thisType.className =
-        classDeclaration.name;
+    Type thisType =
+        makeGenericClassType(
+            classDeclaration
+        );
 
     variables.emplace(
         "this",
@@ -2556,6 +2604,20 @@ void BytecodeGenerator::generateConstructor(
             );
         }
 
+        Type parameterType =
+            parameter.type;
+
+        if (
+            !classDeclaration.genericParameters.empty()
+        ) {
+            parameterType =
+                substituteGenericType(
+                    parameterType,
+                    classDeclaration.genericParameters,
+                    thisType.genericArguments
+                );
+        }
+
         const std::uint8_t parameterRegister =
             allocateRegister();
 
@@ -2563,7 +2625,7 @@ void BytecodeGenerator::generateConstructor(
             parameter.name,
             VariableInfo{
                 parameterRegister,
-                parameter.type
+                parameterType
             }
         );
     }
@@ -3080,24 +3142,26 @@ BytecodeGenerator::expressionInfo(
     ) {
         Type thisType;
 
-        thisType.valueType =
-            ValueType::Object;
-
-        thisType.nullable =
-            false;
-
-        thisType.isArray =
-            false;
-
         if (
             currentClass != nullptr
         ) {
-            thisType.className =
-                currentClass->name;
+            thisType =
+                makeGenericClassType(
+                    *currentClass
+                );
         }
         else if (
             currentEnum != nullptr
         ) {
+            thisType.valueType =
+                ValueType::Object;
+
+            thisType.nullable =
+                false;
+
+            thisType.isArray =
+                false;
+
             thisType.className =
                 currentEnum->name;
         }
@@ -3825,7 +3889,9 @@ BytecodeGenerator::expressionInfo(
 
             const ClassDeclaration& classDeclaration =
                 lookupClass(
-                    object.type.className
+                    object.type.isGenericParameter
+                        ? "Object"
+                        : object.type.className
                 );
 
             const FunctionDeclaration& method =
@@ -4285,14 +4351,18 @@ BytecodeGenerator::resolveMethod(
             i < arguments.size();
             ++i
         ) {
-            Type target = method->parameters[i].type;
+            Type target =
+                method->parameters[i].type;
 
-            if (!objectType.genericArguments.empty()) {
-                target = substituteGenericType(
-                    target,
-                    classDeclaration.genericParameters,
-                    objectType.genericArguments
-                );
+            if (
+                !objectType.genericArguments.empty()
+            ) {
+                target =
+                    substituteGenericType(
+                        target,
+                        classDeclaration.genericParameters,
+                        objectType.genericArguments
+                    );
             }
 
             const ExpressionInfo& argument =
@@ -4326,31 +4396,65 @@ BytecodeGenerator::resolveMethod(
             ) {
                 continue;
             }
-            
+
+            // A generic type parameter is compatible with Object.
             if (
-                target.valueType == ValueType::Object &&
-                argument.type.valueType == ValueType::Object &&
+                target.valueType ==
+                    ValueType::Object &&
+                target.className ==
+                    "Object" &&
+                !target.isArray &&
+                argument.type.valueType ==
+                    ValueType::Object &&
+                argument.type.isGenericParameter &&
+                !argument.type.isArray &&
+                target.nullable ==
+                    argument.type.nullable
+            ) {
+                ++score;
+                continue;
+            }
+
+            if (
+                target.valueType ==
+                    ValueType::Object &&
+                argument.type.valueType ==
+                    ValueType::Object &&
                 !target.isArray &&
                 !argument.type.isArray &&
-                target.nullable == argument.type.nullable
+                target.nullable ==
+                    argument.type.nullable
             ) {
                 const ClassDeclaration* argumentClass =
-                    &lookupClass(argument.type.className);
+                    &lookupClass(
+                        argument.type.className
+                    );
 
-                while (argumentClass->hasBaseClass) {
+                while (
+                    argumentClass->hasBaseClass
+                ) {
                     const ClassDeclaration& baseClass =
-                        lookupClass(argumentClass->baseClassName);
+                        lookupClass(
+                            argumentClass->baseClassName
+                        );
 
-                    if (baseClass.name == target.className) {
+                    if (
+                        baseClass.name ==
+                        target.className
+                    ) {
                         ++score;
                         break;
                     }
 
-                    argumentClass = &baseClass;
+                    argumentClass =
+                        &baseClass;
                 }
 
-                if (argumentClass->hasBaseClass ||
-                    argumentClass->name == target.className) {
+                if (
+                    argumentClass->hasBaseClass ||
+                    argumentClass->name ==
+                        target.className
+                ) {
                     continue;
                 }
             }
@@ -5976,6 +6080,11 @@ Type BytecodeGenerator::substituteGenericType(
     if (
         type.isGenericParameter
     ) {
+        const std::string genericName =
+            !type.genericParameterName.empty()
+                ? type.genericParameterName
+                : type.className;
+
         for (
             std::size_t i = 0;
             i < parameters.size();
@@ -5983,14 +6092,14 @@ Type BytecodeGenerator::substituteGenericType(
         ) {
             if (
                 parameters[i].name ==
-                type.genericParameterName
+                genericName
             ) {
                 if (
                     i >= arguments.size()
                 ) {
                     throw std::runtime_error(
                         "Missing generic argument for parameter '" +
-                        type.genericParameterName +
+                        genericName +
                         "'"
                     );
                 }

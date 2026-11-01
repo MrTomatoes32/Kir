@@ -2933,7 +2933,9 @@ void TypeChecker::checkConstructor(
         statement.parameters
     ) {
         Type currentType =
-            parameter.type;
+            resolveType(
+                parameter.type
+            );
 
         while (currentType.isArray) {
             if (currentType.elementType == nullptr) {
@@ -2948,7 +2950,8 @@ void TypeChecker::checkConstructor(
 
         if (
             currentType.valueType ==
-            ValueType::Object
+                ValueType::Object &&
+            !currentType.isGenericParameter
         ) {
             if (
                 classes.find(
@@ -2968,7 +2971,9 @@ void TypeChecker::checkConstructor(
 
         declareVariable(
             parameter.name,
-            parameter.type
+            resolveType(
+                parameter.type
+            )
         );
     }
 
@@ -3085,7 +3090,9 @@ void TypeChecker::checkClass(
         ) {
             declareVariable(
                 parameter.name,
-                parameter.type
+                resolveType(
+                    parameter.type
+                )
             );
         }
 
@@ -3143,7 +3150,9 @@ void TypeChecker::checkClass(
         ) {
             declareVariable(
                 parameter.name,
-                parameter.type
+                resolveType(
+                    parameter.type
+                )
             );
         }
 
@@ -8454,51 +8463,76 @@ bool TypeChecker::sameType(
     return true;
 }
 
+
 bool TypeChecker::isAssignable(
     const Type& target,
     const ExpressionInfo& value
 ) const {
+    const Type resolvedTarget =
+        resolveType(target);
+
+    const Type resolvedValue =
+        resolveType(value.type);
+
     if (value.isNullLiteral) {
-        return target.nullable;
+        return resolvedTarget.nullable;
     }
 
-    if (
-        target.isGenericParameter
-    ) {
+    if (resolvedTarget.isGenericParameter) {
         return true;
     }
 
     if (
         sameType(
-            target,
-            value.type
+            resolvedTarget,
+            resolvedValue
         )
     ) {
         return true;
     }
 
+    // Any generic object parameter can be passed
+    // to methods accepting the root Object type.
     if (
-        target.valueType == ValueType::Object &&
-        value.type.valueType == ValueType::Object &&
-        !target.isArray &&
-        !value.type.isArray &&
-        !target.isGenericParameter &&
-        !value.type.isGenericParameter
+        resolvedValue.isGenericParameter
+    ) {
+        return (
+            resolvedTarget.valueType ==
+                ValueType::Object &&
+            !resolvedTarget.isArray &&
+            !resolvedTarget.isGenericParameter &&
+            resolvedTarget.className == "Object" &&
+            resolvedTarget.genericArguments.empty()
+        );
+    }
+
+    if (
+        resolvedTarget.valueType ==
+            ValueType::Object &&
+        resolvedValue.valueType ==
+            ValueType::Object &&
+        !resolvedTarget.isArray &&
+        !resolvedValue.isArray &&
+        !resolvedTarget.isGenericParameter &&
+        !resolvedValue.isGenericParameter
     ) {
         if (
-            !target.genericArguments.empty() ||
-            !value.type.genericArguments.empty()
+            !resolvedTarget.genericArguments.empty() ||
+            !resolvedValue.genericArguments.empty()
         ) {
             return false;
         }
 
         const ClassDeclaration* current =
-            &this->lookupClass(
-                value.type.className
+            &lookupClass(
+                resolvedValue.className
             );
 
         while (current != nullptr) {
-            if (current->name == target.className) {
+            if (
+                current->name ==
+                resolvedTarget.className
+            ) {
                 return true;
             }
 
@@ -8507,7 +8541,7 @@ bool TypeChecker::isAssignable(
             }
 
             current =
-                &this->lookupClass(
+                &lookupClass(
                     current->baseClassName
                 );
         }

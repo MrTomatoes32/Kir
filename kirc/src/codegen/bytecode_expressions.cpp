@@ -2829,7 +2829,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         else {
             const ClassDeclaration& classDeclaration =
                 lookupClass(
-                    objectInfo.type.className
+                    objectInfo.type.isGenericParameter
+                        ? "Object"
+                        : objectInfo.type.className
                 );
 
             functionDeclaration =
@@ -3157,7 +3159,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             else {
                 const ClassDeclaration& classDeclaration =
                     lookupClass(
-                        objectInfo.type.className
+                        objectInfo.type.isGenericParameter
+                            ? "Object"
+                            : objectInfo.type.className
                     );
 
                 const FunctionDeclaration& resolved =
@@ -3238,7 +3242,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             const ClassDeclaration& classDeclaration =
                 lookupClass(
-                    objectInfo.type.className
+                    objectInfo.type.isGenericParameter
+                        ? "Object"
+                        : objectInfo.type.className
                 );
 
             functionIndex =

@@ -1,0 +1,5 @@
+imp "kir/io/println"
+
+fun main() {
+    println("hello world")
+}
