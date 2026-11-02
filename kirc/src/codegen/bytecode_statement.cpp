@@ -261,18 +261,66 @@ void BytecodeGenerator::generateVariableDeclaration(
         );
     }
 
-    const Type variableType =
+    Type variableType =
         statement.hasExplicitType
             ? statement.type
             : expressionInfo(
                 *statement.initializer
             ).type;
 
+    if (
+        statement.hasExplicitType &&
+        currentClass != nullptr &&
+        !currentClass->genericParameters.empty()
+    ) {
+        std::vector<Type> genericArguments;
+
+        genericArguments.reserve(
+            currentClass->genericParameters.size()
+        );
+
+        for (
+            const GenericParameter& parameter :
+            currentClass->genericParameters
+        ) {
+            Type genericType;
+
+            genericType.valueType =
+                ValueType::Object;
+
+            genericType.nullable =
+                false;
+
+            genericType.isArray =
+                false;
+
+            genericType.isGenericParameter =
+                true;
+
+            genericType.genericParameterName =
+                parameter.name;
+
+            genericType.className =
+                parameter.name;
+
+            genericArguments.push_back(
+                genericType
+            );
+        }
+
+        variableType =
+            substituteGenericType(
+                variableType,
+                currentClass->genericParameters,
+                genericArguments
+            );
+    }
+
     const std::uint8_t valueRegister =
         generateExpression(
             *statement.initializer,
             statement.hasExplicitType
-                ? &statement.type
+                ? &variableType
                 : nullptr
         );
 
@@ -644,6 +692,25 @@ void BytecodeGenerator::generateAssignment(
             );
     }
 
+    Type fieldType =
+        field->type;
+
+    if (
+        !objectInfo.type.genericArguments.empty()
+    ) {
+        const ClassDeclaration& classDeclaration =
+            lookupClass(
+                objectInfo.type.className
+            );
+
+        fieldType =
+            substituteGenericType(
+                fieldType,
+                classDeclaration.genericParameters,
+                objectInfo.type.genericArguments
+            );
+    }
+
     const std::uint8_t objectRegister =
         generateExpression(
             *memberAccess->object
@@ -657,7 +724,7 @@ void BytecodeGenerator::generateAssignment(
 
         if (
             !isAssignable(
-                field->type,
+                fieldType,
                 valueInfo
             )
         ) {
@@ -669,7 +736,7 @@ void BytecodeGenerator::generateAssignment(
         const std::uint8_t valueRegister =
             generateExpression(
                 *statement.value,
-                &field->type
+                &fieldType
             );
 
         bytecode.instructions.push_back({
@@ -697,7 +764,7 @@ void BytecodeGenerator::generateAssignment(
     const std::uint8_t rightRegister =
         generateExpression(
             *statement.value,
-            &field->type
+            &fieldType
         );
 
     const std::uint8_t destination =

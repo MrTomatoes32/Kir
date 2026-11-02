@@ -3617,10 +3617,14 @@ BytecodeGenerator::expressionInfo(
         if (member != nullptr && member->object != nullptr) {
             if (const auto* alias =
                     dynamic_cast<const Identifier*>(member->object.get())) {
+                const auto variableIt =
+                    variables.find(alias->name);
+    
                 const auto importIt =
                     currentImportAliases.find(alias->name);
 
-                if (importIt != currentImportAliases.end()) {
+                if (variableIt == variables.end() &&
+                    importIt != currentImportAliases.end()) {
                     const Program& importedModule =
                         resolveImportedModule(importIt->second);
 
