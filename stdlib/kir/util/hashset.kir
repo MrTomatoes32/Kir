@@ -1,0 +1,174 @@
+pkg kir.util
+
+imp "kir/lang/object"
+
+pub class HashSet<T> {
+    let items: T[]
+    let hashes: int[]
+    let states: int[]
+    let count: int
+    let capacity: int
+    let usedCount: int
+
+    HashSet() {
+        this.capacity = 16
+        this.count = 0
+        this.usedCount = 0
+        this.items = new T[16]
+        this.hashes = new int[16]
+        this.states = new int[16]
+    }
+
+    pub fun length(): int {
+        return this.count
+    }
+
+    pub fun isEmpty(): bool {
+        return this.count == 0
+    }
+
+    pub fun contains(value: T): bool {
+        return this.findIndex(value) >= 0
+    }
+
+    pub fun add(value: T): bool {
+        if (this.usedCount * 4 >= this.capacity * 3) {
+            this.grow()
+        }
+
+        let hash: int = value.hashCode()
+        let index: int = hash % this.capacity
+
+        if index < 0 {
+            index += this.capacity
+        }
+
+        let firstDeleted: int = -1
+
+        while this.states[index] != 0 {
+            if this.states[index] == 1 {
+                if this.hashes[index] == hash &&
+                    this.items[index].equals(value) {
+                    return false
+                }
+            } else if firstDeleted < 0 {
+                firstDeleted = index
+            }
+
+            index = (index + 1) % this.capacity
+        }
+
+        if firstDeleted >= 0 {
+            index = firstDeleted
+        } else {
+            this.usedCount += 1
+        }
+
+        this.items[index] = value
+        this.hashes[index] = hash
+        this.states[index] = 1
+        this.count += 1
+
+        return true
+    }
+
+    pub fun remove(value: T): bool {
+        let index: int = this.findIndex(value)
+
+        if index < 0 {
+            return false
+        }
+
+        this.states[index] = 2
+        this.count -= 1
+
+        return true
+    }
+
+    pub fun clear() {
+        let i: int = 0
+
+        while i < this.capacity {
+            this.states[i] = 0
+            i += 1
+        }
+
+        this.count = 0
+        this.usedCount = 0
+    }
+
+    fun findIndex(value: T): int {
+        let hash: int = value.hashCode()
+        let index: int = hash % this.capacity
+
+        if index < 0 {
+            index += this.capacity
+        }
+
+        let start: int = index
+
+        while this.states[index] != 0 {
+            if this.states[index] == 1 {
+                if this.hashes[index] == hash &&
+                    this.items[index].equals(value) {
+                    return index
+                }
+            }
+
+            index = (index + 1) % this.capacity
+
+            if index == start {
+                return -1
+            }
+        }
+
+        return -1
+    }
+
+    fun grow() {
+        let oldItems: T[] = this.items
+        let oldHashes: int[] = this.hashes
+        let oldStates: int[] = this.states
+        let oldCapacity: int = this.capacity
+
+        this.capacity = oldCapacity * 2
+        this.items = new T[this.capacity]
+        this.hashes = new int[this.capacity]
+        this.states = new int[this.capacity]
+
+        this.count = 0
+        this.usedCount = 0
+
+        let i: int = 0
+
+        while i < oldCapacity {
+            if oldStates[i] == 1 {
+                this.insertRehashed(
+                    oldItems[i],
+                    oldHashes[i]
+                )
+            }
+
+            i += 1
+        }
+    }
+
+    fun insertRehashed(value: T, hash: int) {
+        let index: int = hash % this.capacity
+
+        if index < 0 {
+            index += this.capacity
+        }
+
+        while this.states[index] == 1 {
+            index = (index + 1) % this.capacity
+        }
+
+        this.items[index] = value
+        this.hashes[index] = hash
+        this.states[index] = 1
+
+        this.count += 1
+        this.usedCount += 1
+    }
+}

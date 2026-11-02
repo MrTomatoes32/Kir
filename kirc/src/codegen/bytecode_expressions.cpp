@@ -1982,8 +1982,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             expression.callee.get()
         );
 
-    bool isImportedCall =
-        false;
+    bool isImportedCall = false;
 
     std::string importedModuleName;
 
@@ -1993,23 +1992,25 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     ) {
         if (
             const auto* identifier =
-                dynamic_cast<
-                    const Identifier*
-                >(
+                dynamic_cast<const Identifier*>(
                     member->object.get()
                 )
         ) {
+            const auto variableIt =
+                variables.find(
+                    identifier->name
+                );
+
             const auto importIt =
                 currentImportAliases.find(
                     identifier->name
                 );
 
             if (
-                importIt !=
-                currentImportAliases.end()
+                variableIt == variables.end() &&
+                importIt != currentImportAliases.end()
             ) {
-                isImportedCall =
-                    true;
+                isImportedCall = true;
 
                 importedModuleName =
                     importIt->second;
