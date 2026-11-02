@@ -1831,14 +1831,30 @@ void TypeChecker::checkExpressionStatement(
                     memberAccess->object.get()
                 )
         ) {
+            bool isLocalVariable = false;
+
+            for (
+                auto scope = scopes.rbegin();
+                scope != scopes.rend();
+                ++scope
+            ) {
+                if (
+                    scope->find(identifier->name) !=
+                    scope->end()
+                ) {
+                    isLocalVariable = true;
+                    break;
+                }
+            }
+
             const auto module =
                 currentImportAliases.find(
                     identifier->name
                 );
 
             if (
-                module !=
-                currentImportAliases.end()
+                !isLocalVariable &&
+                module != currentImportAliases.end()
             ) {
                 bool isBinaryModule = false;
 

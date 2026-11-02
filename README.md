@@ -136,7 +136,6 @@ Replace `/path/to/Kir` with the actual path to your Kir installation.
 | Operating System | x86_64 | arm64 | i686 | arm |
 |---|---|---|---|---|
 | linux | 🟡 | 🟡 | ⚪ | ⚪ |
-| android | ⚪ | 🟡 | ⚪ | 🟡 |
 | windows | 🟡 | ⚪ | ⚪ | ⚪ |
 | macOS | ⚪ | ⚪ | ⚪ | ⚪ |
 | freeBSD | ⚪️ | ⚪️ | ⚪️ | ⚪️ |
@@ -147,6 +146,8 @@ Replace `/path/to/Kir` with the actual path to your Kir installation.
 Create a file named `main.kir`:
 
 ```kir
+imp "kir/io/println"
+
 fun main() {
     println("Hello, World!")
 }
