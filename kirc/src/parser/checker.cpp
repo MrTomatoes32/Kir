@@ -2590,125 +2590,26 @@ void TypeChecker::checkIf(
 
     if (
         condition.isNullLiteral ||
-        condition.type.valueType !=
-            ValueType::Bool ||
-        condition.type.nullable
+        condition.type.valueType != ValueType::Bool ||
+        condition.type.nullable ||
+        condition.type.isArray
     ) {
         error(
             "If condition must have type bool"
         );
     }
 
-    std::string checkedVariable;
-    bool nonNullInThen = false;
-    bool hasSmartCast = false;
-
-    const auto* comparison =
-        dynamic_cast<const ComparisonExpression*>(
-            statement.condition.get()
+    const ConditionFacts facts =
+        collectConditionFacts(
+            *statement.condition
         );
-
-    if (
-        comparison != nullptr &&
-        (
-            comparison->operatorType ==
-                ComparisonOperator::Equal ||
-            comparison->operatorType ==
-                ComparisonOperator::NotEqual
-        )
-    ) {
-        const Identifier* identifier = nullptr;
-        bool comparesWithNull = false;
-
-        if (
-            dynamic_cast<const Identifier*>(
-                comparison->left.get()
-            ) != nullptr &&
-            dynamic_cast<const NullLiteral*>(
-                comparison->right.get()
-            ) != nullptr
-        ) {
-            identifier =
-                dynamic_cast<const Identifier*>(
-                    comparison->left.get()
-                );
-
-            comparesWithNull = true;
-        }
-        else if (
-            dynamic_cast<const NullLiteral*>(
-                comparison->left.get()
-            ) != nullptr &&
-            dynamic_cast<const Identifier*>(
-                comparison->right.get()
-            ) != nullptr
-        ) {
-            identifier =
-                dynamic_cast<const Identifier*>(
-                    comparison->right.get()
-                );
-
-            comparesWithNull = true;
-        }
-
-        if (
-            comparesWithNull &&
-            identifier != nullptr
-        ) {
-            for (
-                std::size_t i = scopes.size();
-                i > 0;
-                --i
-            ) {
-                const auto variable =
-                    scopes[i - 1].find(
-                        identifier->name
-                    );
-
-                if (
-                    variable == scopes[i - 1].end()
-                ) {
-                    continue;
-                }
-
-                if (variable->second.nullable) {
-                    checkedVariable =
-                        identifier->name;
-
-                    nonNullInThen =
-                        comparison->operatorType ==
-                        ComparisonOperator::NotEqual;
-
-                    hasSmartCast = true;
-                }
-
-                break;
-            }
-        }
-    }
 
     pushScope();
     smartCastScopes.emplace_back();
 
-    if (
-        hasSmartCast &&
-        nonNullInThen
-    ) {
-        Type narrowedType =
-            lookupVariable(
-                checkedVariable
-            );
-
-        narrowedType.nullable = false;
-
-        smartCastScopes.back().emplace(
-            checkedVariable,
-            SmartCastInfo{
-                narrowedType,
-                scopes.size() - 2
-            }
-        );
-    }
+    applySmartCastFacts(
+        facts.whenTrue
+    );
 
     for (
         const std::unique_ptr<Statement>& bodyStatement :
@@ -2722,49 +2623,73 @@ void TypeChecker::checkIf(
     smartCastScopes.pop_back();
     popScope();
 
+    const bool hasAlternative =
+        !statement.elseIfBranches.empty() ||
+        !statement.elseBranch.empty();
+
+    if (!hasAlternative) {
+        return;
+    }
+
+    pushScope();
+    smartCastScopes.emplace_back();
+
+    SmartCastTable falsePathFacts =
+        facts.whenFalse;
+
     for (
         const std::unique_ptr<IfStatement>& elseIf :
         statement.elseIfBranches
     ) {
-        checkIf(*elseIf);
-    }
+        if (elseIf == nullptr) {
+            error(
+                "Invalid else-if branch"
+            );
+        }
 
-    if (!statement.elseBranch.empty()) {
-        pushScope();
-        smartCastScopes.emplace_back();
+        ConditionFacts elseIfFacts;
 
-        if (
-            hasSmartCast &&
-            !nonNullInThen
-        ) {
-            Type narrowedType =
-                lookupVariable(
-                    checkedVariable
+        if (elseIf->condition != nullptr) {
+            elseIfFacts =
+                collectConditionFacts(
+                    *elseIf->condition
                 );
-
-            narrowedType.nullable = false;
-
-            smartCastScopes.back().emplace(
-                checkedVariable,
-                SmartCastInfo{
-                    narrowedType,
-                    scopes.size() - 2
-                }
-            );
         }
 
-        for (
-            const std::unique_ptr<Statement>& bodyStatement :
-            statement.elseBranch
-        ) {
-            checkStatement(
-                *bodyStatement
-            );
-        }
+        smartCastScopes.back().clear();
 
-        smartCastScopes.pop_back();
-        popScope();
+        applySmartCastFacts(
+            falsePathFacts
+        );
+
+        checkIf(
+            *elseIf
+        );
+
+        falsePathFacts =
+            mergeSmartCastFacts(
+                falsePathFacts,
+                elseIfFacts.whenFalse
+            );
     }
+
+    smartCastScopes.back().clear();
+
+    applySmartCastFacts(
+        falsePathFacts
+    );
+
+    for (
+        const std::unique_ptr<Statement>& bodyStatement :
+        statement.elseBranch
+    ) {
+        checkStatement(
+            *bodyStatement
+        );
+    }
+
+    smartCastScopes.pop_back();
+    popScope();
 }
 
 void TypeChecker::checkWhile(
@@ -2783,105 +2708,26 @@ void TypeChecker::checkWhile(
 
     if (
         condition.isNullLiteral ||
-        condition.type.valueType !=
-            ValueType::Bool ||
-        condition.type.nullable
+        condition.type.valueType != ValueType::Bool ||
+        condition.type.nullable ||
+        condition.type.isArray
     ) {
         error(
             "While condition must have type bool"
         );
     }
 
-    std::string checkedVariable;
-    bool hasSmartCast = false;
-
-    const auto* comparison =
-        dynamic_cast<const ComparisonExpression*>(
-            statement.condition.get()
+    const ConditionFacts facts =
+        collectConditionFacts(
+            *statement.condition
         );
-
-    if (
-        comparison != nullptr &&
-        comparison->operatorType ==
-            ComparisonOperator::NotEqual
-    ) {
-        const Identifier* identifier = nullptr;
-
-        if (
-            dynamic_cast<const Identifier*>(
-                comparison->left.get()
-            ) != nullptr &&
-            dynamic_cast<const NullLiteral*>(
-                comparison->right.get()
-            ) != nullptr
-        ) {
-            identifier =
-                dynamic_cast<const Identifier*>(
-                    comparison->left.get()
-                );
-        }
-        else if (
-            dynamic_cast<const NullLiteral*>(
-                comparison->left.get()
-            ) != nullptr &&
-            dynamic_cast<const Identifier*>(
-                comparison->right.get()
-            ) != nullptr
-        ) {
-            identifier =
-                dynamic_cast<const Identifier*>(
-                    comparison->right.get()
-                );
-        }
-
-        if (identifier != nullptr) {
-            for (
-                std::size_t i = scopes.size();
-                i > 0;
-                --i
-            ) {
-                const auto variable =
-                    scopes[i - 1].find(
-                        identifier->name
-                    );
-
-                if (
-                    variable == scopes[i - 1].end()
-                ) {
-                    continue;
-                }
-
-                if (variable->second.nullable) {
-                    checkedVariable =
-                        identifier->name;
-
-                    hasSmartCast = true;
-                }
-
-                break;
-            }
-        }
-    }
 
     pushScope();
     smartCastScopes.emplace_back();
 
-    if (hasSmartCast) {
-        Type narrowedType =
-            lookupVariable(
-                checkedVariable
-            );
-
-        narrowedType.nullable = false;
-
-        smartCastScopes.back().emplace(
-            checkedVariable,
-            SmartCastInfo{
-                narrowedType,
-                scopes.size() - 2
-            }
-        );
-    }
+    applySmartCastFacts(
+        facts.whenTrue
+    );
 
     for (
         const std::unique_ptr<Statement>& bodyStatement :
@@ -5346,24 +5192,63 @@ TypeChecker::ExpressionInfo
 TypeChecker::checkLogicalExpression(
     const LogicalExpression& expression
 ) {
+    if (
+        expression.left == nullptr ||
+        expression.right == nullptr
+    ) {
+        error(
+            "Logical expression requires two operands"
+        );
+    }
+
     const ExpressionInfo left =
         checkExpression(
             *expression.left
         );
+
+    if (
+        left.isNullLiteral ||
+        left.type.valueType != ValueType::Bool ||
+        left.type.nullable ||
+        left.type.isArray
+    ) {
+        error(
+            "Logical operands must have type bool"
+        );
+    }
+
+    const ConditionFacts leftFacts =
+        collectConditionFacts(
+            *expression.left
+        );
+
+    smartCastScopes.emplace_back();
+
+    if (
+        expression.operatorType ==
+        LogicalOperator::And
+    ) {
+        applySmartCastFacts(
+            leftFacts.whenTrue
+        );
+    }
+    else {
+        applySmartCastFacts(
+            leftFacts.whenFalse
+        );
+    }
 
     const ExpressionInfo right =
         checkExpression(
             *expression.right
         );
 
+    smartCastScopes.pop_back();
+
     if (
-        left.isNullLiteral ||
         right.isNullLiteral ||
-        left.type.valueType != ValueType::Bool ||
         right.type.valueType != ValueType::Bool ||
-        left.type.nullable ||
         right.type.nullable ||
-        left.type.isArray ||
         right.type.isArray
     ) {
         error(
@@ -5398,9 +5283,9 @@ TypeChecker::checkUnaryExpression(
 
     if (
         expression.operatorType ==
-        UnaryOperator::Increment ||
+            UnaryOperator::Increment ||
         expression.operatorType ==
-        UnaryOperator::Decrement
+            UnaryOperator::Decrement
     ) {
         if (
             operand.isNullLiteral ||
@@ -5428,6 +5313,17 @@ TypeChecker::checkUnaryExpression(
         ) {
             error(
                 "++ and -- require a modifiable variable, field, or array element"
+            );
+        }
+
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    expression.operand.get()
+                )
+        ) {
+            invalidateSmartCast(
+                identifier->name
             );
         }
 
@@ -5499,8 +5395,7 @@ TypeChecker::checkUnaryExpression(
                 !isIntegerValueType(
                     operand.type.valueType
                 ) &&
-                operand.type.valueType !=
-                    ValueType::Float
+                operand.type.valueType != ValueType::Float
             )
         ) {
             error(
@@ -5527,8 +5422,7 @@ TypeChecker::checkUnaryExpression(
                 !isSignedIntegerValueType(
                     operand.type.valueType
                 ) &&
-                operand.type.valueType !=
-                    ValueType::Float
+                operand.type.valueType != ValueType::Float
             )
         ) {
             error(
@@ -8626,6 +8520,516 @@ void TypeChecker::invalidateSmartCast(
         smartCastScopes
     ) {
         scope.erase(name);
+    }
+}
+
+TypeChecker::SmartCastTable
+TypeChecker::mergeSmartCastFacts(
+    const SmartCastTable& left,
+    const SmartCastTable& right
+) const {
+    SmartCastTable result = left;
+
+    for (
+        const auto& [name, incoming] :
+        right
+    ) {
+        const auto existing =
+            result.find(name);
+
+        if (existing == result.end()) {
+            result.emplace(
+                name,
+                incoming
+            );
+
+            continue;
+        }
+
+        if (
+            existing->second.scopeIndex !=
+            incoming.scopeIndex
+        ) {
+            result.erase(existing);
+            continue;
+        }
+
+        const ExpressionInfo incomingValue{
+            incoming.type,
+            false,
+            std::nullopt
+        };
+
+        const ExpressionInfo existingValue{
+            existing->second.type,
+            false,
+            std::nullopt
+        };
+
+        if (
+            isAssignable(
+                existing->second.type,
+                incomingValue
+            )
+        ) {
+            existing->second = incoming;
+        }
+        else if (
+            isAssignable(
+                incoming.type,
+                existingValue
+            )
+        ) { // lol }
+        else {
+            result.erase(existing);
+        }
+    }
+
+    return result;
+}
+
+TypeChecker::SmartCastTable
+TypeChecker::intersectSmartCastFacts(
+    const SmartCastTable& left,
+    const SmartCastTable& right
+) const {
+    SmartCastTable result;
+
+    for (
+        const auto& [name, leftInfo] :
+        left
+    ) {
+        const auto rightIt =
+            right.find(name);
+
+        if (rightIt == right.end()) {
+            continue;
+        }
+
+        const SmartCastInfo& rightInfo =
+            rightIt->second;
+
+        if (
+            leftInfo.scopeIndex !=
+            rightInfo.scopeIndex
+        ) {
+            continue;
+        }
+
+        const ExpressionInfo rightValue{
+            rightInfo.type,
+            false,
+            std::nullopt
+        };
+
+        const ExpressionInfo leftValue{
+            leftInfo.type,
+            false,
+            std::nullopt
+        };
+
+        if (
+            isAssignable(
+                leftInfo.type,
+                rightValue
+            )
+        ) {
+            result.emplace(
+                name,
+                leftInfo
+            );
+        }
+        else if (
+            isAssignable(
+                rightInfo.type,
+                leftValue
+            )
+        ) {
+            result.emplace(
+                name,
+                rightInfo
+            );
+        }
+    }
+
+    return result;
+}
+
+TypeChecker::ConditionFacts
+TypeChecker::collectConditionFacts(
+    const Expression& expression
+) const {
+    ConditionFacts facts;
+
+    const auto findScopedVariable =
+        [this](const std::string& name)
+            -> std::optional<SmartCastInfo> {
+
+        for (
+            std::size_t i = scopes.size();
+            i > 0;
+            --i
+        ) {
+            const auto variable =
+                scopes[i - 1].find(name);
+
+            if (
+                variable != scopes[i - 1].end()
+            ) {
+                return SmartCastInfo{
+                    variable->second,
+                    i - 1
+                };
+            }
+        }
+
+        return std::nullopt;
+    };
+
+    if (
+        const auto* unary =
+            dynamic_cast<const UnaryExpression*>(
+                &expression
+            )
+    ) {
+        if (
+            unary->operatorType ==
+            UnaryOperator::Not
+        ) {
+            if (unary->operand == nullptr) {
+                return facts;
+            }
+
+            const ConditionFacts operandFacts =
+                collectConditionFacts(
+                    *unary->operand
+                );
+
+            facts.whenTrue =
+                operandFacts.whenFalse;
+
+            facts.whenFalse =
+                operandFacts.whenTrue;
+
+            return facts;
+        }
+    }
+
+    if (
+        const auto* logical =
+            dynamic_cast<const LogicalExpression*>(
+                &expression
+            )
+    ) {
+        if (
+            logical->left == nullptr ||
+            logical->right == nullptr
+        ) {
+            return facts;
+        }
+
+        const ConditionFacts leftFacts =
+            collectConditionFacts(
+                *logical->left
+            );
+
+        const ConditionFacts rightFacts =
+            collectConditionFacts(
+                *logical->right
+            );
+
+        if (
+            logical->operatorType ==
+            LogicalOperator::And
+        ) {
+            facts.whenTrue =
+                mergeSmartCastFacts(
+                    leftFacts.whenTrue,
+                    rightFacts.whenTrue
+                );
+
+            facts.whenFalse =
+                intersectSmartCastFacts(
+                    leftFacts.whenFalse,
+                    rightFacts.whenFalse
+                );
+        }
+        else {
+            facts.whenTrue =
+                intersectSmartCastFacts(
+                    leftFacts.whenTrue,
+                    rightFacts.whenTrue
+                );
+
+            facts.whenFalse =
+                mergeSmartCastFacts(
+                    leftFacts.whenFalse,
+                    rightFacts.whenFalse
+                );
+        }
+
+        return facts;
+    }
+
+    if (
+        const auto* comparison =
+            dynamic_cast<const ComparisonExpression*>(
+                &expression
+            )
+    ) {
+        if (
+            comparison->operatorType !=
+                ComparisonOperator::Equal &&
+            comparison->operatorType !=
+                ComparisonOperator::NotEqual
+        ) {
+            return facts;
+        }
+
+        const Identifier* identifier =
+            nullptr;
+
+        if (
+            dynamic_cast<const Identifier*>(
+                comparison->left.get()
+            ) != nullptr &&
+            dynamic_cast<const NullLiteral*>(
+                comparison->right.get()
+            ) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(
+                    comparison->left.get()
+                );
+        }
+        else if (
+            dynamic_cast<const NullLiteral*>(
+                comparison->left.get()
+            ) != nullptr &&
+            dynamic_cast<const Identifier*>(
+                comparison->right.get()
+            ) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(
+                    comparison->right.get()
+                );
+        }
+
+        if (identifier == nullptr) {
+            return facts;
+        }
+
+        const auto variable =
+            findScopedVariable(
+                identifier->name
+            );
+
+        if (
+            !variable.has_value() ||
+            !variable->type.nullable
+        ) {
+            return facts;
+        }
+
+        Type narrowedType =
+            variable->type;
+
+        narrowedType.nullable = false;
+
+        const SmartCastInfo smartCast{
+            narrowedType,
+            variable->scopeIndex
+        };
+
+        if (
+            comparison->operatorType ==
+            ComparisonOperator::NotEqual
+        ) {
+            facts.whenTrue.emplace(
+                identifier->name,
+                smartCast
+            );
+        }
+        else {
+            facts.whenFalse.emplace(
+                identifier->name,
+                smartCast
+            );
+        }
+
+        return facts;
+    }
+
+    if (
+        const auto* isExpression =
+            dynamic_cast<const IsExpression*>(
+                &expression
+            )
+    ) {
+        if (isExpression->value == nullptr) {
+            return facts;
+        }
+
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                isExpression->value.get()
+            );
+
+        if (identifier == nullptr) {
+            return facts;
+        }
+
+        const auto variable =
+            findScopedVariable(
+                identifier->name
+            );
+
+        if (!variable.has_value()) {
+            return facts;
+        }
+
+        if (
+            variable->type.valueType !=
+                ValueType::Object ||
+            variable->type.isArray ||
+            variable->type.isGenericParameter
+        ) {
+            return facts;
+        }
+
+        Type narrowedType =
+            resolveType(
+                isExpression->type
+            );
+
+        if (
+            narrowedType.valueType !=
+                ValueType::Object ||
+            narrowedType.isArray ||
+            narrowedType.isGenericParameter
+        ) {
+            return facts;
+        }
+
+        if (
+            classes.find(
+                narrowedType.className
+            ) == classes.end()
+        ) {
+            return facts;
+        }
+
+        narrowedType.nullable = false;
+
+        facts.whenTrue.emplace(
+            identifier->name,
+            SmartCastInfo{
+                narrowedType,
+                variable->scopeIndex
+            }
+        );
+
+        return facts;
+    }
+
+    return facts;
+}
+
+void TypeChecker::applySmartCastFacts(
+    const SmartCastTable& facts
+) {
+    if (smartCastScopes.empty()) {
+        error(
+            "Internal checker error: "
+            "Smart Cast scope is missing"
+        );
+    }
+
+    for (
+        const auto& [name, fact] :
+        facts
+    ) {
+        if (
+            fact.scopeIndex >= scopes.size()
+        ) {
+            continue;
+        }
+
+        const auto variable =
+            scopes[fact.scopeIndex].find(
+                name
+            );
+
+        if (
+            variable == scopes[fact.scopeIndex].end()
+        ) {
+            continue;
+        }
+
+        SmartCastInfo effective =
+            fact;
+
+        bool compatible = true;
+
+        for (
+            const SmartCastTable& activeScope :
+            smartCastScopes
+        ) {
+            const auto existing =
+                activeScope.find(name);
+
+            if (
+                existing == activeScope.end() ||
+                existing->second.scopeIndex !=
+                    fact.scopeIndex
+            ) {
+                continue;
+            }
+
+            const ExpressionInfo incomingValue{
+                effective.type,
+                false,
+                std::nullopt
+            };
+
+            const ExpressionInfo existingValue{
+                existing->second.type,
+                false,
+                std::nullopt
+            };
+
+            if (
+                isAssignable(
+                    existing->second.type,
+                    incomingValue
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                isAssignable(
+                    effective.type,
+                    existingValue
+                )
+            ) {
+                effective =
+                    existing->second;
+
+                continue;
+            }
+
+            compatible = false;
+            break;
+        }
+
+        if (compatible) {
+            smartCastScopes.back().insert_or_assign(
+                name,
+                effective
+            );
+        }
     }
 }
 

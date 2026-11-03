@@ -46,6 +46,11 @@ private:
 
     using SmartCastTable =
         std::unordered_map<std::string, SmartCastInfo>;
+        
+    struct ConditionFacts {
+        SmartCastTable whenTrue;
+        SmartCastTable whenFalse;
+    };
 
     struct DeclarationLocation {
         std::string packageName;
@@ -551,6 +556,24 @@ private:
 
     void invalidateSmartCast(
         const std::string& name
+    );
+
+    ConditionFacts collectConditionFacts(
+        const Expression& expression
+    ) const;
+
+    SmartCastTable mergeSmartCastFacts(
+        const SmartCastTable& left,
+        const SmartCastTable& right
+    ) const;
+
+    SmartCastTable intersectSmartCastFacts(
+        const SmartCastTable& left,
+        const SmartCastTable& right
+    ) const;
+
+    void applySmartCastFacts(
+        const SmartCastTable& facts
     );
 
     static bool sameType(
