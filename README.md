@@ -1,7 +1,7 @@
 ## Kir
 
 <p align="center">
-  <img src="images/logo.png" width="64" alt="Kir logo">
+  <img src="images/logo.png" width="128" alt="Kir logo">
 </p>
 
 ## Introduction

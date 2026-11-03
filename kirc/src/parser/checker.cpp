@@ -2505,6 +2505,17 @@ void TypeChecker::checkAssignment(
             );
         }
 
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    statement.target.get()
+                )
+        ) {
+            invalidateSmartCast(
+                identifier->name
+            );
+        }
+
         return;
     }
 
@@ -2550,6 +2561,17 @@ void TypeChecker::checkAssignment(
             "Compound assignment requires numeric operands"
         );
     }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                statement.target.get()
+            )
+    ) {
+        invalidateSmartCast(
+            identifier->name
+        );
+    }
 }
 
 void TypeChecker::checkIf(
@@ -2577,7 +2599,116 @@ void TypeChecker::checkIf(
         );
     }
 
+    std::string checkedVariable;
+    bool nonNullInThen = false;
+    bool hasSmartCast = false;
+
+    const auto* comparison =
+        dynamic_cast<const ComparisonExpression*>(
+            statement.condition.get()
+        );
+
+    if (
+        comparison != nullptr &&
+        (
+            comparison->operatorType ==
+                ComparisonOperator::Equal ||
+            comparison->operatorType ==
+                ComparisonOperator::NotEqual
+        )
+    ) {
+        const Identifier* identifier = nullptr;
+        bool comparesWithNull = false;
+
+        if (
+            dynamic_cast<const Identifier*>(
+                comparison->left.get()
+            ) != nullptr &&
+            dynamic_cast<const NullLiteral*>(
+                comparison->right.get()
+            ) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(
+                    comparison->left.get()
+                );
+
+            comparesWithNull = true;
+        }
+        else if (
+            dynamic_cast<const NullLiteral*>(
+                comparison->left.get()
+            ) != nullptr &&
+            dynamic_cast<const Identifier*>(
+                comparison->right.get()
+            ) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(
+                    comparison->right.get()
+                );
+
+            comparesWithNull = true;
+        }
+
+        if (
+            comparesWithNull &&
+            identifier != nullptr
+        ) {
+            for (
+                std::size_t i = scopes.size();
+                i > 0;
+                --i
+            ) {
+                const auto variable =
+                    scopes[i - 1].find(
+                        identifier->name
+                    );
+
+                if (
+                    variable == scopes[i - 1].end()
+                ) {
+                    continue;
+                }
+
+                if (variable->second.nullable) {
+                    checkedVariable =
+                        identifier->name;
+
+                    nonNullInThen =
+                        comparison->operatorType ==
+                        ComparisonOperator::NotEqual;
+
+                    hasSmartCast = true;
+                }
+
+                break;
+            }
+        }
+    }
+
     pushScope();
+    smartCastScopes.emplace_back();
+
+    if (
+        hasSmartCast &&
+        nonNullInThen
+    ) {
+        Type narrowedType =
+            lookupVariable(
+                checkedVariable
+            );
+
+        narrowedType.nullable = false;
+
+        smartCastScopes.back().emplace(
+            checkedVariable,
+            SmartCastInfo{
+                narrowedType,
+                scopes.size() - 2
+            }
+        );
+    }
 
     for (
         const std::unique_ptr<Statement>& bodyStatement :
@@ -2588,6 +2719,7 @@ void TypeChecker::checkIf(
         );
     }
 
+    smartCastScopes.pop_back();
     popScope();
 
     for (
@@ -2599,6 +2731,27 @@ void TypeChecker::checkIf(
 
     if (!statement.elseBranch.empty()) {
         pushScope();
+        smartCastScopes.emplace_back();
+
+        if (
+            hasSmartCast &&
+            !nonNullInThen
+        ) {
+            Type narrowedType =
+                lookupVariable(
+                    checkedVariable
+                );
+
+            narrowedType.nullable = false;
+
+            smartCastScopes.back().emplace(
+                checkedVariable,
+                SmartCastInfo{
+                    narrowedType,
+                    scopes.size() - 2
+                }
+            );
+        }
 
         for (
             const std::unique_ptr<Statement>& bodyStatement :
@@ -2609,6 +2762,7 @@ void TypeChecker::checkIf(
             );
         }
 
+        smartCastScopes.pop_back();
         popScope();
     }
 }
@@ -3679,23 +3833,44 @@ TypeChecker::checkNullLiteral(
     };
 }
 
-TypeChecker::ExpressionInfo
-TypeChecker::checkIdentifier(
+TypeChecker::ExpressionInfo TypeChecker::checkIdentifier(
     const Identifier& expression
 ) {
     for (
-        auto it = scopes.rbegin();
-        it != scopes.rend();
-        ++it
+        std::size_t i = scopes.size();
+        i > 0;
+        --i
     ) {
         const auto variable =
-            it->find(
+            scopes[i - 1].find(
                 expression.name
             );
 
         if (
-            variable != it->end()
+            variable != scopes[i - 1].end()
         ) {
+            for (
+                auto it = smartCastScopes.rbegin();
+                it != smartCastScopes.rend();
+                ++it
+            ) {
+                const auto smartCast =
+                    it->find(
+                        expression.name
+                    );
+
+                if (
+                    smartCast != it->end() &&
+                    smartCast->second.scopeIndex == i - 1
+                ) {
+                    return {
+                        smartCast->second.type,
+                        false,
+                        std::nullopt
+                    };
+                }
+            }
+
             return {
                 variable->second,
                 false,
@@ -3705,7 +3880,6 @@ TypeChecker::checkIdentifier(
     }
 
     if (currentClass != nullptr) {
-
         for (
             const std::unique_ptr<VariableDeclaration>& field :
             currentClass->fields
@@ -8352,6 +8526,17 @@ void TypeChecker::popScope() {
     }
 
     scopes.pop_back();
+}
+
+void TypeChecker::invalidateSmartCast(
+    const std::string& name
+) {
+    for (
+        SmartCastTable& scope :
+        smartCastScopes
+    ) {
+        scope.erase(name);
+    }
 }
 
 bool TypeChecker::sameType(

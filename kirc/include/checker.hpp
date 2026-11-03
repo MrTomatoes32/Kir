@@ -38,6 +38,14 @@ private:
         bool isNullLiteral = false;
         std::optional<std::int64_t> integerLiteral;
     };
+    
+    struct SmartCastInfo {
+        Type type;
+        std::size_t scopeIndex = 0;
+    };
+
+    using SmartCastTable =
+        std::unordered_map<std::string, SmartCastInfo>;
 
     struct DeclarationLocation {
         std::string packageName;
@@ -126,6 +134,8 @@ private:
     > variableLocations;
 
     std::vector<VariableTable> scopes;
+
+    std::vector<SmartCastTable> smartCastScopes;
 
     const FunctionDeclaration* currentFunction = nullptr;
     const ConstructorDeclaration* currentConstructor = nullptr;
@@ -538,6 +548,10 @@ private:
     void pushScope();
 
     void popScope();
+
+    void invalidateSmartCast(
+        const std::string& name
+    );
 
     static bool sameType(
         const Type& left,
