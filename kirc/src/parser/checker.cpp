@@ -8664,6 +8664,21 @@ bool TypeChecker::sameType(
     return true;
 }
 
+bool TypeChecker::sameTypeIgnoringNullability(
+    const Type& left,
+    const Type& right
+) {
+    Type leftType = left;
+    Type rightType = right;
+
+    leftType.nullable = false;
+    rightType.nullable = false;
+
+    return sameType(
+        leftType,
+        rightType
+    );
+}
 
 bool TypeChecker::isAssignable(
     const Type& target,
@@ -8679,12 +8694,19 @@ bool TypeChecker::isAssignable(
         return resolvedTarget.nullable;
     }
 
+    if (
+        resolvedValue.nullable &&
+        !resolvedTarget.nullable
+    ) {
+        return false;
+    }
+
     if (resolvedTarget.isGenericParameter) {
         return true;
     }
 
     if (
-        sameType(
+        sameTypeIgnoringNullability(
             resolvedTarget,
             resolvedValue
         )
@@ -8692,8 +8714,6 @@ bool TypeChecker::isAssignable(
         return true;
     }
 
-    // Any generic object parameter can be passed
-    // to methods accepting the root Object type.
     if (
         resolvedValue.isGenericParameter
     ) {

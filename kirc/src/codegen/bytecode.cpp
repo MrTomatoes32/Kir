@@ -3108,14 +3108,6 @@ BytecodeGenerator::expressionInfo(
         }
 
         if (
-            object.type.nullable
-        ) {
-            throw std::runtime_error(
-                "Cannot access member on nullable object"
-            );
-        }
-
-        if (
             enums.contains(
                 object.type.className
             )

@@ -789,12 +789,6 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
         );
     }
 
-    if (objectInfo.type.nullable) {
-        throw std::runtime_error(
-            "Cannot access member on nullable object"
-        );
-    }
-
     const ClassInfo& classInfo =
         getClassInfo(
             objectInfo.type.className
