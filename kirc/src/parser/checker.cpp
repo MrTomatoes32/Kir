@@ -2792,7 +2792,96 @@ void TypeChecker::checkWhile(
         );
     }
 
+    std::string checkedVariable;
+    bool hasSmartCast = false;
+
+    const auto* comparison =
+        dynamic_cast<const ComparisonExpression*>(
+            statement.condition.get()
+        );
+
+    if (
+        comparison != nullptr &&
+        comparison->operatorType ==
+            ComparisonOperator::NotEqual
+    ) {
+        const Identifier* identifier = nullptr;
+
+        if (
+            dynamic_cast<const Identifier*>(
+                comparison->left.get()
+            ) != nullptr &&
+            dynamic_cast<const NullLiteral*>(
+                comparison->right.get()
+            ) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(
+                    comparison->left.get()
+                );
+        }
+        else if (
+            dynamic_cast<const NullLiteral*>(
+                comparison->left.get()
+            ) != nullptr &&
+            dynamic_cast<const Identifier*>(
+                comparison->right.get()
+            ) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(
+                    comparison->right.get()
+                );
+        }
+
+        if (identifier != nullptr) {
+            for (
+                std::size_t i = scopes.size();
+                i > 0;
+                --i
+            ) {
+                const auto variable =
+                    scopes[i - 1].find(
+                        identifier->name
+                    );
+
+                if (
+                    variable == scopes[i - 1].end()
+                ) {
+                    continue;
+                }
+
+                if (variable->second.nullable) {
+                    checkedVariable =
+                        identifier->name;
+
+                    hasSmartCast = true;
+                }
+
+                break;
+            }
+        }
+    }
+
     pushScope();
+    smartCastScopes.emplace_back();
+
+    if (hasSmartCast) {
+        Type narrowedType =
+            lookupVariable(
+                checkedVariable
+            );
+
+        narrowedType.nullable = false;
+
+        smartCastScopes.back().emplace(
+            checkedVariable,
+            SmartCastInfo{
+                narrowedType,
+                scopes.size() - 2
+            }
+        );
+    }
 
     for (
         const std::unique_ptr<Statement>& bodyStatement :
@@ -2803,6 +2892,7 @@ void TypeChecker::checkWhile(
         );
     }
 
+    smartCastScopes.pop_back();
     popScope();
 }
 
