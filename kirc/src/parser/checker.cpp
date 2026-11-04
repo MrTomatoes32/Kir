@@ -8579,7 +8579,9 @@ TypeChecker::mergeSmartCastFacts(
                 incoming.type,
                 existingValue
             )
-        ) { // lol }
+        ) {
+            // Keep the existing, more specific type.
+        }
         else {
             result.erase(existing);
         }

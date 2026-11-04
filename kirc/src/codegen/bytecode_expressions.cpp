@@ -1688,14 +1688,27 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
     }
 
     const std::uint8_t left =
-        generateExpression(
-            *expression.left
-        );
+        generateExpression(*expression.left);
+
+    const ConditionFacts leftFacts =
+        collectConditionFacts(*expression.left);
+
+    smartCastScopes.emplace_back();
+
+    if (
+        expression.operatorType ==
+        LogicalOperator::And
+    ) {
+        applySmartCastFacts(leftFacts.whenTrue);
+    }
+    else {
+        applySmartCastFacts(leftFacts.whenFalse);
+    }
 
     const std::uint8_t right =
-        generateExpression(
-            *expression.right
-        );
+        generateExpression(*expression.right);
+
+    smartCastScopes.pop_back();
 
     const std::uint8_t result =
         allocateRegister();
@@ -1710,6 +1723,11 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
         case LogicalOperator::Or:
             opcode = OpCode::OR;
             break;
+
+        default:
+            throw std::runtime_error(
+                "Unsupported logical operator"
+            );
     }
 
     bytecode.instructions.push_back({

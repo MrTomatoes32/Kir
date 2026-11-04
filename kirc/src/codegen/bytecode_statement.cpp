@@ -420,6 +420,7 @@ void BytecodeGenerator::generateAssignment(
                     valueRegister
                 });
             }
+            invalidateSmartCast(identifier->name);
 
             return;
         }
@@ -447,6 +448,8 @@ void BytecodeGenerator::generateAssignment(
             variable.reg,
             destination
         });
+        
+        invalidateSmartCast(identifier->name);
 
         return;
     }
@@ -797,12 +800,11 @@ void BytecodeGenerator::generateIf(
         );
     }
 
-    std::vector<std::size_t> endJumps;
-
     const std::uint8_t conditionRegister =
-        generateExpression(
-            *statement.condition
-        );
+        generateExpression(*statement.condition);
+
+    const ConditionFacts facts =
+        collectConditionFacts(*statement.condition);
 
     const std::size_t jumpIfFalse =
         bytecode.instructions.size();
@@ -815,14 +817,17 @@ void BytecodeGenerator::generateIf(
         0
     });
 
-    for (
-        const auto& branch :
-        statement.thenBranch
-    ) {
-        generateStatement(
-            *branch
-        );
+    smartCastScopes.emplace_back();
+
+    applySmartCastFacts(facts.whenTrue);
+
+    for (const auto& branch : statement.thenBranch) {
+        generateStatement(*branch);
     }
+
+    smartCastScopes.pop_back();
+
+    std::vector<std::size_t> endJumps;
 
     const std::size_t jumpToEnd =
         bytecode.instructions.size();
@@ -835,31 +840,30 @@ void BytecodeGenerator::generateIf(
         0
     });
 
-    endJumps.push_back(
-        jumpToEnd
-    );
+    endJumps.push_back(jumpToEnd);
 
-    bytecode.instructions[
-        jumpIfFalse
-    ].operand =
-        instructionAddress(
-            bytecode.instructions.size()
-        );
+    bytecode.instructions[jumpIfFalse].operand =
+        instructionAddress(bytecode.instructions.size());
 
-    for (
-        const auto& elseIf :
-        statement.elseIfBranches
-    ) {
-        if (elseIf == nullptr) {
+    smartCastScopes.emplace_back();
+
+    applySmartCastFacts(facts.whenFalse);
+
+    for (const auto& elseIf : statement.elseIfBranches) {
+        if (
+            elseIf == nullptr ||
+            elseIf->condition == nullptr
+        ) {
             throw std::runtime_error(
                 "Invalid else-if branch"
             );
         }
 
-        const std::uint8_t condition =
-            generateExpression(
-                *elseIf->condition
-            );
+        const ConditionFacts elseIfFacts =
+            collectConditionFacts(*elseIf->condition);
+
+        const std::uint8_t elseIfCondition =
+            generateExpression(*elseIf->condition);
 
         const std::size_t branchJump =
             bytecode.instructions.size();
@@ -867,19 +871,20 @@ void BytecodeGenerator::generateIf(
         bytecode.instructions.push_back({
             OpCode::JUMP_IF_FALSE,
             0,
-            condition,
+            elseIfCondition,
             0,
             0
         });
 
-        for (
-            const auto& branch :
-            elseIf->thenBranch
-        ) {
-            generateStatement(
-                *branch
-            );
+        smartCastScopes.emplace_back();
+
+        applySmartCastFacts(elseIfFacts.whenTrue);
+
+        for (const auto& branch : elseIf->thenBranch) {
+            generateStatement(*branch);
         }
+
+        smartCastScopes.pop_back();
 
         const std::size_t branchEnd =
             bytecode.instructions.size();
@@ -892,38 +897,30 @@ void BytecodeGenerator::generateIf(
             0
         });
 
-        endJumps.push_back(
-            branchEnd
-        );
+        endJumps.push_back(branchEnd);
 
-        bytecode.instructions[
-            branchJump
-        ].operand =
-            instructionAddress(
-                bytecode.instructions.size()
+        bytecode.instructions[branchJump].operand =
+            instructionAddress(bytecode.instructions.size());
+
+        smartCastScopes.back() =
+            mergeSmartCastFacts(
+                smartCastScopes.back(),
+                elseIfFacts.whenFalse
             );
     }
 
-    for (
-        const auto& branch :
-        statement.elseBranch
-    ) {
-        generateStatement(
-            *branch
-        );
+    for (const auto& branch : statement.elseBranch) {
+        generateStatement(*branch);
     }
+
+    smartCastScopes.pop_back();
 
     const std::size_t end =
         bytecode.instructions.size();
 
-    for (
-        const std::size_t jump :
-        endJumps
-    ) {
+    for (const std::size_t jump : endJumps) {
         bytecode.instructions[jump].operand =
-            instructionAddress(
-                end
-            );
+            instructionAddress(end);
     }
 }
 
@@ -940,9 +937,10 @@ void BytecodeGenerator::generateWhile(
         bytecode.instructions.size();
 
     const std::uint8_t conditionRegister =
-        generateExpression(
-            *statement.condition
-        );
+        generateExpression(*statement.condition);
+
+    const ConditionFacts facts =
+        collectConditionFacts(*statement.condition);
 
     const std::size_t jumpIfFalse =
         bytecode.instructions.size();
@@ -957,14 +955,15 @@ void BytecodeGenerator::generateWhile(
 
     loopStack.push_back({});
 
-    for (
-        const auto& body :
-        statement.body
-    ) {
-        generateStatement(
-            *body
-        );
+    smartCastScopes.emplace_back();
+
+    applySmartCastFacts(facts.whenTrue);
+
+    for (const auto& body : statement.body) {
+        generateStatement(*body);
     }
+
+    smartCastScopes.pop_back();
 
     const std::size_t continueTarget =
         bytecode.instructions.size();
@@ -974,9 +973,7 @@ void BytecodeGenerator::generateWhile(
         loopStack.back().continueJumps
     ) {
         bytecode.instructions[jump].operand =
-            instructionAddress(
-                continueTarget
-            );
+            instructionAddress(continueTarget);
     }
 
     bytecode.instructions.push_back({
@@ -984,29 +981,21 @@ void BytecodeGenerator::generateWhile(
         0,
         0,
         0,
-        instructionAddress(
-            condition
-        )
+        instructionAddress(condition)
     });
 
     const std::size_t end =
         bytecode.instructions.size();
 
-    bytecode.instructions[
-        jumpIfFalse
-    ].operand =
-        instructionAddress(
-            end
-        );
+    bytecode.instructions[jumpIfFalse].operand =
+        instructionAddress(end);
 
     for (
         const std::size_t jump :
         loopStack.back().breakJumps
     ) {
         bytecode.instructions[jump].operand =
-            instructionAddress(
-                end
-            );
+            instructionAddress(end);
     }
 
     loopStack.pop_back();

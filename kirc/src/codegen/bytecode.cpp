@@ -2045,6 +2045,7 @@ void BytecodeGenerator::reset() {
 
     variables.clear();
     loopStack.clear();
+    smartCastScopes.clear();
 
     nextRegister = 0;
 
@@ -2385,6 +2386,9 @@ void BytecodeGenerator::generateFunction(
             loopStack
         );
 
+    auto previousSmartCastScopes =
+        std::move(smartCastScopes);
+
     const std::uint8_t previousNextRegister =
         nextRegister;
 
@@ -2411,6 +2415,7 @@ void BytecodeGenerator::generateFunction(
 
     variables.clear();
     loopStack.clear();
+    smartCastScopes.clear();
 
     nextRegister = 0;
 
@@ -2490,7 +2495,6 @@ void BytecodeGenerator::generateFunction(
         Type parameterType =
             parameter.type;
 
-        // Substitute generic class parameters first.
         if (
             classDeclaration != nullptr &&
             !classDeclaration->genericParameters.empty()
@@ -2503,7 +2507,6 @@ void BytecodeGenerator::generateFunction(
                 );
         }
 
-        // Then substitute generic method parameters.
         if (
             genericArguments != nullptr &&
             !genericArguments->empty()
@@ -2567,6 +2570,9 @@ void BytecodeGenerator::generateFunction(
         std::move(
             previousVariables
         );
+    
+    smartCastScopes =
+        std::move(previousSmartCastScopes);
 
     loopStack =
         std::move(
@@ -2623,6 +2629,9 @@ void BytecodeGenerator::generateConstructor(
             loopStack
         );
 
+    auto previousSmartCastScopes =
+        std::move(smartCastScopes);
+
     const std::uint8_t previousNextRegister =
         nextRegister;
 
@@ -2649,6 +2658,7 @@ void BytecodeGenerator::generateConstructor(
 
     variables.clear();
     loopStack.clear();
+    smartCastScopes.clear();
 
     nextRegister = 0;
 
@@ -2777,6 +2787,9 @@ void BytecodeGenerator::generateConstructor(
         std::move(
             previousLoopStack
         );
+        
+    smartCastScopes =
+        std::move(previousSmartCastScopes);
 
     nextRegister =
         previousNextRegister;
@@ -3615,8 +3628,6 @@ BytecodeGenerator::expressionInfo(
                 const CallExpression*
             >(&expression)
     ) {
-        // Resolve aliased module functions before evaluating the call's
-        // arguments or treating the alias as an ordinary variable.
         const auto* member =
             dynamic_cast<const MemberAccessExpression*>(
                 value->callee.get()
@@ -4508,7 +4519,6 @@ BytecodeGenerator::resolveMethod(
                 continue;
             }
 
-            // A generic type parameter is compatible with Object.
             if (
                 target.valueType ==
                     ValueType::Object &&
