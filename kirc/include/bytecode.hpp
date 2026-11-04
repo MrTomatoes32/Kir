@@ -276,6 +276,14 @@ private:
         bool isNullLiteral = false;
         std::optional<std::int64_t> integerLiteral;
     };
+    
+    using SmartCastTable =
+        std::unordered_map<std::string, Type>;
+
+    struct ConditionFacts {
+        SmartCastTable whenTrue;
+        SmartCastTable whenFalse;
+    };
 
     struct DeclarationLocation {
         std::string packageName;
@@ -304,6 +312,8 @@ private:
         std::string,
         VariableInfo
     > variables;
+    
+    std::vector<SmartCastTable> smartCastScopes;
 
     std::unordered_map<
         std::string,
@@ -686,6 +696,33 @@ private:
 
     ExpressionInfo expressionInfo(
         const Expression& expression
+    ) const;
+    
+    ConditionFacts collectConditionFacts(
+        const Expression& expression
+    ) const;
+
+    SmartCastTable mergeSmartCastFacts(
+        const SmartCastTable& left,
+        const SmartCastTable& right
+    ) const;
+
+    SmartCastTable intersectSmartCastFacts(
+        const SmartCastTable& left,
+        const SmartCastTable& right
+    ) const;
+
+    void applySmartCastFacts(
+        const SmartCastTable& facts
+    );
+
+    void invalidateSmartCast(
+        const std::string& name
+    );
+
+    bool isTypeAssignable(
+        const Type& target,
+        const Type& value
     ) const;
 
     const FunctionDeclaration& resolveFunction(

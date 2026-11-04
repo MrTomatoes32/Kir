@@ -3009,8 +3009,24 @@ BytecodeGenerator::expressionInfo(
             );
         }
 
+        Type effectiveType =
+            it->second.type;
+
+        for (
+            auto scope = smartCastScopes.rbegin();
+            scope != smartCastScopes.rend();
+            ++scope
+        ) {
+            const auto smartCast = scope->find(value->name);
+
+            if (smartCast != scope->end()) {
+                effectiveType = smartCast->second;
+                break;
+            }
+        }
+
         return {
-            it->second.type,
+            effectiveType,
             false,
             std::nullopt
         };
@@ -6547,6 +6563,333 @@ bool BytecodeGenerator::sameType(
     }
 
     return true;
+}
+
+bool BytecodeGenerator::isTypeAssignable(
+    const Type& target,
+    const Type& value
+) const {
+    Type resolvedTarget = target;
+    Type resolvedValue = value;
+
+    resolvedTarget.nullable = false;
+    resolvedValue.nullable = false;
+
+    if (sameType(resolvedTarget, resolvedValue)) {
+        return true;
+    }
+
+    if (
+        resolvedTarget.valueType != ValueType::Object ||
+        resolvedValue.valueType != ValueType::Object ||
+        resolvedTarget.isArray ||
+        resolvedValue.isArray ||
+        resolvedTarget.isGenericParameter ||
+        resolvedValue.isGenericParameter ||
+        !resolvedTarget.genericArguments.empty() ||
+        !resolvedValue.genericArguments.empty()
+    ) {
+        return false;
+    }
+
+    const auto targetClass =
+        classDeclarations.find(resolvedTarget.className);
+
+    const auto valueClass =
+        classDeclarations.find(resolvedValue.className);
+
+    if (
+        targetClass == classDeclarations.end() ||
+        valueClass == classDeclarations.end()
+    ) {
+        return false;
+    }
+
+    const ClassDeclaration* current =
+        valueClass->second;
+
+    while (current != nullptr) {
+        if (current->name == resolvedTarget.className) {
+            return true;
+        }
+
+        if (!current->hasBaseClass) {
+            break;
+        }
+
+        const auto baseClass =
+            classDeclarations.find(current->baseClassName);
+
+        if (baseClass == classDeclarations.end()) {
+            return false;
+        }
+
+        current = baseClass->second;
+    }
+
+    return false;
+}
+
+BytecodeGenerator::SmartCastTable
+BytecodeGenerator::mergeSmartCastFacts(
+    const SmartCastTable& left,
+    const SmartCastTable& right
+) const {
+    SmartCastTable result = left;
+
+    for (const auto& [name, incomingType] : right) {
+        const auto existing = result.find(name);
+
+        if (existing == result.end()) {
+            result.emplace(name, incomingType);
+            continue;
+        }
+
+        if (isTypeAssignable(existing->second, incomingType)) {
+            existing->second = incomingType;
+        }
+        else if (!isTypeAssignable(incomingType, existing->second)) {
+            result.erase(existing);
+        }
+    }
+
+    return result;
+}
+
+BytecodeGenerator::SmartCastTable
+BytecodeGenerator::intersectSmartCastFacts(
+    const SmartCastTable& left,
+    const SmartCastTable& right
+) const {
+    SmartCastTable result;
+
+    for (const auto& [name, leftType] : left) {
+        const auto rightIt = right.find(name);
+
+        if (rightIt == right.end()) {
+            continue;
+        }
+
+        if (isTypeAssignable(leftType, rightIt->second)) {
+            result.emplace(name, rightIt->second);
+        }
+        else if (isTypeAssignable(rightIt->second, leftType)) {
+            result.emplace(name, leftType);
+        }
+    }
+
+    return result;
+}
+
+BytecodeGenerator::ConditionFacts
+BytecodeGenerator::collectConditionFacts(
+    const Expression& expression
+) const {
+    ConditionFacts facts;
+
+    if (
+        const auto* unary =
+            dynamic_cast<const UnaryExpression*>(&expression)
+    ) {
+        if (
+            unary->operatorType == UnaryOperator::Not &&
+            unary->operand != nullptr
+        ) {
+            const ConditionFacts operandFacts =
+                collectConditionFacts(*unary->operand);
+
+            facts.whenTrue = operandFacts.whenFalse;
+            facts.whenFalse = operandFacts.whenTrue;
+        }
+
+        return facts;
+    }
+
+    if (
+        const auto* logical =
+            dynamic_cast<const LogicalExpression*>(&expression)
+    ) {
+        if (logical->left == nullptr || logical->right == nullptr) {
+            return facts;
+        }
+
+        const ConditionFacts leftFacts =
+            collectConditionFacts(*logical->left);
+
+        const ConditionFacts rightFacts =
+            collectConditionFacts(*logical->right);
+
+        if (logical->operatorType == LogicalOperator::And) {
+            facts.whenTrue = mergeSmartCastFacts(
+                leftFacts.whenTrue,
+                rightFacts.whenTrue
+            );
+
+            facts.whenFalse = intersectSmartCastFacts(
+                leftFacts.whenFalse,
+                rightFacts.whenFalse
+            );
+        }
+        else {
+            facts.whenTrue = intersectSmartCastFacts(
+                leftFacts.whenTrue,
+                rightFacts.whenTrue
+            );
+
+            facts.whenFalse = mergeSmartCastFacts(
+                leftFacts.whenFalse,
+                rightFacts.whenFalse
+            );
+        }
+
+        return facts;
+    }
+
+    if (
+        const auto* comparison =
+            dynamic_cast<const ComparisonExpression*>(&expression)
+    ) {
+        if (
+            comparison->operatorType != ComparisonOperator::Equal &&
+            comparison->operatorType != ComparisonOperator::NotEqual
+        ) {
+            return facts;
+        }
+
+        const Identifier* identifier = nullptr;
+
+        if (
+            dynamic_cast<const Identifier*>(comparison->left.get()) != nullptr &&
+            dynamic_cast<const NullLiteral*>(comparison->right.get()) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(comparison->left.get());
+        }
+        else if (
+            dynamic_cast<const NullLiteral*>(comparison->left.get()) != nullptr &&
+            dynamic_cast<const Identifier*>(comparison->right.get()) != nullptr
+        ) {
+            identifier =
+                dynamic_cast<const Identifier*>(comparison->right.get());
+        }
+
+        if (identifier == nullptr) {
+            return facts;
+        }
+
+        const auto variable = variables.find(identifier->name);
+
+        if (
+            variable == variables.end() ||
+            !variable->second.type.nullable
+        ) {
+            return facts;
+        }
+
+        Type narrowedType = variable->second.type;
+        narrowedType.nullable = false;
+
+        if (comparison->operatorType == ComparisonOperator::NotEqual) {
+            facts.whenTrue.emplace(identifier->name, narrowedType);
+        }
+        else {
+            facts.whenFalse.emplace(identifier->name, narrowedType);
+        }
+
+        return facts;
+    }
+
+    if (
+        const auto* isExpression =
+            dynamic_cast<const IsExpression*>(&expression)
+    ) {
+        if (isExpression->value == nullptr) {
+            return facts;
+        }
+
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(isExpression->value.get());
+
+        if (identifier == nullptr) {
+            return facts;
+        }
+
+        const auto variable = variables.find(identifier->name);
+
+        if (
+            variable == variables.end() ||
+            variable->second.type.valueType != ValueType::Object ||
+            variable->second.type.isArray ||
+            variable->second.type.isGenericParameter ||
+            isExpression->type.valueType != ValueType::Object ||
+            isExpression->type.isArray ||
+            isExpression->type.isGenericParameter ||
+            !classDeclarations.contains(isExpression->type.className)
+        ) {
+            return facts;
+        }
+
+        Type narrowedType = isExpression->type;
+        narrowedType.nullable = false;
+
+        facts.whenTrue.emplace(identifier->name, narrowedType);
+    }
+
+    return facts;
+}
+
+void BytecodeGenerator::applySmartCastFacts(
+    const SmartCastTable& facts
+) {
+    if (smartCastScopes.empty()) {
+        throw std::runtime_error(
+            "Internal codegen error: Smart Cast scope is missing"
+        );
+    }
+
+    for (const auto& [name, factType] : facts) {
+        if (!variables.contains(name)) {
+            continue;
+        }
+
+        Type effectiveType = factType;
+        bool compatible = true;
+
+        for (const SmartCastTable& activeScope : smartCastScopes) {
+            const auto existing = activeScope.find(name);
+
+            if (existing == activeScope.end()) {
+                continue;
+            }
+
+            if (isTypeAssignable(existing->second, effectiveType)) {
+                continue;
+            }
+
+            if (isTypeAssignable(effectiveType, existing->second)) {
+                effectiveType = existing->second;
+                continue;
+            }
+
+            compatible = false;
+            break;
+        }
+
+        if (compatible) {
+            smartCastScopes.back().insert_or_assign(
+                name,
+                effectiveType
+            );
+        }
+    }
+}
+
+void BytecodeGenerator::invalidateSmartCast(
+    const std::string& name
+) {
+    for (SmartCastTable& scope : smartCastScopes) {
+        scope.erase(name);
+    }
 }
 
 bool BytecodeGenerator::isAssignable(
