@@ -243,6 +243,9 @@ struct ClassInfo {
 
     std::uint16_t id = 0;
 
+    bool hasBaseClass = false;
+    std::uint16_t baseClassId = 0;
+
     std::vector<FieldInfo> fields;
 };
 

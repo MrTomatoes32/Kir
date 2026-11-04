@@ -1899,26 +1899,89 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
     const std::uint8_t result =
         allocateRegister();
 
-    const auto classIt =
-        classes.find(
-            expression.type.className
-        );
+    const Type& targetType =
+        expression.type;
+
+    IsTargetKind targetKind;
+
+    std::uint16_t targetOperand = 0;
 
     if (
-        classIt == classes.end()
+        targetType.isArray
+    ) {
+        targetKind =
+            IsTargetKind::ValueType;
+
+        targetOperand =
+            static_cast<std::uint16_t>(
+                ValueType::Object
+            ) + 1;
+    }
+    else if (
+        targetType.isGenericParameter
     ) {
         throw std::runtime_error(
-            "Unknown type in 'is' expression: " +
-            expression.type.className
+            "Generic parameter cannot be used as an 'is' target"
         );
+    }
+    else if (
+        targetType.valueType ==
+        ValueType::Object
+    ) {
+        targetKind =
+            IsTargetKind::Class;
+
+        if (
+            !targetType.genericArguments.empty()
+        ) {
+            const ClassDeclaration& classDeclaration =
+                lookupClass(
+                    targetType.className
+                );
+
+            targetOperand =
+                specializeClass(
+                    classDeclaration,
+                    targetType.genericArguments
+                );
+        }
+        else {
+            const auto classIt =
+                classes.find(
+                    targetType.className
+                );
+
+            if (
+                classIt == classes.end()
+            ) {
+                throw std::runtime_error(
+                    "Unknown type in 'is' expression: " +
+                    targetType.className
+                );
+            }
+
+            targetOperand =
+                classIt->second;
+        }
+    }
+    else {
+        targetKind =
+            IsTargetKind::ValueType;
+
+        targetOperand =
+            static_cast<std::uint16_t>(
+                targetType.valueType
+            );
     }
 
     bytecode.instructions.push_back({
         OpCode::IS,
         result,
         value,
-        0,
-        classIt->second
+        static_cast<std::uint8_t>(
+            targetKind
+        ),
+        targetOperand
     });
 
     return result;

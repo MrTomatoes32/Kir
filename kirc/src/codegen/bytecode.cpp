@@ -5142,6 +5142,11 @@ std::uint16_t BytecodeGenerator::registerClass(
                 classDeclaration.baseClassName
             );
 
+        info.hasBaseClass = true;
+
+        info.baseClassId =
+            baseInfo.id;
+
         for (
             const FieldInfo& baseField :
             baseInfo.fields
@@ -6003,8 +6008,7 @@ std::uint16_t BytecodeGenerator::specializeClass(
         );
 
     if (
-        existing !=
-        specializedClasses.end()
+        existing != specializedClasses.end()
     ) {
         return existing->second;
     }
@@ -6060,6 +6064,11 @@ std::uint16_t BytecodeGenerator::specializeClass(
             getClassInfo(
                 baseClass.name
             );
+
+        info.hasBaseClass = true;
+
+        info.baseClassId =
+            baseInfo.id;
 
         for (
             const FieldInfo& baseField :

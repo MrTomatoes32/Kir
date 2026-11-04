@@ -643,6 +643,95 @@ ValueType decodeValueType(
     }
 }
 
+static bool matchesValueType(
+    const RegisterValue& value,
+    ValueType type
+) {
+    switch (type) {
+        case ValueType::Byte:
+            return std::holds_alternative<
+                std::int8_t
+            >(value);
+
+        case ValueType::UByte:
+            return std::holds_alternative<
+                std::uint8_t
+            >(value);
+
+        case ValueType::Short:
+            return std::holds_alternative<
+                std::int16_t
+            >(value);
+
+        case ValueType::UShort:
+            return std::holds_alternative<
+                std::uint16_t
+            >(value);
+
+        case ValueType::Int:
+            return std::holds_alternative<
+                std::int32_t
+            >(value);
+
+        case ValueType::UInt:
+            return std::holds_alternative<
+                std::uint32_t
+            >(value);
+
+        case ValueType::Long:
+            return std::holds_alternative<
+                std::int64_t
+            >(value);
+
+        case ValueType::ULong:
+            return std::holds_alternative<
+                std::uint64_t
+            >(value);
+
+        case ValueType::Size:
+            return std::holds_alternative<
+                KirSize
+            >(value);
+
+        case ValueType::USize:
+            return std::holds_alternative<
+                KirUSize
+            >(value);
+
+        case ValueType::Float:
+            return std::holds_alternative<
+                double
+            >(value);
+
+        case ValueType::String:
+            return std::holds_alternative<
+                std::string
+            >(value);
+
+        case ValueType::Bool:
+            return std::holds_alternative<
+                bool
+            >(value);
+
+        case ValueType::Char:
+            return std::holds_alternative<
+                char32_t
+            >(value);
+
+        case ValueType::Object:
+            return std::holds_alternative<
+                ObjectReference
+            >(value);
+
+        case ValueType::Array:
+            return std::holds_alternative<
+                ArrayReference
+            >(value);
+    }
+
+    return false;
+}
+
 ffi_type* getFFIType(
     ValueType type
 ) {
@@ -4137,7 +4226,7 @@ void VM::execute(
 
         case OpCode::IS: {
             checkRegister(
-                frame,
+        frame,
                 instruction.dst,
                 "IS destination"
             );
@@ -4148,11 +4237,6 @@ void VM::execute(
                 "IS operand"
             );
 
-            const ValueType type =
-                decodeValueType(
-                    instruction.operand
-                );
-
             const RegisterValue& value =
                 frame.registers[
                     instruction.src1
@@ -4160,66 +4244,93 @@ void VM::execute(
 
             bool result = false;
 
-            switch (type) {
-                case ValueType::Int:
-                    result =
-                        std::holds_alternative<
-                            std::int64_t
-                        >(value);
-                    break;
+            if (
+                instruction.src2 ==
+                static_cast<std::uint8_t>(
+                    IsTargetKind::Class
+                )
+            ) {
+                (void)getClass(
+                    instruction.operand
+                );
 
-                case ValueType::Float:
-                    result =
-                        std::holds_alternative<
-                            double
-                        >(value);
-                    break;
+                const ObjectReference* reference =
+                    std::get_if<ObjectReference>(
+                        &value
+                    );
 
-                case ValueType::Byte:
-                    result =
-                        std::holds_alternative<
-                            std::uint8_t
-                        >(value);
-                    break;
+                if (reference != nullptr) {
+                    std::uint16_t actualClassId =
+                        getObject(*reference).classId;
 
-                case ValueType::String:
-                    result =
-                        std::holds_alternative<
-                            std::string
-                        >(value);
-                    break;
+                    bool resolved = false;
 
-                case ValueType::Bool:
-                    result =
-                        std::holds_alternative<
-                            bool
-                        >(value);
-                    break;
+                    for (
+                        std::size_t depth = 0;
+                        depth < classes.size();
+                        ++depth
+                    ) {
+                        const ClassInfo& actualClass =
+                            getClass(
+                                actualClassId
+                            );
 
-                case ValueType::Char:
-                    result =
-                        std::holds_alternative<
-                            char32_t
-                        >(value);
-                    break;
+                        if (
+                            actualClassId ==
+                            instruction.operand
+                        ) {
+                            result = true;
+                            resolved = true;
+                            break;
+                        }
 
-                case ValueType::Object:
-                    result =
-                        std::holds_alternative<
-                            ObjectReference
-                        >(value);
-                    break;
+                        if (
+                            !actualClass.hasBaseClass
+                        ) {
+                            resolved = true;
+                            break;
+                        }
 
-                case ValueType::Array:
-                    result =
-                        std::holds_alternative<
-                            ArrayReference
-                        >(value);
-                    break;
+                        actualClassId =
+                            actualClass.baseClassId;
+                    }
 
-                default:
-                    result = false;
-                    break;
+                    if (!resolved) {
+                        throw std::runtime_error(
+                            "Cyclic class inheritance metadata"
+                        );
+                    }
+                }
+            }
+            else if (
+                instruction.src2 ==
+                static_cast<std::uint8_t>(
+                    IsTargetKind::ValueType
+                )
+            ) {
+                if (
+                    instruction.operand >
+                    static_cast<std::uint16_t>(
+                        ValueType::Array
+                    )
+                ) {
+                    throw std::runtime_error(
+                        "Invalid value type in IS"
+                    );
+                }
+
+                result =
+                    matchesValueType(
+                        value,
+                        static_cast<ValueType>(
+                            instruction.operand
+                        )
+                    );
+            }
+            else {
+                throw std::runtime_error(
+                    "Invalid IS target kind"
+                );
             }
 
             frame.registers[

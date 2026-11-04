@@ -605,6 +605,12 @@ static Bytecode linkBytecode(
         modules.size()
     );
 
+    std::vector<
+        std::vector<std::size_t>
+> classDefinitionMaps(
+        modules.size()
+    );
+
     std::size_t instructionTotal = 0;
 
     for (
@@ -673,6 +679,15 @@ static Bytecode linkBytecode(
             noMapping
         );
 
+        classDefinitionMaps[
+            moduleIndex
+        ].resize(
+            static_cast<std::size_t>(
+                maxValue
+            ) + 1,
+            noMapping
+        );
+
         for (
             const ClassInfo& sourceClass :
             source.classes
@@ -715,6 +730,13 @@ static Bytecode linkBytecode(
             ] =
                 globalId;
 
+            classDefinitionMaps[
+                moduleIndex
+            ][
+                sourceClass.id
+            ] =
+                globalId;
+
             linked.classes.push_back(
                 std::move(
                     classInfo
@@ -744,6 +766,73 @@ static Bytecode linkBytecode(
     ) {
         const Bytecode& source =
             modules[moduleIndex].bytecode;
+
+        for (
+            std::size_t moduleIndex = 0;
+            moduleIndex < modules.size();
+            ++moduleIndex
+        ) {
+            const Bytecode& source =
+                modules[moduleIndex].bytecode;
+
+            for (
+                const ClassInfo& sourceClass :
+                source.classes
+            ) {
+                if (!sourceClass.hasBaseClass) {
+                    continue;
+                }
+
+                if (
+                    sourceClass.id >=
+                classDefinitionMaps[moduleIndex].size() ||
+                    sourceClass.baseClassId >=
+                        classMaps[moduleIndex].size()
+                ) {
+                    throw std::runtime_error(
+                        "Invalid base class id"
+                    );
+                }
+
+                const std::size_t globalClassId =
+                    classDefinitionMaps[
+                        moduleIndex
+                    ][
+                        sourceClass.id
+                    ];
+
+                const std::size_t globalBaseClassId =
+                    classMaps[
+                        moduleIndex
+                    ][
+                        sourceClass.baseClassId
+                    ];
+
+                if (
+                    globalClassId == noMapping ||
+                    globalClassId >= linked.classes.size() ||
+                    globalBaseClassId == noMapping ||
+                    globalBaseClassId > maxValue
+                ) {
+                    throw std::runtime_error(
+                        "Invalid base class mapping for class '" +
+                        sourceClass.name +
+                        "'"
+                    );
+                }
+
+                linked.classes[
+                    globalClassId
+                ].hasBaseClass = true;
+
+                linked.classes[
+                    globalClassId
+                ].baseClassId =
+                    static_cast<std::uint16_t>(
+                        globalBaseClassId
+                    );
+            }
+        }
 
         for (
             const BytecodeImport& import :
@@ -1158,6 +1247,72 @@ static Bytecode linkBytecode(
                         static_cast<
                             std::uint16_t
                         >(globalClassId);
+
+                    break;
+                }
+
+                case OpCode::IS: {
+                    if (
+                        instruction.src2 ==
+                        static_cast<std::uint8_t>(
+                            IsTargetKind::Class
+                        )
+                    ) {
+                        const std::size_t localClassId =
+                            instruction.operand;
+
+                        if (
+                            localClassId >=
+                            classMaps[moduleIndex].size()
+                        ) {
+                            throw std::runtime_error(
+                                "Class index out of range in IS"
+                            );
+                        }
+
+                        const std::size_t globalClassId =
+                            classMaps[
+                                moduleIndex
+                            ][
+                                localClassId
+                            ];
+
+                        if (
+                            globalClassId == noMapping ||
+                            globalClassId > maxValue
+                        ) {
+                            throw std::runtime_error(
+                                "Invalid class mapping in IS"
+                            );
+                        }
+
+                        instruction.operand =
+                            static_cast<std::uint16_t>(
+                                globalClassId
+                            );
+                    }
+                    else if (
+                        instruction.src2 ==
+                        static_cast<std::uint8_t>(
+                            IsTargetKind::ValueType
+                        )
+                    ) {
+                        if (
+                            instruction.operand >
+                            static_cast<std::uint16_t>(
+                                ValueType::Array
+                            )
+                        ) {
+                            throw std::runtime_error(
+                                "Invalid value type in IS"
+                            );
+                        }
+                    }
+                    else {
+                        throw std::runtime_error(
+                            "Invalid IS target kind"
+                        );
+                    }
 
                     break;
                 }

@@ -990,6 +990,32 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         classInfo.id =
             readUInt16(input);
 
+        const std::uint8_t hasBaseClass =
+            readUInt8(input);
+
+        if (hasBaseClass > 1) {
+            throw std::runtime_error(
+                "Invalid base class flag"
+            );
+        }
+
+        classInfo.hasBaseClass =
+            hasBaseClass != 0;
+
+        if (classInfo.hasBaseClass) {
+            classInfo.baseClassId =
+                readUInt16(input);
+
+            if (
+                classInfo.baseClassId >= classCount ||
+                classInfo.baseClassId == classInfo.id
+            ) {
+                throw std::runtime_error(
+                    "Invalid base class id"
+                );
+            }
+        }
+
         const std::uint32_t fieldCount =
             readUInt32(input);
 

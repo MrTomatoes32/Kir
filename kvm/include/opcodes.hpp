@@ -52,3 +52,8 @@ enum class OpCode : std::uint8_t {
     SHIFT_RIGHT = 0x36,
     NEGATE     = 0x37
 };
+
+enum class IsTargetKind : std::uint8_t {
+    Class = 1,
+    ValueType = 2
+};

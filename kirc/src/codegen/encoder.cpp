@@ -795,6 +795,41 @@ void Encoder::write(
             reinterpret_cast<const char*>(&classInfo.id),
             sizeof(classInfo.id)
         );
+        
+        if (
+            classInfo.hasBaseClass &&
+            (
+                classInfo.baseClassId >= bytecode.classes.size() ||
+                classInfo.baseClassId == classInfo.id
+            )
+        ) {
+            throw std::runtime_error(
+                "Invalid base class metadata for '" +
+                classInfo.name +
+                "'"
+            );
+        }
+
+        const std::uint8_t hasBaseClass =
+            classInfo.hasBaseClass
+                ? 1
+                : 0;
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &hasBaseClass
+            ),
+            sizeof(hasBaseClass)
+        );
+
+        if (classInfo.hasBaseClass) {
+            output.write(
+                reinterpret_cast<const char*>(
+                    &classInfo.baseClassId
+                ),
+                sizeof(classInfo.baseClassId)
+            );
+        }
 
         if (
             classInfo.fields.size() >
