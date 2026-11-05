@@ -236,6 +236,14 @@ Parser::parseStatement() {
         return parseReturn();
     }
 
+    if (check(TokenKind::Throw)) {
+        return parseThrow();
+    }
+
+    if (check(TokenKind::Try)) {
+        return parseTry();
+    }
+
     if (check(TokenKind::If)) {
         return parseIf();
     }
@@ -2694,6 +2702,93 @@ Parser::parseReturn() {
 
         statement->value =
             parseExpression();
+    }
+
+    return statement;
+}
+
+std::unique_ptr<Statement>
+Parser::parseThrow() {
+
+    expect(TokenKind::Throw);
+
+    auto statement =
+        std::make_unique<ThrowStatement>();
+
+    statement->value =
+        parseExpression();
+
+    if (!statement->value) {
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
+            "Expected exception object after throw"
+        );
+    }
+
+    return statement;
+}
+
+std::unique_ptr<Statement>
+Parser::parseTry() {
+
+    expect(TokenKind::Try);
+
+    auto statement =
+        std::make_unique<TryStatement>();
+
+    statement->tryBody =
+        parseBlock();
+
+    while (check(TokenKind::Catch)) {
+
+        expect(TokenKind::Catch);
+
+        CatchClause clause;
+
+        const Token& variable =
+            expect(TokenKind::Identifier);
+
+        clause.variableName =
+            variable.text;
+
+        if (check(TokenKind::Colon)) {
+
+            advance();
+
+            clause.hasType = true;
+            clause.type = parseType();
+        }
+
+        clause.body =
+            parseBlock();
+
+        statement->catches.push_back(
+            std::move(clause)
+        );
+    }
+
+    if (check(TokenKind::Finally)) {
+
+        advance();
+
+        statement->hasFinally = true;
+
+        statement->finallyBody =
+            parseBlock();
+    }
+
+    if (
+        statement->catches.empty() &&
+        !statement->hasFinally
+    ) {
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
+            "Expected catch or finally after try"
+        );
     }
 
     return statement;

@@ -1479,6 +1479,26 @@ void TypeChecker::checkStatement(
 
     if (
         const auto* value =
+            dynamic_cast<const ThrowStatement*>(
+                &statement
+            )
+    ) {
+        checkThrow(*value);
+        return;
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const TryStatement*>(
+                &statement
+            )
+    ) {
+        checkTry(*value);
+        return;
+    }
+
+    if (
+        const auto* value =
             dynamic_cast<const FunctionDeclaration*>(
                 &statement
             )
@@ -2864,6 +2884,261 @@ void TypeChecker::checkReturn(
             "; expected " +
             typeName(returnType)
         );
+    }
+}
+
+void TypeChecker::checkThrow(
+    const ThrowStatement& statement
+) {
+    if (statement.value == nullptr) {
+        error(
+            "Throw statement requires an exception object"
+        );
+    }
+
+    Type exceptionType;
+    exceptionType.valueType = ValueType::Object;
+    exceptionType.className = "Exception";
+
+    validateType(exceptionType);
+
+    const ExpressionInfo value =
+        checkExpression(*statement.value);
+
+    const Type thrownType =
+        resolveType(value.type);
+
+    if (
+        value.isNullLiteral ||
+        thrownType.valueType != ValueType::Object ||
+        thrownType.isArray ||
+        thrownType.isGenericParameter ||
+        thrownType.nullable
+    ) {
+        error(
+            "Throw expression must be a non-null exception object"
+        );
+    }
+
+    validateType(thrownType);
+
+    if (
+        classes.find(thrownType.className) ==
+        classes.end()
+    ) {
+        error(
+            "Throw expression must be an instance of Exception or its subclass"
+        );
+    }
+
+    if (
+        !isAssignable(
+            exceptionType,
+            value
+        )
+    ) {
+        error(
+            "Cannot throw object of type '" +
+            typeName(thrownType) +
+            "'; expected Exception or its subclass"
+        );
+    }
+}
+
+void TypeChecker::checkTry(
+    const TryStatement& statement
+) {
+    if (
+        statement.catches.empty() &&
+        !statement.hasFinally
+    ) {
+        error(
+            "Try statement requires catch or finally"
+        );
+    }
+
+    auto checkBody =
+        [this](
+            const std::vector<
+                std::unique_ptr<Statement>
+            >& body
+        ) {
+            pushScope();
+
+            for (
+                const std::unique_ptr<Statement>& bodyStatement :
+                body
+            ) {
+                if (bodyStatement == nullptr) {
+                    error(
+                        "Invalid statement in exception handling block"
+                    );
+                }
+
+                checkStatement(*bodyStatement);
+            }
+
+            popScope();
+        };
+
+    Type exceptionType;
+    exceptionType.valueType = ValueType::Object;
+    exceptionType.className = "Exception";
+
+    if (!statement.catches.empty()) {
+        validateType(exceptionType);
+
+        if (
+            classes.find("Exception") ==
+            classes.end()
+        ) {
+            error(
+                "Exception must be declared as a class"
+            );
+        }
+    }
+
+    checkBody(statement.tryBody);
+
+    std::vector<Type> previousCatchTypes;
+    bool hasCatchAll = false;
+
+    for (
+        const CatchClause& clause :
+        statement.catches
+    ) {
+        if (hasCatchAll) {
+            error(
+                "Catch clause after an untyped catch is unreachable"
+            );
+        }
+
+        Type catchType = exceptionType;
+
+        if (clause.hasType) {
+            catchType =
+                resolveType(clause.type);
+
+            if (
+                catchType.valueType != ValueType::Object ||
+                catchType.isArray ||
+                catchType.isGenericParameter ||
+                catchType.nullable
+            ) {
+                error(
+                    "Catch type must be a non-null exception class"
+                );
+            }
+
+            validateType(catchType);
+
+            if (
+                classes.find(catchType.className) ==
+                classes.end()
+            ) {
+                error(
+                    "Catch type must be a class extending Exception"
+                );
+            }
+
+            const ExpressionInfo caughtValue{
+                catchType,
+                false,
+                std::nullopt
+            };
+
+            if (
+                !isAssignable(
+                    exceptionType,
+                    caughtValue
+                )
+            ) {
+                error(
+                    "Catch type '" +
+                    typeName(catchType) +
+                    "' must extend Exception"
+                );
+            }
+
+            for (
+                const Type& previousType :
+                previousCatchTypes
+            ) {
+                const ExpressionInfo previousValue{
+                    catchType,
+                    false,
+                    std::nullopt
+                };
+
+                if (
+                    isAssignable(
+                        previousType,
+                        previousValue
+                    )
+                ) {
+                    error(
+                        "Unreachable catch clause for type '" +
+                        typeName(catchType) +
+                        "'"
+                    );
+                }
+            }
+
+            previousCatchTypes.push_back(
+                catchType
+            );
+        }
+        else {
+            const ExpressionInfo baseExceptionValue{
+                exceptionType,
+                false,
+                std::nullopt
+            };
+
+            for (
+                const Type& previousType :
+                previousCatchTypes
+            ) {
+                if (
+                    isAssignable(
+                        previousType,
+                        baseExceptionValue
+                    )
+                ) {
+                    error(
+                        "Untyped catch clause is unreachable"
+                    );
+                }
+            }
+
+            hasCatchAll = true;
+        }
+
+        pushScope();
+
+        declareVariable(
+            clause.variableName,
+            catchType
+        );
+
+        for (
+            const std::unique_ptr<Statement>& bodyStatement :
+            clause.body
+        ) {
+            if (bodyStatement == nullptr) {
+                error(
+                    "Invalid statement in catch block"
+                );
+            }
+
+            checkStatement(*bodyStatement);
+        }
+
+        popScope();
+    }
+
+    if (statement.hasFinally) {
+        checkBody(statement.finallyBody);
     }
 }
 

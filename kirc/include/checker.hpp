@@ -265,6 +265,14 @@ private:
         const ReturnStatement& statement
     );
 
+    void checkThrow(
+        const ThrowStatement& statement
+    );
+
+    void checkTry(
+        const TryStatement& statement
+    );
+
     void checkFunction(
         const FunctionDeclaration& statement
     );

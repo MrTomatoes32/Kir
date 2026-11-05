@@ -490,6 +490,18 @@ std::vector<Token> Lexer::tokenize() {
             else if (text == "return") {
                 kind = TokenKind::Return;
             }
+            else if (text == "throw") {
+                kind = TokenKind::Throw;
+            }
+            else if (text == "try") {
+                kind = TokenKind::Try;
+            }
+            else if (text == "catch") {
+                kind = TokenKind::Catch;
+            }
+            else if (text == "finally") {
+                kind = TokenKind::Finally;
+            }
             else if (text == "class") {
                 kind = TokenKind::Class;
             }

@@ -621,6 +621,87 @@ void printInstructions(const Bytecode& bytecode) {
                     std::cout
                         << " ; <constant index out of range>";
                 }
+        } else if (instruction.opcode == OpCode::IS) {
+            std::cout
+                << " dst=r"
+                << static_cast<unsigned int>(instruction.dst)
+                << " value=r"
+                << static_cast<unsigned int>(instruction.src1)
+                << " target-kind=";
+
+            if (
+                instruction.src2 ==
+                static_cast<std::uint8_t>(
+                    IsTargetKind::Class
+                )
+            ) {
+                std::cout << "Class"
+                    << " operand=" << instruction.operand;
+
+                if (
+                    instruction.operand >=
+                    bytecode.classes.size()
+                ) {
+                    std::cout
+                        << " ; <class index out of range>";
+                } else {
+                    const ClassInfo& targetClass =
+                        bytecode.classes[instruction.operand];
+
+                    if (
+                        targetClass.id != instruction.operand
+                    ) {
+                        std::cout
+                            << " ; <class metadata id mismatch: "
+                            << "expected "
+                            << instruction.operand
+                            << ", got "
+                            << targetClass.id
+                            << ">";
+                    } else {
+                        std::cout
+                            << " ; target=class "
+                            << targetClass.name
+                            << " (#"
+                            << instruction.operand
+                            << ")";
+                    }
+                }
+            } else if (
+                instruction.src2 ==
+                static_cast<std::uint8_t>(
+                    IsTargetKind::ValueType
+                )
+            ) {
+                std::cout << "ValueType"
+                    << " operand=" << instruction.operand;
+
+                if (
+                    instruction.operand >
+                    static_cast<std::uint16_t>(
+                        ValueType::Array
+                    )
+                ) {
+                    std::cout
+                        << " ; <invalid value type #"
+                        << instruction.operand
+                        << ">";
+                } else {
+                    std::cout
+                        << " ; target=type "
+                        << valueTypeName(
+                            static_cast<ValueType>(
+                                instruction.operand
+                            )
+                        );
+                }
+            } else {
+                std::cout
+                    << static_cast<unsigned int>(
+                        instruction.src2
+                    )
+                    << " operand=" << instruction.operand
+                    << " ; <invalid IS target kind>";
             } else if (
                 instruction.opcode == OpCode::JUMP ||
                 instruction.opcode == OpCode::JUMP_IF_FALSE
@@ -786,6 +867,71 @@ int checkFile(const std::string& filePath) {
 
                 break;
             }
+            
+            case OpCode::IS:
+                if (
+                    instruction.src2 ==
+                    static_cast<std::uint8_t>(
+                        IsTargetKind::Class
+                    )
+                ) {
+                    if (
+                        instruction.operand >=
+                        bytecode.classes.size()
+                    ) {
+                        errors.push_back(
+                            location +
+                            "IS class index " +
+                            std::to_string(
+                                instruction.operand
+                            ) +
+                            " is out of range"
+                        );
+                    } else if (
+                        bytecode.classes[
+                            instruction.operand
+                        ].id != instruction.operand
+                    ) {
+                        errors.push_back(
+                            location +
+                            "IS class metadata ID does not match "
+                            "class index"
+                        );
+                    }
+                } else if (
+                    instruction.src2 ==
+                    static_cast<std::uint8_t>(
+                        IsTargetKind::ValueType
+                    )
+                ) {
+                    if (
+                        instruction.operand >
+                        static_cast<std::uint16_t>(
+                            ValueType::Array
+                        )
+                    ) {
+                        errors.push_back(
+                            location +
+                            "IS value type " +
+                            std::to_string(
+                                instruction.operand
+                            ) +
+                            " is invalid"
+                        );
+                    }
+                } else {
+                    errors.push_back(
+                        location +
+                        "invalid IS target kind " +
+                        std::to_string(
+                            static_cast<unsigned int>(
+                                instruction.src2
+                            )
+                        )
+                    );
+                }
+
+                break;
 
             case OpCode::JUMP:
             case OpCode::JUMP_IF_FALSE:

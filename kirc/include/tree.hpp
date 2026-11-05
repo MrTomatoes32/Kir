@@ -238,6 +238,28 @@ struct ReturnStatement : Statement {
     std::unique_ptr<Expression> value;
 };
 
+struct ThrowStatement : Statement {
+    std::unique_ptr<Expression> value;
+};
+
+struct CatchClause {
+    std::string variableName;
+
+    bool hasType = false;
+    Type type;
+
+    std::vector<std::unique_ptr<Statement>> body;
+};
+
+struct TryStatement : Statement {
+    std::vector<std::unique_ptr<Statement>> tryBody;
+
+    std::vector<CatchClause> catches;
+
+    bool hasFinally = false;
+    std::vector<std::unique_ptr<Statement>> finallyBody;
+};
+
 struct FunctionParameter {
     std::string name;
     Type type;

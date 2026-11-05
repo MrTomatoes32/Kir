@@ -9,7 +9,8 @@ enum class TokenKind {
     Extern,           // extern
 
     Fun,              // fun
-    Return,            // return
+    Return,           // return
+    Throw,            // throw
 
     Class,             // class
     Enum,              // enum
@@ -21,9 +22,9 @@ enum class TokenKind {
     Short,             // short
     UShort,            // ushort
     Int,               // int
-    UInt,               // uint
+    UInt,              // uint
     Long,              // long
-    ULong,              // ulong
+    ULong,             // ulong
     Size,               // size
     USize,              // usize
 
@@ -45,6 +46,10 @@ enum class TokenKind {
     In,                // in
     Break,             // break
     Continue,          // continue
+
+    Try,               // try
+    Catch,             // catch
+    Finally,           // finally
 
     Identifier,        // variable, function, or other name
 
@@ -81,7 +86,7 @@ enum class TokenKind {
     Percent,             // %
 
     PlusEq,             // +=
-    MinusEq,             // -=
+    MinusEq,            // -=
     StarEq,              // *=
     SlashEq,             // /=
     PercentEq,           // %=
