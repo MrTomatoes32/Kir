@@ -123,6 +123,7 @@ Set the `KIR_HOME` environment variable to your Kir installation directory.
 ```bash
 export KIR_HOME="/path/to/Kir"
 export PATH="$KIR_HOME/bin:$PATH"
+```
 
 **Windows (PowerShell)**
 

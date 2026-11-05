@@ -50,7 +50,11 @@ enum class OpCode : std::uint8_t {
     BIT_NOT    = 0x34,
     SHIFT_LEFT = 0x35,
     SHIFT_RIGHT = 0x36,
-    NEGATE     = 0x37
+    NEGATE     = 0x37,
+
+    PUSH_HANDLER = 0x40,
+    POP_HANDLER  = 0x41,
+    THROW        = 0x42
 };
 
 enum class IsTargetKind : std::uint8_t {

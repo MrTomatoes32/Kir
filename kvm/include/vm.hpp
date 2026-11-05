@@ -50,9 +50,21 @@ public:
 
 private:
     friend class GC;
+    
+    struct ExceptionHandler {
+        std::size_t targetInstruction = 0;
+        std::uint8_t exceptionRegister = 0;
+    };
+    
+    bool executeExceptionInstruction(
+        const Bytecode& bytecode,
+        const Instruction& instruction
+    );
 
     struct Frame {
         std::vector<RegisterValue> registers;
+
+        std::vector<ExceptionHandler> exceptionHandlers;
 
         std::size_t instructionPointer = 0;
 

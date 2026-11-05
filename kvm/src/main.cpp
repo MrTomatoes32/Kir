@@ -1178,6 +1178,7 @@ static Bytecode linkBytecode(
                     break;
                 }
 
+                case OpCode::PUSH_HANDLER:
                 case OpCode::JUMP:
                 case OpCode::JUMP_IF_FALSE: {
                     if (

@@ -2172,6 +2172,181 @@ void VM::invokeRuntime(
     }
 }
 
+bool VM::executeExceptionInstruction(
+    const Bytecode& bytecode,
+    const Instruction& instruction
+) {
+    if (callStack.empty()) {
+        throw std::runtime_error(
+            "Exception instruction executed without an active frame"
+        );
+    }
+
+    Frame& frame = callStack.back();
+
+    switch (instruction.opcode) {
+        case OpCode::PUSH_HANDLER: {
+            checkRegister(
+                frame,
+                instruction.dst,
+                "PUSH_HANDLER exception"
+            );
+
+            if (
+                instruction.operand >=
+                bytecode.instructions.size()
+            ) {
+                throw std::runtime_error(
+                    "PUSH_HANDLER target out of range"
+                );
+            }
+
+            frame.exceptionHandlers.push_back({
+                instruction.operand,
+                instruction.dst
+            });
+
+            ++frame.instructionPointer;
+
+            return true;
+        }
+
+        case OpCode::POP_HANDLER: {
+            if (frame.exceptionHandlers.empty()) {
+                throw std::runtime_error(
+                    "POP_HANDLER without an active handler"
+                );
+            }
+
+            frame.exceptionHandlers.pop_back();
+
+            ++frame.instructionPointer;
+
+            return true;
+        }
+
+        case OpCode::THROW: {
+            checkRegister(
+                frame,
+                instruction.src1,
+                "THROW exception"
+            );
+
+            const RegisterValue exceptionValue =
+                frame.registers[instruction.src1];
+
+            const ObjectReference* exceptionReference =
+                std::get_if<ObjectReference>(
+                    &exceptionValue
+                );
+
+            if (exceptionReference == nullptr) {
+                throw std::runtime_error(
+                    "THROW requires a non-null exception object"
+                );
+            }
+
+            const ObjectInstance& exceptionObject =
+                getObject(*exceptionReference);
+
+            const std::string exceptionClassName =
+                getClass(
+                    exceptionObject.classId
+                ).name;
+
+            std::uint16_t classId =
+                exceptionObject.classId;
+
+            bool isException = false;
+            bool inheritanceResolved = false;
+
+            for (
+                std::size_t depth = 0;
+                depth < classes.size();
+                ++depth
+            ) {
+                const ClassInfo& classInfo =
+                    getClass(classId);
+
+                if (classInfo.name == "Exception") {
+                    isException = true;
+                    inheritanceResolved = true;
+                    break;
+                }
+
+                if (!classInfo.hasBaseClass) {
+                    inheritanceResolved = true;
+                    break;
+                }
+
+                classId =
+                    classInfo.baseClassId;
+            }
+
+            if (!inheritanceResolved) {
+                throw std::runtime_error(
+                    "Cyclic class inheritance metadata while validating exception"
+                );
+            }
+
+            if (!isException) {
+                throw std::runtime_error(
+                    "THROW requires an instance of Exception or its subclass"
+                );
+            }
+
+            while (!callStack.empty()) {
+                Frame& handlerFrame =
+                    callStack.back();
+
+                if (
+                    !handlerFrame.exceptionHandlers.empty()
+                ) {
+                    const ExceptionHandler handler =
+                        handlerFrame.exceptionHandlers.back();
+
+                    handlerFrame.exceptionHandlers.pop_back();
+
+                    if (
+                        handler.targetInstruction >=
+                        bytecode.instructions.size()
+                    ) {
+                        throw std::runtime_error(
+                            "Exception handler target out of range"
+                        );
+                    }
+
+                    checkRegister(
+                        handlerFrame,
+                        handler.exceptionRegister,
+                        "Exception handler destination"
+                    );
+
+                    handlerFrame.registers[
+                        handler.exceptionRegister
+                    ] = exceptionValue;
+
+                    handlerFrame.instructionPointer =
+                        handler.targetInstruction;
+
+                    return true;
+                }
+
+                callStack.pop_back();
+            }
+
+            throw std::runtime_error(
+                "Uncaught exception of type '" +
+                exceptionClassName +
+                "'"
+            );
+        }
+
+        default:
+            return false;
+    }
+}
+
 void VM::run(
     const Bytecode& bytecode,
     const std::vector<std::string>& arguments
@@ -2342,6 +2517,15 @@ void VM::run(
             bytecode.instructions[
                 frame.instructionPointer
             ];
+
+        if (
+            executeExceptionInstruction(
+                bytecode,
+                instruction
+            )
+        ) {
+            continue;
+        }
 
         if (
             instruction.opcode ==
