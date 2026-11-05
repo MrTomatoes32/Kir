@@ -118,9 +118,24 @@ Choose the archive for your platform and extract it.
 
 Set the `KIR_HOME` environment variable to your Kir installation directory.
 
+**Linux / macOS (Bash)**
+
 ```bash
 export KIR_HOME="/path/to/Kir"
 export PATH="$KIR_HOME/bin:$PATH"
+
+**Windows (PowerShell)**
+
+```powershell
+$env:KIR_HOME = "C:\path\to\Kir"
+$env:Path = "$env:KIR_HOME\bin;$env:Path"
+```
+
+**Windows (Batch File)**
+
+```batch
+set KIR_HOME=C:\path\to\Kir
+set PATH=%KIR_HOME%\bin;%PATH%
 ```
 
 Replace `/path/to/Kir` with the actual path to your Kir installation.

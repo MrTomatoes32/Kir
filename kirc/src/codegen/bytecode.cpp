@@ -2046,6 +2046,7 @@ void BytecodeGenerator::reset() {
     variables.clear();
     loopStack.clear();
     smartCastScopes.clear();
+    tryStack.clear();
 
     nextRegister = 0;
 
@@ -2386,6 +2387,11 @@ void BytecodeGenerator::generateFunction(
             loopStack
         );
 
+    auto previousTryStack =
+        std::move(
+            tryStack
+        );
+
     auto previousSmartCastScopes =
         std::move(smartCastScopes);
 
@@ -2415,6 +2421,7 @@ void BytecodeGenerator::generateFunction(
 
     variables.clear();
     loopStack.clear();
+    tryStack.clear();
     smartCastScopes.clear();
 
     nextRegister = 0;
@@ -2570,13 +2577,18 @@ void BytecodeGenerator::generateFunction(
         std::move(
             previousVariables
         );
-    
+
     smartCastScopes =
         std::move(previousSmartCastScopes);
 
     loopStack =
         std::move(
             previousLoopStack
+        );
+
+    tryStack =
+        std::move(
+            previousTryStack
         );
 
     nextRegister =
@@ -2629,6 +2641,11 @@ void BytecodeGenerator::generateConstructor(
             loopStack
         );
 
+    auto previousTryStack =
+        std::move(
+            tryStack
+        );
+
     auto previousSmartCastScopes =
         std::move(smartCastScopes);
 
@@ -2658,6 +2675,7 @@ void BytecodeGenerator::generateConstructor(
 
     variables.clear();
     loopStack.clear();
+    tryStack.clear();
     smartCastScopes.clear();
 
     nextRegister = 0;
@@ -2787,7 +2805,12 @@ void BytecodeGenerator::generateConstructor(
         std::move(
             previousLoopStack
         );
-        
+
+    tryStack =
+        std::move(
+            previousTryStack
+        );
+
     smartCastScopes =
         std::move(previousSmartCastScopes);
 
@@ -3534,6 +3557,13 @@ BytecodeGenerator::expressionInfo(
         switch (
             value->operatorType
         ) {
+            case UnaryOperator::Increment:
+            case UnaryOperator::Decrement:
+                return {
+                    operand.type,
+                    false,
+                    std::nullopt
+                };
             case UnaryOperator::Not:
                 return {
                     Type{

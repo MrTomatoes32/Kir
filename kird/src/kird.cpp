@@ -621,87 +621,88 @@ void printInstructions(const Bytecode& bytecode) {
                     std::cout
                         << " ; <constant index out of range>";
                 }
-        } else if (instruction.opcode == OpCode::IS) {
-            std::cout
-                << " dst=r"
-                << static_cast<unsigned int>(instruction.dst)
-                << " value=r"
-                << static_cast<unsigned int>(instruction.src1)
-                << " target-kind=";
-
-            if (
-                instruction.src2 ==
-                static_cast<std::uint8_t>(
-                    IsTargetKind::Class
-                )
-            ) {
-                std::cout << "Class"
-                    << " operand=" << instruction.operand;
+            } else if (instruction.opcode == OpCode::IS) {
+                std::cout
+                    << " dst=r"
+                    << static_cast<unsigned int>(instruction.dst)
+                    << " value=r"
+                    << static_cast<unsigned int>(instruction.src1)
+                    << " target-kind=";
 
                 if (
-                    instruction.operand >=
-                    bytecode.classes.size()
+                    instruction.src2 ==
+                    static_cast<std::uint8_t>(
+                        IsTargetKind::Class
+                    )
                 ) {
-                    std::cout
-                        << " ; <class index out of range>";
-                } else {
-                    const ClassInfo& targetClass =
-                        bytecode.classes[instruction.operand];
+                    std::cout << "Class"
+                        << " operand=" << instruction.operand;
 
                     if (
-                        targetClass.id != instruction.operand
+                        instruction.operand >=
+                        bytecode.classes.size()
                     ) {
                         std::cout
-                            << " ; <class metadata id mismatch: "
-                            << "expected "
+                            << " ; <class index out of range>";
+                    } else {
+                        const ClassInfo& targetClass =
+                            bytecode.classes[instruction.operand];
+
+                        if (
+                            targetClass.id != instruction.operand
+                        ) {
+                            std::cout
+                                << " ; <class metadata id mismatch: "
+                                << "expected "
+                                << instruction.operand
+                                << ", got "
+                                << targetClass.id
+                                << ">";
+                        } else {
+                            std::cout
+                                << " ; target=class "
+                                << targetClass.name
+                                << " (#"
+                                << instruction.operand
+                                << ")";
+                        }
+                    }
+                } else if (
+                    instruction.src2 ==
+                    static_cast<std::uint8_t>(
+                        IsTargetKind::ValueType
+                    )
+                ) {
+                    std::cout << "ValueType"
+                        << " operand=" << instruction.operand;
+
+                    if (
+                        instruction.operand >
+                        static_cast<std::uint16_t>(
+                            ValueType::Array
+                        )
+                    ) {
+                        std::cout
+                            << " ; <invalid value type #"
                             << instruction.operand
-                            << ", got "
-                            << targetClass.id
                             << ">";
                     } else {
                         std::cout
-                            << " ; target=class "
-                            << targetClass.name
-                            << " (#"
-                            << instruction.operand
-                            << ")";
+                            << " ; target=type "
+                            << valueTypeName(
+                                static_cast<ValueType>(
+                                    instruction.operand
+                                )
+                            );
                     }
-                }
-            } else if (
-                instruction.src2 ==
-                static_cast<std::uint8_t>(
-                    IsTargetKind::ValueType
-                )
-            ) {
-                std::cout << "ValueType"
-                    << " operand=" << instruction.operand;
-
-                if (
-                    instruction.operand >
-                    static_cast<std::uint16_t>(
-                        ValueType::Array
-                    )
-                ) {
-                    std::cout
-                        << " ; <invalid value type #"
-                        << instruction.operand
-                        << ">";
                 } else {
                     std::cout
-                        << " ; target=type "
-                        << valueTypeName(
-                            static_cast<ValueType>(
-                                instruction.operand
-                            )
-                        );
+                        << static_cast<unsigned int>(
+                            instruction.src2
+                        )
+                        << " operand=" << instruction.operand
+                        << " ; <invalid IS target kind>";
                 }
-            } else {
-                std::cout
-                    << static_cast<unsigned int>(
-                        instruction.src2
-                    )
-                    << " operand=" << instruction.operand
-                    << " ; <invalid IS target kind>";
             } else if (
                 instruction.opcode == OpCode::JUMP ||
                 instruction.opcode == OpCode::JUMP_IF_FALSE
@@ -735,7 +736,6 @@ void printInstructions(const Bytecode& bytecode) {
 
     std::cout << '\n';
 }
-
 } // namespace
 
 int checkFile(const std::string& filePath) {

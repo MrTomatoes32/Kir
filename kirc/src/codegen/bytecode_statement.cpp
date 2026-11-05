@@ -160,6 +160,32 @@ void BytecodeGenerator::generateStatement(
     }
 
     if (
+        const auto* throwStatement =
+            dynamic_cast<
+                const ThrowStatement*
+            >(&statement)
+    ) {
+        generateThrow(
+            *throwStatement
+        );
+
+        return;
+    }
+
+    if (
+        const auto* tryStatement =
+            dynamic_cast<
+                const TryStatement*
+            >(&statement)
+    ) {
+        generateTry(
+            *tryStatement
+        );
+
+        return;
+    }
+
+    if (
         dynamic_cast<
             const BreakStatement*
         >(&statement) != nullptr
@@ -953,7 +979,11 @@ void BytecodeGenerator::generateWhile(
         0
     });
 
-    loopStack.push_back({});
+    loopStack.push_back({
+        {},
+        {},
+        tryStack.size()
+    });
 
     smartCastScopes.emplace_back();
 
@@ -1131,7 +1161,11 @@ void BytecodeGenerator::generateFor(
         0
     });
 
-    loopStack.push_back({});
+    loopStack.push_back({
+        {},
+        {},
+        tryStack.size()
+    });
 
     for (
         const auto& body :
@@ -1216,9 +1250,9 @@ void BytecodeGenerator::generateReturn(
         }
 
         const std::uint8_t nullRegister =
-            generateNullLiteral(
-                NullLiteral{}
-            );
+            generateNullLiteral(NullLiteral{});
+
+        emitControlExit(0);
 
         bytecode.instructions.push_back({
             OpCode::RETURN,
@@ -1230,8 +1264,7 @@ void BytecodeGenerator::generateReturn(
     }
 
     if (statement.value != nullptr) {
-        const Type* expectedType =
-            nullptr;
+        const Type* expectedType = nullptr;
 
         if (
             currentFunction != nullptr &&
@@ -1247,6 +1280,8 @@ void BytecodeGenerator::generateReturn(
                 expectedType
             );
 
+        emitControlExit(0);
+
         bytecode.instructions.push_back({
             OpCode::RETURN,
             0,
@@ -1257,9 +1292,9 @@ void BytecodeGenerator::generateReturn(
     }
 
     const std::uint8_t nullRegister =
-        generateNullLiteral(
-            NullLiteral{}
-        );
+        generateNullLiteral(NullLiteral{});
+
+    emitControlExit(0);
 
     bytecode.instructions.push_back({
         OpCode::RETURN,
@@ -1268,12 +1303,403 @@ void BytecodeGenerator::generateReturn(
     });
 }
 
+void BytecodeGenerator::generateThrow(
+    const ThrowStatement& statement
+) {
+    if (!insideFunction) {
+        throw std::runtime_error(
+            "'throw' used outside of a function"
+        );
+    }
+
+    if (statement.value == nullptr) {
+        throw std::runtime_error(
+            "Throw statement requires an exception object"
+        );
+    }
+
+    const std::uint8_t exceptionRegister =
+        generateExpression(
+            *statement.value
+        );
+
+    bytecode.instructions.push_back({
+        OpCode::THROW,
+        0,
+        exceptionRegister
+    });
+}
+
+void BytecodeGenerator::emitControlExit(
+    std::size_t targetTryDepth
+) {
+    if (targetTryDepth > tryStack.size()) {
+        throw std::runtime_error(
+            "Invalid try context depth"
+        );
+    }
+
+    const auto previousTryStack =
+        tryStack;
+
+    const auto previousVariables =
+        variables;
+
+    while (
+        tryStack.size() > targetTryDepth
+    ) {
+        const TryContext context =
+            tryStack.back();
+
+        tryStack.pop_back();
+
+        bytecode.instructions.push_back({
+            OpCode::POP_HANDLER
+        });
+
+        if (context.finallyBody == nullptr) {
+            continue;
+        }
+
+        const auto finallyVariables =
+            variables;
+
+        for (
+            const std::unique_ptr<Statement>& bodyStatement :
+            *context.finallyBody
+        ) {
+            if (bodyStatement == nullptr) {
+                throw std::runtime_error(
+                    "Invalid statement in finally block"
+                );
+            }
+
+            generateStatement(
+                *bodyStatement
+            );
+        }
+
+        variables = finallyVariables;
+    }
+
+    tryStack = previousTryStack;
+    variables = previousVariables;
+}
+
+void BytecodeGenerator::generateTry(
+    const TryStatement& statement
+) {
+    if (!insideFunction) {
+        throw std::runtime_error(
+            "'try' used outside of a function"
+        );
+    }
+
+    if (
+        statement.catches.empty() &&
+        !statement.hasFinally
+    ) {
+        throw std::runtime_error(
+            "Try statement requires catch or finally"
+        );
+    }
+
+    auto generateBlock =
+        [this](
+            const std::vector<
+                std::unique_ptr<Statement>
+            >& body
+        ) {
+            const auto previousVariables =
+                variables;
+
+            for (
+                const std::unique_ptr<Statement>& bodyStatement :
+                body
+            ) {
+                if (bodyStatement == nullptr) {
+                    throw std::runtime_error(
+                        "Invalid statement in exception block"
+                    );
+                }
+
+                generateStatement(
+                    *bodyStatement
+                );
+            }
+
+            variables = previousVariables;
+        };
+
+    const std::uint8_t exceptionRegister =
+        allocateRegister();
+
+    const std::size_t handlerPush =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::PUSH_HANDLER,
+        exceptionRegister,
+        0,
+        0,
+        0
+    });
+
+    tryStack.push_back({
+        statement.hasFinally
+            ? &statement.finallyBody
+            : nullptr
+    });
+
+    generateBlock(
+        statement.tryBody
+    );
+
+    tryStack.pop_back();
+
+    bytecode.instructions.push_back({
+        OpCode::POP_HANDLER
+    });
+
+    if (statement.hasFinally) {
+        generateBlock(
+            statement.finallyBody
+        );
+    }
+
+    std::vector<std::size_t> endJumps;
+
+    auto addEndJump =
+        [this, &endJumps]() {
+            const std::size_t jump =
+                bytecode.instructions.size();
+
+            bytecode.instructions.push_back({
+                OpCode::JUMP,
+                0,
+                0,
+                0,
+                0
+            });
+
+            endJumps.push_back(jump);
+        };
+
+    addEndJump();
+
+    bytecode.instructions[
+        handlerPush
+    ].operand =
+        instructionAddress(
+            bytecode.instructions.size()
+        );
+
+    Type exceptionType;
+    exceptionType.valueType =
+        ValueType::Object;
+    exceptionType.className =
+        "Exception";
+
+    struct CatchFinalizerHandler {
+        std::size_t instructionIndex;
+        std::uint8_t exceptionRegister;
+    };
+
+    std::vector<CatchFinalizerHandler>
+        catchFinalizerHandlers;
+
+    for (
+        const CatchClause& clause :
+        statement.catches
+    ) {
+        std::size_t failedTypeJump = 0;
+        bool hasFailedTypeJump = false;
+
+        Type catchType =
+            exceptionType;
+
+        if (clause.hasType) {
+            catchType =
+                clause.type;
+
+            if (
+                catchType.valueType != ValueType::Object ||
+                catchType.isArray ||
+                catchType.isGenericParameter ||
+                catchType.nullable
+            ) {
+                throw std::runtime_error(
+                    "Invalid catch type"
+                );
+            }
+
+            const auto classIt =
+                classes.find(
+                    catchType.className
+                );
+
+            if (classIt == classes.end()) {
+                throw std::runtime_error(
+                    "Unknown catch class: " +
+                    catchType.className
+                );
+            }
+
+            const std::uint8_t matchRegister =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                OpCode::IS,
+                matchRegister,
+                exceptionRegister,
+                static_cast<std::uint8_t>(
+                    IsTargetKind::Class
+                ),
+                classIt->second
+            });
+
+            failedTypeJump =
+                bytecode.instructions.size();
+
+            hasFailedTypeJump = true;
+
+            bytecode.instructions.push_back({
+                OpCode::JUMP_IF_FALSE,
+                0,
+                matchRegister,
+                0,
+                0
+            });
+        }
+
+        const auto previousVariables =
+            variables;
+
+        variables.insert_or_assign(
+            clause.variableName,
+            VariableInfo{
+                exceptionRegister,
+                catchType
+            }
+        );
+
+        if (statement.hasFinally) {
+            const std::uint8_t catchExceptionRegister =
+                allocateRegister();
+
+            const std::size_t catchHandler =
+                bytecode.instructions.size();
+
+            bytecode.instructions.push_back({
+                OpCode::PUSH_HANDLER,
+                catchExceptionRegister,
+                0,
+                0,
+                0
+            });
+
+            catchFinalizerHandlers.push_back({
+                catchHandler,
+                catchExceptionRegister
+            });
+
+            tryStack.push_back({
+                &statement.finallyBody
+            });
+        }
+
+        generateBlock(
+            clause.body
+        );
+
+        variables = previousVariables;
+
+        if (statement.hasFinally) {
+            tryStack.pop_back();
+
+            bytecode.instructions.push_back({
+                OpCode::POP_HANDLER
+            });
+
+            generateBlock(
+                statement.finallyBody
+            );
+        }
+
+        addEndJump();
+
+        if (hasFailedTypeJump) {
+            bytecode.instructions[
+                failedTypeJump
+            ].operand =
+                instructionAddress(
+                    bytecode.instructions.size()
+                );
+        }
+    }
+
+    // No catch clause matched.
+    if (statement.hasFinally) {
+        generateBlock(
+            statement.finallyBody
+        );
+    }
+
+    bytecode.instructions.push_back({
+        OpCode::THROW,
+        0,
+        exceptionRegister
+    });
+
+    for (
+        const CatchFinalizerHandler& handler :
+        catchFinalizerHandlers
+    ) {
+        bytecode.instructions[
+            handler.instructionIndex
+        ].operand =
+            instructionAddress(
+                bytecode.instructions.size()
+            );
+
+        generateBlock(
+            statement.finallyBody
+        );
+
+        bytecode.instructions.push_back({
+            OpCode::THROW,
+            0,
+            handler.exceptionRegister
+        });
+    }
+
+    const std::size_t end =
+        bytecode.instructions.size();
+
+    for (
+        const std::size_t jump :
+        endJumps
+    ) {
+        bytecode.instructions[
+            jump
+        ].operand =
+            instructionAddress(end);
+    }
+}
+
 void BytecodeGenerator::generateBreak() {
     if (loopStack.empty()) {
         throw std::runtime_error(
             "'break' used outside of a loop"
         );
     }
+
+    const std::size_t targetTryDepth =
+        loopStack.back().tryDepth;
+
+    emitControlExit(
+        targetTryDepth
+    );
 
     const std::size_t jump =
         bytecode.instructions.size();
@@ -1297,6 +1723,13 @@ void BytecodeGenerator::generateContinue() {
             "'continue' used outside of a loop"
         );
     }
+
+    const std::size_t targetTryDepth =
+        loopStack.back().tryDepth;
+
+    emitControlExit(
+        targetTryDepth
+    );
 
     const std::size_t jump =
         bytecode.instructions.size();

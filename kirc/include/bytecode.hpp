@@ -272,6 +272,13 @@ private:
     struct LoopContext {
         std::vector<std::size_t> breakJumps;
         std::vector<std::size_t> continueJumps;
+        std::size_t tryDepth = 0;
+    };
+
+    struct TryContext {
+        const std::vector<
+            std::unique_ptr<Statement>
+        >* finallyBody = nullptr;
     };
 
     struct ExpressionInfo {
@@ -447,6 +454,8 @@ private:
     > enumIndices;
 
     std::vector<LoopContext> loopStack;
+
+    std::vector<TryContext> tryStack;
 
     bool insideFunction = false;
 
@@ -665,6 +674,18 @@ private:
 
     void generateReturn(
         const ReturnStatement& statement
+    );
+
+    void generateThrow(
+        const ThrowStatement& statement
+    );
+
+    void generateTry(
+        const TryStatement& statement
+    );
+
+    void emitControlExit(
+        std::size_t targetTryDepth
     );
 
     void generateFunction(
