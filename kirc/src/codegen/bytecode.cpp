@@ -6952,11 +6952,29 @@ bool BytecodeGenerator::isAssignable(
         );
     }
 
+    if (
+        value.type.nullable &&
+        !target.nullable
+    ) {
+        return false;
+    }
+
     if (target.isGenericParameter) {
         return true;
     }
 
-    if (sameType(target, value.type)) {
+    Type targetType = target;
+    Type valueType = value.type;
+
+    targetType.nullable = false;
+    valueType.nullable = false;
+
+    if (
+        sameType(
+            targetType,
+            valueType
+        )
+    ) {
         return true;
     }
 

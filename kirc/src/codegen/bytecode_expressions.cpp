@@ -1085,9 +1085,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 binaryClass->id
             });
 
-            std::vector<
-                std::uint8_t
-            > argumentRegisters;
+            std::vector<std::uint8_t> argumentRegisters;
 
             argumentRegisters.reserve(
                 expression.arguments.size() + 1
@@ -1112,18 +1110,14 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
 
             if (
                 argumentRegisters.size() >
-                std::numeric_limits<
-                    std::uint8_t
-                >::max()
+                std::numeric_limits<std::uint8_t>::max()
             ) {
                 throw std::runtime_error(
                     "Too many constructor arguments"
                 );
             }
 
-            std::vector<
-                std::uint8_t
-            > callRegisters;
+            std::vector<std::uint8_t> callRegisters;
 
             callRegisters.reserve(
                 argumentRegisters.size()
@@ -1159,9 +1153,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 OpCode::CALL,
                 constructorResultRegister,
                 argumentBase,
-                static_cast<
-                    std::uint8_t
-                >(
+                static_cast<std::uint8_t>(
                     callRegisters.size()
                 ),
                 functionIndex
@@ -1188,9 +1180,64 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
+    std::vector<Type> resolvedTypeArguments =
+        expression.typeArguments;
+
+    if (
+        currentClass != nullptr &&
+        !currentClass->genericParameters.empty()
+    ) {
+        const auto thisIt =
+            variables.find("this");
+
+        if (thisIt != variables.end()) {
+            const std::vector<Type>& classArguments =
+                thisIt->second.type.genericArguments;
+
+            if (
+                classArguments.size() ==
+                currentClass->genericParameters.size()
+            ) {
+                for (Type& type : resolvedTypeArguments) {
+                    type =
+                        substituteGenericType(
+                            type,
+                            currentClass->genericParameters,
+                            classArguments
+                        );
+                }
+            }
+        }
+    }
+
+    if (
+        currentFunction != nullptr &&
+        !currentFunction->genericParameters.empty() &&
+        currentFunctionIndex < bytecode.functions.size()
+    ) {
+        const std::vector<Type>& functionArguments =
+            bytecode.functions[
+                currentFunctionIndex
+            ].genericArguments;
+
+        if (
+            functionArguments.size() ==
+            currentFunction->genericParameters.size()
+        ) {
+            for (Type& type : resolvedTypeArguments) {
+                type =
+                    substituteGenericType(
+                        type,
+                        currentFunction->genericParameters,
+                        functionArguments
+                    );
+            }
+        }
+    }
+
     if (
         classDeclaration.genericParameters.size() !=
-        expression.typeArguments.size()
+        resolvedTypeArguments.size()
     ) {
         throw std::runtime_error(
             "Generic argument count mismatch for class '" +
@@ -1199,9 +1246,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
-    std::vector<
-        ExpressionInfo
-    > arguments;
+    std::vector<ExpressionInfo> arguments;
 
     arguments.reserve(
         expression.arguments.size()
@@ -1228,13 +1273,13 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         resolveConstructor(
             classDeclaration,
             arguments,
-            expression.typeArguments
+            resolvedTypeArguments
         );
 
     std::uint16_t classIndex;
 
     if (
-        expression.typeArguments.empty()
+        resolvedTypeArguments.empty()
     ) {
         const ClassInfo& classInfo =
             getClassInfo(
@@ -1248,7 +1293,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         classIndex =
             specializeClass(
                 classDeclaration,
-                expression.typeArguments
+                resolvedTypeArguments
             );
     }
 
@@ -1263,9 +1308,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         classIndex
     });
 
-    std::vector<
-        std::uint8_t
-    > argumentRegisters;
+    std::vector<std::uint8_t> argumentRegisters;
 
     argumentRegisters.reserve(
         expression.arguments.size() + 1
@@ -1284,13 +1327,13 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
             constructor.parameters[i].type;
 
         if (
-            !expression.typeArguments.empty()
+            !resolvedTypeArguments.empty()
         ) {
             parameterType =
                 substituteGenericType(
                     parameterType,
                     classDeclaration.genericParameters,
-                    expression.typeArguments
+                    resolvedTypeArguments
                 );
         }
 
@@ -1318,18 +1361,14 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
 
     if (
         argumentRegisters.size() >
-        std::numeric_limits<
-            std::uint8_t
-        >::max()
+        std::numeric_limits<std::uint8_t>::max()
     ) {
         throw std::runtime_error(
             "Too many constructor arguments"
         );
     }
 
-    std::vector<
-        std::uint8_t
-    > callRegisters;
+    std::vector<std::uint8_t> callRegisters;
 
     callRegisters.reserve(
         argumentRegisters.size()
@@ -1365,9 +1404,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         OpCode::CALL,
         constructorResultRegister,
         argumentBase,
-        static_cast<
-            std::uint8_t
-        >(
+        static_cast<std::uint8_t>(
             callRegisters.size()
         ),
         constructorIt->second
