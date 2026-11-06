@@ -19,8 +19,7 @@ Type substituteClassGenericType(
     Type result = type;
 
     if (
-        result.valueType ==
-            ValueType::Object &&
+        result.valueType == ValueType::Object &&
         !result.isArray
     ) {
         const std::string genericName =
@@ -85,6 +84,12 @@ Type substituteClassGenericType(
 
         result.genericArguments =
             elementType.genericArguments;
+
+        result.isGenericParameter =
+            elementType.isGenericParameter;
+
+        result.genericParameterName =
+            elementType.genericParameterName;
     }
 
     for (
@@ -4938,9 +4943,7 @@ TypeChecker::checkNewExpression(
             ++i
         ) {
             const Type originalParameterType =
-                resolveType(
-                    constructor->parameters[i].type
-                );
+                constructor->parameters[i].type;
 
             Type parameterType =
                 substituteClassGenericType(
