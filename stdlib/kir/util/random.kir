@@ -1,0 +1,190 @@
+pkg kir.util
+
+imp "kir/lang/byte"
+imp "kir/lang/short"
+imp "kir/lang/int"
+imp "kir/lang/long"
+imp "kir/lang/float"
+imp "kir/lang/char"
+imp "kir/lang/string"
+
+pub extern fun randomNextByte(): byte
+pub extern fun randomNextByteRange(min: byte, max: byte): byte
+
+pub extern fun randomNextUByte(): ubyte
+pub extern fun randomNextUByteRange(min: ubyte, max: ubyte): ubyte
+
+pub extern fun randomNextShort(): short
+pub extern fun randomNextShortRange(min: short, max: short): short
+
+pub extern fun randomNextUShort(): ushort
+pub extern fun randomNextUShortRange(min: ushort, max: ushort): ushort
+
+pub extern fun randomNextInt(): int
+pub extern fun randomNextIntRange(min: int, max: int): int
+
+pub extern fun randomNextUInt(): uint
+pub extern fun randomNextUIntRange(min: uint, max: uint): uint
+
+pub extern fun randomNextLong(): long
+pub extern fun randomNextLongRange(min: long, max: long): long
+
+pub extern fun randomNextULong(): ulong
+pub extern fun randomNextULongRange(min: ulong, max: ulong): ulong
+
+pub extern fun randomNextSize(): size
+pub extern fun randomNextSizeRange(min: size, max: size): size
+
+pub extern fun randomNextUSize(): usize
+pub extern fun randomNextUSizeRange(min: usize, max: usize): usize
+
+pub extern fun randomNextFloat(): float
+pub extern fun randomNextFloatRange(min: float, max: float): float
+
+pub extern fun randomNextBool(): bool
+
+pub extern fun randomSetSeed(seed: long)
+pub extern fun randomSetUnsignedSeed(seed: ulong)
+
+pub extern fun randomNextGaussian(): float
+pub extern fun randomNextGaussianWithParameters(mean: float, standardDeviation: float): float
+
+pub extern fun randomNextChar(): char
+pub extern fun randomNextCharRange(min: char, max: char): char
+
+pub extern fun randomNextString(length: size): string
+pub extern fun randomNextStringFrom(length: size, characters: string): string
+
+pub extern fun randomSetSeedInt(seed: int)
+
+pub fun setSeed(seed: int) {
+    randomSetSeedInt(seed)
+}
+
+pub fun nextByte(): byte {
+    return randomNextByte()
+}
+
+pub fun nextByteRange(min: byte, max: byte): byte {
+    return randomNextByteRange(min, max)
+}
+
+pub fun nextUByte(): ubyte {
+    return randomNextUByte()
+}
+
+pub fun nextUByteRange(min: ubyte, max: ubyte): ubyte {
+    return randomNextUByteRange(min, max)
+}
+
+pub fun nextShort(): short {
+    return randomNextShort()
+}
+
+pub fun nextShortRange(min: short, max: short): short {
+    return randomNextShortRange(min, max)
+}
+
+pub fun nextUShort(): ushort {
+    return randomNextUShort()
+}
+
+pub fun nextUShortRange(min: ushort, max: ushort): ushort {
+    return randomNextUShortRange(min, max)
+}
+
+pub fun nextInt(): int {
+    return randomNextInt()
+}
+
+pub fun nextIntRange(min: int, max: int): int {
+    return randomNextIntRange(min, max)
+}
+
+pub fun nextUInt(): uint {
+    return randomNextUInt()
+}
+
+pub fun nextUIntRange(min: uint, max: uint): uint {
+    return randomNextUIntRange(min, max)
+}
+
+pub fun nextLong(): long {
+    return randomNextLong()
+}
+
+pub fun nextLongRange(min: long, max: long): long {
+    return randomNextLongRange(min, max)
+}
+
+pub fun nextULong(): ulong {
+    return randomNextULong()
+}
+
+pub fun nextULongRange(min: ulong, max: ulong): ulong {
+    return randomNextULongRange(min, max)
+}
+
+pub fun nextSize(): size {
+    return randomNextSize()
+}
+
+pub fun nextSizeRange(min: size, max: size): size {
+    return randomNextSizeRange(min, max)
+}
+
+pub fun nextUSize(): usize {
+    return randomNextUSize()
+}
+
+pub fun nextUSizeRange(min: usize, max: usize): usize {
+    return randomNextUSizeRange(min, max)
+}
+
+pub fun nextFloat(): float {
+    return randomNextFloat()
+}
+
+pub fun nextFloatRange(min: float, max: float): float {
+    return randomNextFloatRange(min, max)
+}
+
+pub fun nextBool(): bool {
+    return randomNextBool()
+}
+
+pub fun nextBoolean(): bool {
+    return randomNextBool()
+}
+
+pub fun setSeed(seed: long) {
+    randomSetSeed(seed)
+}
+
+pub fun setUnsignedSeed(seed: ulong) {
+    randomSetUnsignedSeed(seed)
+}
+
+pub fun nextGaussian(): float {
+    return randomNextGaussian()
+}
+
+pub fun nextGaussianWithParameters(mean: float, standardDeviation: float): float {
+    return randomNextGaussianWithParameters(mean, standardDeviation)
+}
+
+pub fun nextChar(): char {
+    return randomNextChar()
+}
+
+pub fun nextCharRange(min: char, max: char): char {
+    return randomNextCharRange(min, max)
+}
+
+pub fun nextString(length: size): string {
+    return randomNextString(length)
+}
+
+pub fun nextStringFrom(length: size, characters: string): string {
+    return randomNextStringFrom(length, characters)
+}
