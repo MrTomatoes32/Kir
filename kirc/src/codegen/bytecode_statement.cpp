@@ -826,6 +826,28 @@ void BytecodeGenerator::generateIf(
         );
     }
 
+    auto generateScopedBlock =
+        [this](
+            const std::vector<
+                std::unique_ptr<Statement>
+            >& body
+        ) {
+            const auto previousVariables =
+                variables;
+
+            for (const auto& branch : body) {
+                if (branch == nullptr) {
+                    throw std::runtime_error(
+                        "Invalid statement in conditional block"
+                    );
+                }
+
+                generateStatement(*branch);
+            }
+
+            variables = previousVariables;
+        };
+
     const std::uint8_t conditionRegister =
         generateExpression(*statement.condition);
 
@@ -847,9 +869,7 @@ void BytecodeGenerator::generateIf(
 
     applySmartCastFacts(facts.whenTrue);
 
-    for (const auto& branch : statement.thenBranch) {
-        generateStatement(*branch);
-    }
+    generateScopedBlock(statement.thenBranch);
 
     smartCastScopes.pop_back();
 
@@ -906,9 +926,7 @@ void BytecodeGenerator::generateIf(
 
         applySmartCastFacts(elseIfFacts.whenTrue);
 
-        for (const auto& branch : elseIf->thenBranch) {
-            generateStatement(*branch);
-        }
+        generateScopedBlock(elseIf->thenBranch);
 
         smartCastScopes.pop_back();
 
@@ -935,9 +953,7 @@ void BytecodeGenerator::generateIf(
             );
     }
 
-    for (const auto& branch : statement.elseBranch) {
-        generateStatement(*branch);
-    }
+    generateScopedBlock(statement.elseBranch);
 
     smartCastScopes.pop_back();
 
@@ -989,9 +1005,20 @@ void BytecodeGenerator::generateWhile(
 
     applySmartCastFacts(facts.whenTrue);
 
+    const auto previousVariables =
+        variables;
+
     for (const auto& body : statement.body) {
+        if (body == nullptr) {
+            throw std::runtime_error(
+                "Invalid statement in while block"
+            );
+        }
+
         generateStatement(*body);
     }
+
+    variables = previousVariables;
 
     smartCastScopes.pop_back();
 
@@ -1034,23 +1061,9 @@ void BytecodeGenerator::generateWhile(
 void BytecodeGenerator::generateFor(
     const ForStatement& statement
 ) {
-    if (
-        statement.range == nullptr
-    ) {
+    if (statement.range == nullptr) {
         throw std::runtime_error(
             "For loop requires a range expression"
-        );
-    }
-
-    if (
-        variables.contains(
-            statement.variable
-        )
-    ) {
-        throw std::runtime_error(
-            "Variable '" +
-            statement.variable +
-            "' already declared"
         );
     }
 
@@ -1120,7 +1133,10 @@ void BytecodeGenerator::generateFor(
             &endType
         );
 
-    variables.emplace(
+    const auto previousVariables =
+        variables;
+
+    variables.insert_or_assign(
         statement.variable,
         VariableInfo{
             startRegister,
@@ -1167,13 +1183,14 @@ void BytecodeGenerator::generateFor(
         tryStack.size()
     });
 
-    for (
-        const auto& body :
-        statement.body
-    ) {
-        generateStatement(
-            *body
-        );
+    for (const auto& body : statement.body) {
+        if (body == nullptr) {
+            throw std::runtime_error(
+                "Invalid statement in for block"
+            );
+        }
+
+        generateStatement(*body);
     }
 
     const std::size_t continueTarget =
@@ -1201,9 +1218,7 @@ void BytecodeGenerator::generateFor(
         0,
         0,
         0,
-        instructionAddress(
-            condition
-        )
+        instructionAddress(condition)
     });
 
     const std::size_t end =
@@ -1212,25 +1227,19 @@ void BytecodeGenerator::generateFor(
     bytecode.instructions[
         jumpIfFalse
     ].operand =
-        instructionAddress(
-            end
-        );
+        instructionAddress(end);
 
     for (
         const std::size_t jump :
         loopStack.back().breakJumps
     ) {
         bytecode.instructions[jump].operand =
-            instructionAddress(
-                end
-            );
+            instructionAddress(end);
     }
 
     loopStack.pop_back();
 
-    variables.erase(
-        statement.variable
-    );
+    variables = previousVariables;
 }
 
 void BytecodeGenerator::generateReturn(

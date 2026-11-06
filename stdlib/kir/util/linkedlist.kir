@@ -1,5 +1,7 @@
 pkg kir.util
 
+imp "kir/util/exception"
+
 class LinkedListNode<T> {
     pub let value: T
     pub let previous: LinkedListNode<T>?
@@ -67,7 +69,7 @@ pub class LinkedList<T> {
 
     pub fun get(index: int): T {
         if index < 0 || index >= this.count {
-            return null
+            throw new IndexOutOfBoundsException("LinkedList index out of bounds")
         }
 
         let current: LinkedListNode<T>? = this.head
@@ -75,40 +77,40 @@ pub class LinkedList<T> {
 
         if index < this.count / 2 {
             while i < index {
-                if current == null {
-                    return null
+                if current != null {
+                    let node: LinkedListNode<T> = current
+                    current = node.next
+                    i += 1
+                } else {
+                    throw new IllegalStateException("LinkedList node is null")
                 }
-
-                let node: LinkedListNode<T> = current
-                current = node.next
-                i += 1
             }
         } else {
             current = this.tail
             i = this.count - 1
 
             while i > index {
-                if current == null {
-                    return null
+                if current != null {
+                    let node: LinkedListNode<T> = current
+                    current = node.previous
+                    i -= 1
+                } else {
+                    throw new IllegalStateException("LinkedList node is null")
                 }
-
-                let node: LinkedListNode<T> = current
-                current = node.previous
-                i -= 1
             }
         }
 
-        if current == null {
-            return null
+        if current != null {
+            let result: LinkedListNode<T> = current
+            return result.value
+        } else {
+            throw new IllegalStateException("LinkedList node is null")
         }
-
-        let result: LinkedListNode<T> = current
-        return result.value
     }
 
     pub fun set(index: int, value: T) {
         if index < 0 || index >= this.count {
-            return
+            throw new IndexOutOfBoundsException("LinkedList index out of bounds")
         }
 
         let current: LinkedListNode<T>? = this.head
@@ -116,98 +118,98 @@ pub class LinkedList<T> {
 
         if index < this.count / 2 {
             while i < index {
-                if current == null {
-                    return
+                if current != null {
+                    let node: LinkedListNode<T> = current
+                    current = node.next
+                    i += 1
+                } else {
+                    throw new IllegalStateException("LinkedList node is null")
                 }
-
-                let node: LinkedListNode<T> = current
-                current = node.next
-                i += 1
             }
         } else {
             current = this.tail
             i = this.count - 1
 
             while i > index {
-                if current == null {
-                    return
+                if current != null {
+                    let node: LinkedListNode<T> = current
+                    current = node.previous
+                    i -= 1
+                } else {
+                    throw new IllegalStateException("LinkedList node is null")
                 }
-
-                let node: LinkedListNode<T> = current
-                current = node.previous
-                i -= 1
             }
         }
 
-        if current == null {
-            return
+        if current != null {
+            let node: LinkedListNode<T> = current
+            node.value = value
+        } else {
+            throw new IllegalStateException("LinkedList node is null")
         }
-
-        let node: LinkedListNode<T> = current
-        node.value = value
     }
 
     pub fun removeFirst(): T {
         if this.count == 0 {
-            return null
+            throw new IllegalStateException("LinkedList is empty")
         }
 
         let node: LinkedListNode<T>? = this.head
 
-        if node == null {
-            return null
-        }
+        if node != null {
+            let current: LinkedListNode<T> = node
+            let value: T = current.value
+            let next: LinkedListNode<T>? = current.next
 
-        let current: LinkedListNode<T> = node
-        let value: T = current.value
-        let next: LinkedListNode<T>? = current.next
+            this.head = next
 
-        this.head = next
+            if next != null {
+                let nextNode: LinkedListNode<T> = next
+                nextNode.previous = null
+            } else {
+                this.tail = null
+            }
 
-        if next != null {
-            let nextNode: LinkedListNode<T> = next
-            nextNode.previous = null
+            this.count -= 1
+
+            return value
         } else {
-            this.tail = null
+            throw new IllegalStateException("LinkedList head is null")
         }
-
-        this.count -= 1
-
-        return value
     }
 
     pub fun removeLast(): T {
         if this.count == 0 {
-            return null
+            throw new IllegalStateException("LinkedList is empty")
         }
 
         let node: LinkedListNode<T>? = this.tail
 
-        if node == null {
-            return null
-        }
+        if node != null {
+            let current: LinkedListNode<T> = node
+            let value: T = current.value
+            let previous: LinkedListNode<T>? = current.previous
 
-        let current: LinkedListNode<T> = node
-        let value: T = current.value
-        let previous: LinkedListNode<T>? = current.previous
+            this.tail = previous
 
-        this.tail = previous
+            if previous != null {
+                let previousNode: LinkedListNode<T> = previous
+                previousNode.next = null
+            } else {
+                this.head = null
+            }
 
-        if previous != null {
-            let previousNode: LinkedListNode<T> = previous
-            previousNode.next = null
+            this.count -= 1
+
+            return value
         } else {
-            this.head = null
+            throw new IllegalStateException("LinkedList tail is null")
         }
-
-        this.count -= 1
-
-        return value
     }
 
     pub fun removeAt(index: int): T {
         if index < 0 || index >= this.count {
-            return null
+            throw new IndexOutOfBoundsException("LinkedList index out of bounds")
         }
 
         if index == 0 {
@@ -223,51 +225,51 @@ pub class LinkedList<T> {
 
         if index < this.count / 2 {
             while i < index {
-                if current == null {
-                    return null
+                if current != null {
+                    let node: LinkedListNode<T> = current
+                    current = node.next
+                    i += 1
+                } else {
+                    throw new IllegalStateException("LinkedList node is null")
                 }
-
-                let node: LinkedListNode<T> = current
-                current = node.next
-                i += 1
             }
         } else {
             current = this.tail
             i = this.count - 1
 
             while i > index {
-                if current == null {
-                    return null
+                if current != null {
+                    let node: LinkedListNode<T> = current
+                    current = node.previous
+                    i -= 1
+                } else {
+                    throw new IllegalStateException("LinkedList node is null")
                 }
-
-                let node: LinkedListNode<T> = current
-                current = node.previous
-                i -= 1
             }
         }
 
-        if current == null {
-            return null
+        if current != null {
+            let node: LinkedListNode<T> = current
+            let previous: LinkedListNode<T>? = node.previous
+            let next: LinkedListNode<T>? = node.next
+            let value: T = node.value
+
+            if previous != null {
+                let previousNode: LinkedListNode<T> = previous
+                previousNode.next = next
+            }
+
+            if next != null {
+                let nextNode: LinkedListNode<T> = next
+                nextNode.previous = previous
+            }
+
+            this.count -= 1
+
+            return value
+        } else {
+            throw new IllegalStateException("LinkedList node is null")
         }
-
-        let node: LinkedListNode<T> = current
-        let previous: LinkedListNode<T>? = node.previous
-        let next: LinkedListNode<T>? = node.next
-        let value: T = node.value
-
-        if previous != null {
-            let previousNode: LinkedListNode<T> = previous
-            previousNode.next = next
-        }
-
-        if next != null {
-            let nextNode: LinkedListNode<T> = next
-            nextNode.previous = previous
-        }
-
-        this.count -= 1
-
-        return value
     }
 
     pub fun contains(value: T): bool {
