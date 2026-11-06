@@ -1,0 +1,81 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "CMakeLists.txt"
+      - "kirc/**"
+      - "kvm/**"
+      - "kird/**"
+      - ".github/workflows/build-windows.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows x86_64
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install libffi
+        shell: pwsh
+        run: |
+          vcpkg install libffi:x64-windows
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -S . -B build `
+            -G "Visual Studio 17 2022" `
+            -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build kirc, kvm and kird
+        shell: pwsh
+        run: |
+          cmake --build build `
+            --config Release `
+            --target kirc kvm kird `
+            --parallel 2
+
+      - name: Verify binaries
+        shell: pwsh
+        run: |
+          $binaries = @(
+            "build/kirc/Release/kirc.exe",
+            "build/kvm/Release/kvm.exe",
+            "build/kird/Release/kird.exe"
+          )
+
+          foreach ($binary in $binaries) {
+            if (!(Test-Path $binary)) {
+              throw "Binary not found: $binary"
+            }
+
+            Get-Item $binary
+          }
+
+      - name: Prepare artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+
+          Copy-Item build/kirc/Release/kirc.exe artifacts/kirc-windows-x86_64.exe
+          Copy-Item build/kvm/Release/kvm.exe artifacts/kvm-windows-x86_64.exe
+          Copy-Item build/kird/Release/kird.exe artifacts/kird-windows-x86_64.exe
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: kir-windows-x86_64
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14

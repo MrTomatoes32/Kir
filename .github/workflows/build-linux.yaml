@@ -9,6 +9,7 @@ on:
       - "CMakeLists.txt"
       - "kirc/**"
       - "kvm/**"
+      - "kird/**"
       - ".github/workflows/build-linux.yaml"
 
 permissions:
@@ -47,25 +48,27 @@ jobs:
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build kirc and kvm
+      - name: Build kirc, kvm and kird
         run: |
           cmake --build build \
-            --target kirc kvm \
+            --target kirc kvm kird \
             --parallel 2
 
       - name: Verify architecture
         run: |
           uname -m
-          file build/kirc build/kvm
+          file build/kirc build/kvm build/kird
 
       - name: Prepare artifacts
         run: |
           mkdir -p artifacts
           find build -type f -executable \
-            \( -name kirc -o -name kvm \) \
+            \( -name kirc -o -name kvm -o -name kird \) \
             -exec cp {} artifacts/ \;
+
           mv artifacts/kirc artifacts/kirc-linux-${{ matrix.arch }}
           mv artifacts/kvm artifacts/kvm-linux-${{ matrix.arch }}
+          mv artifacts/kird artifacts/kird-linux-${{ matrix.arch }}
 
       - name: Upload binaries
         uses: actions/upload-artifact@v4
