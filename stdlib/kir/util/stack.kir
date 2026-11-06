@@ -1,0 +1,59 @@
+pkg kir.util
+
+pub class Stack<T> {
+    let items: T[]
+    let count: int
+    let capacity: int
+
+    Stack() {
+        this.capacity = 4
+        this.count = 0
+        this.items = new T[4]
+    }
+
+    pub fun length(): int {
+        return this.count
+    }
+
+    pub fun isEmpty(): bool {
+        return this.count == 0
+    }
+
+    pub fun push(value: T) {
+        if this.count == this.capacity {
+            this.grow()
+        }
+
+        this.items[this.count] = value
+        this.count += 1
+    }
+
+    pub fun pop(): T {
+        this.count -= 1
+
+        return this.items[this.count]
+    }
+
+    pub fun peek(): T {
+        return this.items[this.count - 1]
+    }
+
+    pub fun clear() {
+        this.count = 0
+    }
+
+    fun grow() {
+        let newCapacity: int = this.capacity * 2
+        let newItems: T[] = new T[newCapacity]
+
+        let i: int = 0
+
+        while i < this.count {
+            newItems[i] = this.items[i]
+            i += 1
+        }
+
+        this.items = newItems
+        this.capacity = newCapacity
+    }
+}

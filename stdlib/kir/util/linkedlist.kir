@@ -1,0 +1,294 @@
+pkg kir.util
+
+class LinkedListNode<T> {
+    pub let value: T
+    pub let previous: LinkedListNode<T>?
+    pub let next: LinkedListNode<T>?
+
+    LinkedListNode(value: T) {
+        this.value = value
+        this.previous = null
+        this.next = null
+    }
+}
+
+pub class LinkedList<T> {
+    let head: LinkedListNode<T>?
+    let tail: LinkedListNode<T>?
+    let count: int
+
+    LinkedList() {
+        this.head = null
+        this.tail = null
+        this.count = 0
+    }
+
+    pub fun length(): int {
+        return this.count
+    }
+
+    pub fun isEmpty(): bool {
+        return this.count == 0
+    }
+
+    pub fun addFirst(value: T) {
+        let node: LinkedListNode<T> = new LinkedListNode<T>(value)
+        let first: LinkedListNode<T>? = this.head
+
+        node.next = first
+
+        if first != null {
+            let firstNode: LinkedListNode<T> = first
+            firstNode.previous = node
+        } else {
+            this.tail = node
+        }
+
+        this.head = node
+        this.count += 1
+    }
+
+    pub fun addLast(value: T) {
+        let node: LinkedListNode<T> = new LinkedListNode<T>(value)
+        let last: LinkedListNode<T>? = this.tail
+
+        node.previous = last
+
+        if last != null {
+            let lastNode: LinkedListNode<T> = last
+            lastNode.next = node
+        } else {
+            this.head = node
+        }
+
+        this.tail = node
+        this.count += 1
+    }
+
+    pub fun get(index: int): T {
+        if index < 0 || index >= this.count {
+            return null
+        }
+
+        let current: LinkedListNode<T>? = this.head
+        let i: int = 0
+
+        if index < this.count / 2 {
+            while i < index {
+                if current == null {
+                    return null
+                }
+
+                let node: LinkedListNode<T> = current
+                current = node.next
+                i += 1
+            }
+        } else {
+            current = this.tail
+            i = this.count - 1
+
+            while i > index {
+                if current == null {
+                    return null
+                }
+
+                let node: LinkedListNode<T> = current
+                current = node.previous
+                i -= 1
+            }
+        }
+
+        if current == null {
+            return null
+        }
+
+        let result: LinkedListNode<T> = current
+        return result.value
+    }
+
+    pub fun set(index: int, value: T) {
+        if index < 0 || index >= this.count {
+            return
+        }
+
+        let current: LinkedListNode<T>? = this.head
+        let i: int = 0
+
+        if index < this.count / 2 {
+            while i < index {
+                if current == null {
+                    return
+                }
+
+                let node: LinkedListNode<T> = current
+                current = node.next
+                i += 1
+            }
+        } else {
+            current = this.tail
+            i = this.count - 1
+
+            while i > index {
+                if current == null {
+                    return
+                }
+
+                let node: LinkedListNode<T> = current
+                current = node.previous
+                i -= 1
+            }
+        }
+
+        if current == null {
+            return
+        }
+
+        let node: LinkedListNode<T> = current
+        node.value = value
+    }
+
+    pub fun removeFirst(): T {
+        if this.count == 0 {
+            return null
+        }
+
+        let node: LinkedListNode<T>? = this.head
+
+        if node == null {
+            return null
+        }
+
+        let current: LinkedListNode<T> = node
+        let value: T = current.value
+        let next: LinkedListNode<T>? = current.next
+
+        this.head = next
+
+        if next != null {
+            let nextNode: LinkedListNode<T> = next
+            nextNode.previous = null
+        } else {
+            this.tail = null
+        }
+
+        this.count -= 1
+
+        return value
+    }
+
+    pub fun removeLast(): T {
+        if this.count == 0 {
+            return null
+        }
+
+        let node: LinkedListNode<T>? = this.tail
+
+        if node == null {
+            return null
+        }
+
+        let current: LinkedListNode<T> = node
+        let value: T = current.value
+        let previous: LinkedListNode<T>? = current.previous
+
+        this.tail = previous
+
+        if previous != null {
+            let previousNode: LinkedListNode<T> = previous
+            previousNode.next = null
+        } else {
+            this.head = null
+        }
+
+        this.count -= 1
+
+        return value
+    }
+
+    pub fun removeAt(index: int): T {
+        if index < 0 || index >= this.count {
+            return null
+        }
+
+        if index == 0 {
+            return this.removeFirst()
+        }
+
+        if index == this.count - 1 {
+            return this.removeLast()
+        }
+
+        let current: LinkedListNode<T>? = this.head
+        let i: int = 0
+
+        if index < this.count / 2 {
+            while i < index {
+                if current == null {
+                    return null
+                }
+
+                let node: LinkedListNode<T> = current
+                current = node.next
+                i += 1
+            }
+        } else {
+            current = this.tail
+            i = this.count - 1
+
+            while i > index {
+                if current == null {
+                    return null
+                }
+
+                let node: LinkedListNode<T> = current
+                current = node.previous
+                i -= 1
+            }
+        }
+
+        if current == null {
+            return null
+        }
+
+        let node: LinkedListNode<T> = current
+        let previous: LinkedListNode<T>? = node.previous
+        let next: LinkedListNode<T>? = node.next
+        let value: T = node.value
+
+        if previous != null {
+            let previousNode: LinkedListNode<T> = previous
+            previousNode.next = next
+        }
+
+        if next != null {
+            let nextNode: LinkedListNode<T> = next
+            nextNode.previous = previous
+        }
+
+        this.count -= 1
+
+        return value
+    }
+
+    pub fun contains(value: T): bool {
+        let current: LinkedListNode<T>? = this.head
+
+        while current != null {
+            let node: LinkedListNode<T> = current
+
+            if node.value == value {
+                return true
+            }
+
+            current = node.next
+        }
+
+        return false
+    }
+
+    pub fun clear() {
+        this.head = null
+        this.tail = null
+        this.count = 0
+    }
+}

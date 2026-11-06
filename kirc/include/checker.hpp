@@ -97,6 +97,11 @@ private:
         std::string,
         std::vector<ClassInfo>
     > classes;
+    
+    std::unordered_map<
+        const ClassDeclaration*,
+        const ClassDeclaration*
+    > classBaseDeclarations;
 
     std::unordered_map<
         std::string,
@@ -186,6 +191,17 @@ private:
             std::unique_ptr<Program>
         >& modules
     );
+
+    void prepareClassHierarchy(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void validateClassHierarchy() const;
+
+    const ClassDeclaration& lookupBaseClass(
+        const ClassDeclaration& classDeclaration
+    ) const;
 
     void collectFunctions(
         const Program& program,

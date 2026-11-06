@@ -247,6 +247,7 @@ void TypeChecker::check(
     currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
+    classBaseDeclarations.clear();
     constructors.clear();
     enums.clear();
     globalVariables.clear();
@@ -297,6 +298,15 @@ void TypeChecker::check(
         ""
     );
 
+    if (program.imports.empty()) {
+        prepareClassHierarchy(
+            program,
+            ""
+        );
+
+        validateClassHierarchy();
+    }
+
     currentProgram = &program;
     currentPackageName =
         program.packageName;
@@ -335,6 +345,7 @@ void TypeChecker::check(
     currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
+    classBaseDeclarations.clear();
     constructors.clear();
     enums.clear();
     globalVariables.clear();
@@ -365,6 +376,25 @@ void TypeChecker::check(
     binaryModuleGraph = &binaryModules;
 
     prepareModules(modules);
+
+    for (
+        const auto& [modulePath, module] :
+        modules
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        prepareClassHierarchy(
+            *module,
+            moduleNameFromProgram(
+                *module,
+                modulePath
+            )
+        );
+    }
+
+    validateClassHierarchy();
 
     bool entryFound = false;
 
@@ -595,6 +625,158 @@ void TypeChecker::prepareModules(
             *module,
             moduleName
         );
+    }
+}
+
+void TypeChecker::prepareClassHierarchy(
+    const Program& program,
+    const std::string& moduleName
+) {
+    const Program* previousProgram =
+        currentProgram;
+
+    const std::string previousPackage =
+        currentPackageName;
+
+    const std::string previousModule =
+        currentModuleName;
+
+    const auto previousImports =
+        currentImports;
+
+    const auto previousImportAliases =
+        currentImportAliases;
+
+    const ClassDeclaration* previousClass =
+        currentClass;
+
+    currentProgram = &program;
+
+    currentPackageName =
+        program.packageName;
+
+    currentModuleName =
+        moduleName;
+
+    currentImports.clear();
+    currentImportAliases.clear();
+
+    for (
+        const std::unique_ptr<ImportDeclaration>& import :
+        program.imports
+    ) {
+        const std::string importedModule =
+            resolveImportedModuleName(
+                *import
+            );
+
+        if (importedModule.empty()) {
+            error(
+                "Imported module not found: " +
+                import->path
+            );
+        }
+
+        currentImports.insert(
+            importedModule
+        );
+    }
+
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        const auto* declaration =
+            dynamic_cast<const ClassDeclaration*>(
+                statement.get()
+            );
+
+        if (
+            declaration == nullptr ||
+            !declaration->hasBaseClass
+        ) {
+            continue;
+        }
+
+        currentClass =
+            declaration;
+
+        const ClassDeclaration& baseClass =
+            lookupClass(
+                declaration->baseClassName
+            );
+
+        if (
+            &baseClass == declaration
+        ) {
+            error(
+                "Class cannot inherit from itself: " +
+                declaration->name
+            );
+        }
+
+        classBaseDeclarations.insert_or_assign(
+            declaration,
+            &baseClass
+        );
+    }
+
+    currentClass =
+        previousClass;
+
+    currentProgram =
+        previousProgram;
+
+    currentPackageName =
+        previousPackage;
+
+    currentModuleName =
+        previousModule;
+
+    currentImports =
+        previousImports;
+
+    currentImportAliases =
+        previousImportAliases;
+}
+
+void TypeChecker::validateClassHierarchy() const {
+    for (
+        const auto& entry :
+        classBaseDeclarations
+    ) {
+        std::unordered_set<
+            const ClassDeclaration*
+        > visited;
+
+        const ClassDeclaration* current =
+            entry.first;
+
+        while (current != nullptr) {
+            if (
+                !visited.insert(current).second
+            ) {
+                error(
+                    "Inheritance cycle detected involving class '" +
+                    entry.first->name +
+                    "'"
+                );
+            }
+
+            const auto base =
+                classBaseDeclarations.find(
+                    current
+                );
+
+            if (
+                base == classBaseDeclarations.end()
+            ) {
+                break;
+            }
+
+            current =
+                base->second;
+        }
     }
 }
 
@@ -3393,13 +3575,12 @@ void TypeChecker::checkClass(
         statement.hasBaseClass
     ) {
         const ClassDeclaration& baseClass =
-            lookupClass(
-                statement.baseClassName
+            lookupBaseClass(
+                statement
             );
 
         if (
-            baseClass.name ==
-            statement.name
+            &baseClass == &statement
         ) {
             error(
                 "Class cannot inherit from itself: " +
@@ -7182,8 +7363,8 @@ TypeChecker::resolveMethod(
     if (methods.empty()) {
         if (classDeclaration.hasBaseClass) {
             const ClassDeclaration& baseClass =
-                lookupClass(
-                    classDeclaration.baseClassName
+                lookupBaseClass(
+                    classDeclaration
                 );
 
             return resolveMethod(
@@ -7354,8 +7535,7 @@ TypeChecker::resolveClassMethod(
         current != nullptr
     ) {
         if (
-            current->name ==
-            targetClass.name
+            current == &targetClass
         ) {
             isAncestor =
                 true;
@@ -7369,8 +7549,8 @@ TypeChecker::resolveClassMethod(
         }
 
         current =
-            &lookupClass(
-                current->baseClassName
+            &lookupBaseClass(
+                *current
             );
     }
 
@@ -7796,8 +7976,8 @@ TypeChecker::resolveConstructor(
 
     if (classDeclaration.hasBaseClass) {
         const ClassDeclaration& baseClass =
-            lookupClass(
-                classDeclaration.baseClassName
+            lookupBaseClass(
+                classDeclaration
             );
 
         return resolveConstructor(
@@ -8000,8 +8180,8 @@ TypeChecker::lookupField(
 
     if (classDeclaration.hasBaseClass) {
         const ClassDeclaration& baseClass =
-            lookupClass(
-                classDeclaration.baseClassName
+            lookupBaseClass(
+                classDeclaration
             );
 
         return lookupField(
@@ -8175,6 +8355,30 @@ TypeChecker::lookupClass(
     }
 
     return *selected;
+}
+
+const ClassDeclaration&
+TypeChecker::lookupBaseClass(
+    const ClassDeclaration& classDeclaration
+) const {
+    const auto it =
+        classBaseDeclarations.find(
+            &classDeclaration
+        );
+
+    if (
+        it == classBaseDeclarations.end() ||
+        it->second == nullptr
+    ) {
+        error(
+            "Internal checker error: base class "
+            "was not resolved for '" +
+            classDeclaration.name +
+            "'"
+        );
+    }
+
+    return *it->second;
 }
 
 const EnumDeclaration&
@@ -9533,8 +9737,8 @@ bool TypeChecker::isAssignable(
             }
 
             current =
-                &lookupClass(
-                    current->baseClassName
+                &lookupBaseClass(
+                    *current
                 );
         }
     }
