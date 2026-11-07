@@ -226,7 +226,8 @@ std::uint8_t BytecodeGenerator::generateExpression(
             >(&expression)
     ) {
         return generateUnaryExpression(
-            *value
+            *value,
+            expectedType
         );
     }
 
@@ -1778,7 +1779,8 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
 }
 
 std::uint8_t BytecodeGenerator::generateUnaryExpression(
-    const UnaryExpression& expression
+    const UnaryExpression& expression,
+    const Type* expectedType
 ) {
     if (expression.operand == nullptr) {
         throw std::runtime_error(
@@ -1787,10 +1789,36 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
     }
 
     if (
-        expression.operatorType ==
-            UnaryOperator::Increment ||
-        expression.operatorType ==
-            UnaryOperator::Decrement
+        expression.operatorType == UnaryOperator::Minus
+    ) {
+        if (
+            const auto* literal =
+                dynamic_cast<const IntegerLiteral*>(
+                    expression.operand.get()
+                )
+        ) {
+            if (
+                literal->value ==
+                std::numeric_limits<long long>::min()
+            ) {
+                throw std::runtime_error(
+                    "Integer literal is outside supported range"
+                );
+            }
+
+            IntegerLiteral negativeLiteral;
+            negativeLiteral.value = -literal->value;
+
+            return generateIntegerLiteral(
+                negativeLiteral,
+                expectedType
+            );
+        }
+    }
+
+    if (
+        expression.operatorType == UnaryOperator::Increment ||
+        expression.operatorType == UnaryOperator::Decrement
     ) {
         const auto* identifier =
             dynamic_cast<const Identifier*>(
@@ -1811,8 +1839,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
         std::uint8_t previousRegister = 0;
 
         if (expression.postfix) {
-            previousRegister =
-                allocateRegister();
+            previousRegister = allocateRegister();
 
             bytecode.instructions.push_back({
                 OpCode::MOVE,
@@ -1821,8 +1848,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             });
         }
 
-        const std::uint8_t oneRegister =
-            allocateRegister();
+        const std::uint8_t oneRegister = allocateRegister();
 
         const std::uint16_t oneConstant =
             bytecode.constantPool.add(
@@ -1837,12 +1863,10 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             oneConstant
         });
 
-        const std::uint8_t resultRegister =
-            allocateRegister();
+        const std::uint8_t resultRegister = allocateRegister();
 
         bytecode.instructions.push_back({
-            expression.operatorType ==
-                    UnaryOperator::Increment
+            expression.operatorType == UnaryOperator::Increment
                 ? OpCode::ADD
                 : OpCode::SUB,
             resultRegister,
@@ -1863,7 +1887,8 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
 
     const std::uint8_t operand =
         generateExpression(
-            *expression.operand
+            *expression.operand,
+            expectedType
         );
 
     switch (expression.operatorType) {
@@ -1871,8 +1896,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             return operand;
 
         case UnaryOperator::Not: {
-            const std::uint8_t result =
-                allocateRegister();
+            const std::uint8_t result = allocateRegister();
 
             bytecode.instructions.push_back({
                 OpCode::NOT,
@@ -1884,8 +1908,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
         }
 
         case UnaryOperator::Tilde: {
-            const std::uint8_t result =
-                allocateRegister();
+            const std::uint8_t result = allocateRegister();
 
             bytecode.instructions.push_back({
                 OpCode::BIT_NOT,
@@ -1897,8 +1920,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
         }
 
         case UnaryOperator::Minus: {
-            const std::uint8_t result =
-                allocateRegister();
+            const std::uint8_t result = allocateRegister();
 
             bytecode.instructions.push_back({
                 OpCode::NEGATE,

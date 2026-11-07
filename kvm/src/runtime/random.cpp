@@ -112,11 +112,15 @@ struct IntegerAdapter<KirSize> {
     using DrawType = std::int64_t;
 
     static DrawType minimum() {
-        return std::numeric_limits<DrawType>::lowest();
+        return static_cast<DrawType>(
+            std::numeric_limits<std::intptr_t>::lowest()
+        );
     }
 
     static DrawType maximum() {
-        return std::numeric_limits<DrawType>::max();
+        return static_cast<DrawType>(
+            std::numeric_limits<std::intptr_t>::max()
+        );
     }
 
     static DrawType read(
@@ -143,11 +147,13 @@ struct IntegerAdapter<KirUSize> {
     using DrawType = std::uint64_t;
 
     static DrawType minimum() {
-        return std::numeric_limits<DrawType>::lowest();
+        return 0;
     }
 
     static DrawType maximum() {
-        return std::numeric_limits<DrawType>::max();
+        return static_cast<DrawType>(
+            std::numeric_limits<std::uintptr_t>::max()
+        );
     }
 
     static DrawType read(

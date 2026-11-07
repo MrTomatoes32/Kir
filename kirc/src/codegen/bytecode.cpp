@@ -3543,80 +3543,33 @@ BytecodeGenerator::expressionInfo(
         );
     }
 
-    if (
-        const auto* value =
-            dynamic_cast<
-                const UnaryExpression*
-            >(&expression)
-    ) {
-        const ExpressionInfo operand =
-            expressionInfo(
-                *value->operand
-            );
+    if (const auto* value = dynamic_cast<const UnaryExpression*>(&expression)) {
+        const ExpressionInfo operand = expressionInfo(*value->operand);
 
-        switch (
-            value->operatorType
-        ) {
+        switch (value->operatorType) {
             case UnaryOperator::Increment:
             case UnaryOperator::Decrement:
-                return {
-                    operand.type,
-                    false,
-                    std::nullopt
-                };
+                return {operand.type, false, std::nullopt};
+
             case UnaryOperator::Not:
-                return {
-                    Type{
-                        ValueType::Bool,
-                        false
-                    },
-                    false,
-                    std::nullopt
-                };
+                return {Type{ValueType::Bool, false}, false, std::nullopt};
 
             case UnaryOperator::Plus:
-                return {
-                    operand.type,
-                    false,
-                    operand.integerLiteral
-                };
+                return {operand.type, false, operand.integerLiteral};
 
             case UnaryOperator::Minus:
-                if (
-                    operand.integerLiteral.has_value()
-                ) {
-                    if (
-                        *operand.integerLiteral ==
-                        std::numeric_limits<
-                            std::int64_t
-                        >::min()
-                    ) {
-                        return {
-                            operand.type,
-                            false,
-                            std::nullopt
-                        };
-                    }
+                if (operand.integerLiteral.has_value()) {
+                    const std::int64_t literal = *operand.integerLiteral;
 
-                    return {
-                        operand.type,
-                        false,
-                        -*operand.integerLiteral
-                    };
+                    if (literal != std::numeric_limits<std::int64_t>::min()) {
+                        return {operand.type, false, -literal};
+                    }
                 }
 
-                return {
-                    operand.type,
-                    false,
-                    std::nullopt
-                };
+                return {operand.type, false, std::nullopt};
 
             case UnaryOperator::Tilde:
-                return {
-                    operand.type,
-                    false,
-                    std::nullopt
-                };
+                return {operand.type, false, std::nullopt};
         }
     }
 
@@ -4254,17 +4207,10 @@ BytecodeGenerator::resolveFunction(
             }
 
             if (
-                target.valueType ==
-                    ValueType::Byte &&
-                !target.nullable &&
-                !target.isArray &&
-                argument.type.valueType ==
-                    ValueType::Int &&
-                !argument.type.nullable &&
-                !argument.type.isArray &&
-                argument.integerLiteral.has_value() &&
-                *argument.integerLiteral >= 0 &&
-                *argument.integerLiteral <= 255
+                isAssignable(
+                    target,
+                    argument
+                )
             ) {
                 ++score;
                 continue;
@@ -6946,16 +6892,10 @@ bool BytecodeGenerator::isAssignable(
     const ExpressionInfo& value
 ) {
     if (value.isNullLiteral) {
-        return (
-            target.nullable ||
-            target.isGenericParameter
-        );
+        return target.nullable || target.isGenericParameter;
     }
 
-    if (
-        value.type.nullable &&
-        !target.nullable
-    ) {
+    if (value.type.nullable && !target.nullable) {
         return false;
     }
 
@@ -6969,12 +6909,7 @@ bool BytecodeGenerator::isAssignable(
     targetType.nullable = false;
     valueType.nullable = false;
 
-    if (
-        sameType(
-            targetType,
-            valueType
-        )
-    ) {
+    if (sameType(targetType, valueType)) {
         return true;
     }
 
@@ -6989,12 +6924,11 @@ bool BytecodeGenerator::isAssignable(
         return false;
     }
 
-    const std::int64_t literal =
-        *value.integerLiteral;
+    const std::int64_t literal = *value.integerLiteral;
 
     switch (target.valueType) {
         case ValueType::Byte:
-            return literal >= 0 && literal <= 255;
+            return literal >= -128 && literal <= 127;
 
         case ValueType::UByte:
             return literal >= 0 && literal <= 255;
@@ -7006,15 +6940,34 @@ bool BytecodeGenerator::isAssignable(
             return literal >= 0 && literal <= 65535;
 
         case ValueType::Int:
+            return literal >= std::numeric_limits<std::int32_t>::min() &&
+                   literal <= std::numeric_limits<std::int32_t>::max();
+
         case ValueType::UInt:
+            return literal >= 0 &&
+                   static_cast<std::uint64_t>(literal) <=
+                       std::numeric_limits<std::uint32_t>::max();
+
         case ValueType::Long:
+            return true;
+
         case ValueType::ULong:
+            return literal >= 0;
+
         case ValueType::Size:
+            if (sizeof(void*) == 4) {
+                return literal >= std::numeric_limits<std::int32_t>::min() &&
+                       literal <= std::numeric_limits<std::int32_t>::max();
+            }
+            return true;
+
         case ValueType::USize:
-            return literal >= 0 ||
-                target.valueType == ValueType::Int ||
-                target.valueType == ValueType::Long ||
-                target.valueType == ValueType::Size;
+            if (sizeof(void*) == 4) {
+                return literal >= 0 &&
+                       static_cast<std::uint64_t>(literal) <=
+                           std::numeric_limits<std::uint32_t>::max();
+            }
+            return literal >= 0;
 
         default:
             return false;

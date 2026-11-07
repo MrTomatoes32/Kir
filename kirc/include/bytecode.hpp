@@ -636,7 +636,8 @@ private:
     );
 
     std::uint8_t generateUnaryExpression(
-        const UnaryExpression& expression
+        const UnaryExpression& expression,
+        const Type* expectedType
     );
 
     std::uint8_t generateIsExpression(

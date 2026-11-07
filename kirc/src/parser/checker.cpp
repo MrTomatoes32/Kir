@@ -5865,7 +5865,7 @@ TypeChecker::checkUnaryExpression(
         return {
             operand.type,
             false,
-            std::nullopt
+            operand.integerLiteral
         };
     }
 
@@ -5889,10 +5889,24 @@ TypeChecker::checkUnaryExpression(
             );
         }
 
+        std::optional<std::int64_t> integerLiteral;
+
+        if (operand.integerLiteral.has_value()) {
+            const std::int64_t value =
+                *operand.integerLiteral;
+
+            if (
+                value !=
+                std::numeric_limits<std::int64_t>::min()
+            ) {
+                integerLiteral = -value;
+            }
+        }
+
         return {
             operand.type,
             false,
-            std::nullopt
+            integerLiteral
         };
     }
 
@@ -9690,6 +9704,24 @@ bool TypeChecker::isAssignable(
         )
     ) {
         return true;
+    }
+
+    if (
+        !resolvedTarget.nullable &&
+        !resolvedTarget.isArray &&
+        !resolvedTarget.isGenericParameter &&
+        !resolvedValue.nullable &&
+        !resolvedValue.isArray &&
+        resolvedValue.valueType == ValueType::Int &&
+        value.integerLiteral.has_value() &&
+        isIntegerValueType(
+            resolvedTarget.valueType
+        )
+    ) {
+        return isIntegerLiteralInRange(
+            resolvedTarget.valueType,
+            *value.integerLiteral
+        );
     }
 
     if (
