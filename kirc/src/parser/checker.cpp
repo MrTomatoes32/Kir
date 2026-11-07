@@ -418,9 +418,14 @@ void TypeChecker::check(
     }
 
     if (!entryFound) {
-        error(
-            "Internal checker error: entry module is not "
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Internal checker error: entry module is not "
             "present in the module graph"
+            )
         );
     }
 
@@ -511,10 +516,15 @@ void TypeChecker::checkProgram(
         if (
             moduleName.empty()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Imported module not found: " +
                 import->path
-            );
+            )
+        );
         }
 
         currentImports.insert(
@@ -535,10 +545,15 @@ void TypeChecker::checkProgram(
         }
 
         if (alias.empty()) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Invalid module alias for import: " +
                 import->path
-            );
+            )
+        );
         }
 
         if (
@@ -546,10 +561,15 @@ void TypeChecker::checkProgram(
                 alias
             ) != currentImportAliases.end()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Duplicate module alias: " +
                 alias
-            );
+            )
+        );
         }
 
         currentImportAliases.emplace(
@@ -676,10 +696,15 @@ void TypeChecker::prepareClassHierarchy(
             );
 
         if (importedModule.empty()) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Imported module not found: " +
                 import->path
-            );
+            )
+        );
         }
 
         currentImports.insert(
@@ -714,10 +739,15 @@ void TypeChecker::prepareClassHierarchy(
         if (
             &baseClass == declaration
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Class cannot inherit from itself: " +
                 declaration->name
-            );
+            )
+        );
         }
 
         classBaseDeclarations.insert_or_assign(
@@ -761,11 +791,16 @@ void TypeChecker::validateClassHierarchy() const {
             if (
                 !visited.insert(current).second
             ) {
-                error(
-                    "Inheritance cycle detected involving class '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Inheritance cycle detected involving class '" +
                     entry.first->name +
                     "'"
-                );
+            )
+        );
             }
 
             const auto base =
@@ -810,9 +845,14 @@ void TypeChecker::collectClasses(
             classDeclaration->genericParameters
         ) {
             if (parameter.name.empty()) {
-                error(
-                    "Generic parameter name cannot be empty"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Generic parameter name cannot be empty"
+            )
+        );
             }
 
             if (
@@ -820,10 +860,15 @@ void TypeChecker::collectClasses(
                     parameter.name
                 ).second
             ) {
-                error(
-                    "Duplicate class generic parameter: " +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Duplicate class generic parameter: " +
                     parameter.name
-                );
+            )
+        );
             }
         }
 
@@ -837,10 +882,15 @@ void TypeChecker::collectClasses(
                 classDeclaration->name
             ) != enums.end()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Class and enum cannot have the same name: " +
                 classDeclaration->name
-            );
+            )
+        );
         }
 
         const DeclarationLocation location{
@@ -859,10 +909,15 @@ void TypeChecker::collectClasses(
                 existing.location.packageName ==
                 location.packageName
             ) {
-                error(
-                    "Duplicate class declaration: " +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Duplicate class declaration: " +
                     classDeclaration->name
-                );
+            )
+        );
             }
         }
 
@@ -910,21 +965,31 @@ void TypeChecker::collectConstructors(
             classDeclaration->constructors
         ) {
             if (constructor == nullptr) {
-                error(
-                    "Class '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Class '" +
                     classDeclaration->name +
                     "' contains an invalid constructor"
-                );
+            )
+        );
             }
 
             if (
                 constructor->name !=
                 classDeclaration->name
             ) {
-                error(
-                    "Constructor name must match class name: " +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Constructor name must match class name: " +
                     classDeclaration->name
-                );
+            )
+        );
             }
 
             for (
@@ -979,13 +1044,18 @@ void TypeChecker::collectConstructors(
                         );
                     }
 
-                    error(
-                        "Duplicate constructor signature: " +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Duplicate constructor signature: " +
                         constructorSignatureName(
                             classDeclaration->name,
                             types
                         )
-                    );
+            )
+        );
                 }
             }
 
@@ -1026,10 +1096,15 @@ void TypeChecker::collectEnums(
                 enumDeclaration->name
             ) != classes.end()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Class and enum cannot have the same name: " +
                 enumDeclaration->name
-            );
+            )
+        );
         }
 
         const DeclarationLocation location{
@@ -1048,10 +1123,15 @@ void TypeChecker::collectEnums(
                 existing.location.packageName ==
                 location.packageName
             ) {
-                error(
-                    "Duplicate enum declaration: " +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Duplicate enum declaration: " +
                     enumDeclaration->name
-                );
+            )
+        );
             }
         }
 
@@ -1123,13 +1203,18 @@ void TypeChecker::collectFunctions(
                 );
             }
 
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Duplicate function signature: " +
                 signatureName(
                     function->name,
                     types
                 )
-            );
+            )
+        );
         }
 
         overloads.push_back(
@@ -1210,10 +1295,15 @@ void TypeChecker::collectGlobalVariables(
                 existing.location.packageName ==
                 location.packageName
             ) {
-                error(
-                    "Duplicate global variable declaration: " +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Duplicate global variable declaration: " +
                     variable->name
-                );
+            )
+        );
             }
         }
 
@@ -1704,9 +1794,14 @@ void TypeChecker::checkStatement(
         return;
     }
 
-    error(
-        "Unknown statement node"
-    );
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown statement node"
+            )
+        );
 }
 
 TypeChecker::ExpressionInfo
@@ -1913,17 +2008,27 @@ TypeChecker::checkExpression(
         return checkCallExpression(*value);
     }
 
-    error(
-        "Unknown expression node"
-    );
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown expression node"
+            )
+        );
 }
 
 void TypeChecker::checkExpressionStatement(
     const ExpressionStatement& statement
 ) {
     if (statement.expression == nullptr) {
-        error(
-            "Expression statement requires an expression"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Expression statement requires an expression"
+            )
         );
     }
 
@@ -1998,7 +2103,14 @@ void TypeChecker::checkExpressionStatement(
 
                 if (hasMatchingFunction) {
                     if (!call->typeArguments.empty()) {
-                        error("Generic calls to binary modules are not supported");
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Generic calls to binary modules are not supported"
+            )
+        );
                     }
 
                     resolveBinaryFunction(
@@ -2027,9 +2139,14 @@ void TypeChecker::checkExpressionStatement(
             )
     ) {
         if (memberAccess->object == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Method call requires an object"
-            );
+            )
+        );
         }
 
         if (
@@ -2108,11 +2225,16 @@ void TypeChecker::checkExpressionStatement(
             );
 
         if (object.isNullLiteral) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot call method '" +
                 memberAccess->member +
                 "' on null"
-            );
+            )
+        );
         }
 
         if (
@@ -2120,19 +2242,29 @@ void TypeChecker::checkExpressionStatement(
             ValueType::Object ||
             object.type.isArray
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Method call requires an object, got " +
                 typeName(object.type)
-            );
+            )
+        );
         }
 
         if (object.type.nullable) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot call method '" +
                 memberAccess->member +
                 "' on nullable object type " +
                 typeName(object.type)
-            );
+            )
+        );
         }
 
         if (
@@ -2231,26 +2363,36 @@ void TypeChecker::checkExpressionStatement(
                     }
 
                     if (selected != nullptr) {
-                        error(
-                            "Ambiguous method '" +
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Ambiguous method '" +
                             object.type.className +
                             "." +
                             memberAccess->member +
                             "'"
-                        );
+            )
+        );
                     }
 
                     selected = &function;
                 }
 
                 if (selected == nullptr) {
-                    error(
-                        "No matching method '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No matching method '" +
                         object.type.className +
                         "." +
                         memberAccess->member +
                         "'"
-                    );
+            )
+        );
                 }
 
                 return;
@@ -2290,19 +2432,29 @@ void TypeChecker::checkExpressionStatement(
         return;
     }
 
-    error(
-        "Only named functions and methods can be called"
-    );
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Only named functions and methods can be called"
+            )
+        );
 }
 
 void TypeChecker::checkVariableDeclaration(
     const VariableDeclaration& statement
 ) {
     if (statement.initializer == nullptr) {
-        error(
-            "Variable '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Variable '" +
             statement.name +
             "' requires an initializer"
+            )
         );
     }
 
@@ -2324,11 +2476,16 @@ void TypeChecker::checkVariableDeclaration(
 
         while (currentType.isArray) {
             if (currentType.elementType == nullptr) {
-                error(
-                    "Invalid array type for variable '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Invalid array type for variable '" +
                     statement.name +
                     "'"
-                );
+            )
+        );
             }
 
             currentType =
@@ -2394,7 +2551,11 @@ void TypeChecker::checkVariableDeclaration(
                 value
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot initialize variable '" +
                 statement.name +
                 "' of type " +
@@ -2405,7 +2566,8 @@ void TypeChecker::checkVariableDeclaration(
                         ? std::string("null")
                         : typeName(value.type)
                 )
-            );
+            )
+        );
         }
     }
     else {
@@ -2415,11 +2577,16 @@ void TypeChecker::checkVariableDeclaration(
             );
 
         if (value.isNullLiteral) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot infer a type for variable '" +
                 statement.name +
                 "' from null"
-            );
+            )
+        );
         }
 
         variableType =
@@ -2436,14 +2603,24 @@ void TypeChecker::checkAssignment(
     const Assignment& statement
 ) {
     if (statement.target == nullptr) {
-        error(
-            "Assignment requires a target"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Assignment requires a target"
+            )
         );
     }
 
     if (statement.value == nullptr) {
-        error(
-            "Assignment requires a value"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Assignment requires a value"
+            )
         );
     }
 
@@ -2575,9 +2752,14 @@ void TypeChecker::checkAssignment(
             )
     ) {
         if (memberAccess->object == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Member assignment requires an object"
-            );
+            )
+        );
         }
 
         const ExpressionInfo object =
@@ -2586,11 +2768,16 @@ void TypeChecker::checkAssignment(
             );
 
         if (object.isNullLiteral) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot assign to member '" +
                 memberAccess->member +
                 "' on null"
-            );
+            )
+        );
         }
 
         if (
@@ -2598,19 +2785,29 @@ void TypeChecker::checkAssignment(
             ValueType::Object ||
             object.type.isArray
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Member assignment requires an object, got " +
                 typeName(object.type)
-            );
+            )
+        );
         }
 
         if (object.type.nullable) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot assign to member '" +
                 memberAccess->member +
                 "' on nullable object type " +
                 typeName(object.type)
-            );
+            )
+        );
         }
 
         if (
@@ -2680,8 +2877,13 @@ void TypeChecker::checkAssignment(
             "array element";
     }
     else {
-        error(
-            "Assignment target must be a variable, object field, or array element"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Assignment target must be a variable, object field, or array element"
+            )
         );
     }
 
@@ -2698,7 +2900,11 @@ void TypeChecker::checkAssignment(
                 value
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot assign " +
                 (
                     value.isNullLiteral
@@ -2709,7 +2915,8 @@ void TypeChecker::checkAssignment(
                 targetName +
                 "' of type " +
                 typeName(targetType)
-            );
+            )
+        );
         }
 
         if (
@@ -2727,14 +2934,24 @@ void TypeChecker::checkAssignment(
     }
 
     if (targetType.isArray) {
-        error(
-            "Compound assignment is not supported for array elements"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Compound assignment is not supported for array elements"
+            )
         );
     }
 
     if (value.isNullLiteral) {
-        error(
-            "null cannot be used in compound assignment"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "null cannot be used in compound assignment"
+            )
         );
     }
 
@@ -2742,8 +2959,13 @@ void TypeChecker::checkAssignment(
         targetType.nullable ||
         value.type.nullable
     ) {
-        error(
-            "Compound assignment requires non-nullable operands"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Compound assignment requires non-nullable operands"
+            )
         );
     }
 
@@ -2751,11 +2973,16 @@ void TypeChecker::checkAssignment(
         targetType.valueType !=
         value.type.valueType
     ) {
-        error(
-            "Compound assignment requires matching types, got " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Compound assignment requires matching types, got " +
             typeName(targetType) +
             " and " +
             typeName(value.type)
+            )
         );
     }
 
@@ -2764,8 +2991,13 @@ void TypeChecker::checkAssignment(
             targetType.valueType
         )
     ) {
-        error(
-            "Compound assignment requires numeric operands"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Compound assignment requires numeric operands"
+            )
         );
     }
 
@@ -2785,8 +3017,13 @@ void TypeChecker::checkIf(
     const IfStatement& statement
 ) {
     if (statement.condition == nullptr) {
-        error(
-            "If statement requires a condition"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "If statement requires a condition"
+            )
         );
     }
 
@@ -2801,8 +3038,13 @@ void TypeChecker::checkIf(
         condition.type.nullable ||
         condition.type.isArray
     ) {
-        error(
-            "If condition must have type bool"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "If condition must have type bool"
+            )
         );
     }
 
@@ -2849,9 +3091,14 @@ void TypeChecker::checkIf(
         statement.elseIfBranches
     ) {
         if (elseIf == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Invalid else-if branch"
-            );
+            )
+        );
         }
 
         ConditionFacts elseIfFacts;
@@ -2903,8 +3150,13 @@ void TypeChecker::checkWhile(
     const WhileStatement& statement
 ) {
     if (statement.condition == nullptr) {
-        error(
-            "While statement requires a condition"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "While statement requires a condition"
+            )
         );
     }
 
@@ -2919,8 +3171,13 @@ void TypeChecker::checkWhile(
         condition.type.nullable ||
         condition.type.isArray
     ) {
-        error(
-            "While condition must have type bool"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "While condition must have type bool"
+            )
         );
     }
 
@@ -2953,8 +3210,13 @@ void TypeChecker::checkFor(
     const ForStatement& statement
 ) {
     if (statement.range == nullptr) {
-        error(
-            "For statement requires a range"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "For statement requires a range"
+            )
         );
     }
 
@@ -2969,8 +3231,13 @@ void TypeChecker::checkFor(
             ValueType::Int ||
         range.type.nullable
     ) {
-        error(
-            "For range must have type int"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "For range must have type int"
+            )
         );
     }
 
@@ -3008,37 +3275,57 @@ void TypeChecker::checkReturn(
 ) {
     if (currentConstructor != nullptr) {
         if (statement.value != nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Constructor cannot return a value"
-            );
+            )
+        );
         }
 
         return;
     }
 
     if (currentFunction == nullptr) {
-        error(
-            "Return statement outside of function"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Return statement outside of function"
+            )
         );
     }
 
     if (!currentFunction->hasReturnType) {
         if (statement.value != nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Function '" +
                 currentFunction->name +
                 "' cannot return a value"
-            );
+            )
+        );
         }
 
         return;
     }
 
     if (statement.value == nullptr) {
-        error(
-            "Function '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Function '" +
             currentFunction->name +
             "' must return a value"
+            )
         );
     }
 
@@ -3059,8 +3346,12 @@ void TypeChecker::checkReturn(
             returnType
         )
     ) {
-        error(
-            "Function '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Function '" +
             currentFunction->name +
             "' cannot return " +
             (
@@ -3070,6 +3361,7 @@ void TypeChecker::checkReturn(
             ) +
             "; expected " +
             typeName(returnType)
+            )
         );
     }
 }
@@ -3078,8 +3370,13 @@ void TypeChecker::checkThrow(
     const ThrowStatement& statement
 ) {
     if (statement.value == nullptr) {
-        error(
-            "Throw statement requires an exception object"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Throw statement requires an exception object"
+            )
         );
     }
 
@@ -3102,8 +3399,13 @@ void TypeChecker::checkThrow(
         thrownType.isGenericParameter ||
         thrownType.nullable
     ) {
-        error(
-            "Throw expression must be a non-null exception object"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Throw expression must be a non-null exception object"
+            )
         );
     }
 
@@ -3113,8 +3415,13 @@ void TypeChecker::checkThrow(
         classes.find(thrownType.className) ==
         classes.end()
     ) {
-        error(
-            "Throw expression must be an instance of Exception or its subclass"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Throw expression must be an instance of Exception or its subclass"
+            )
         );
     }
 
@@ -3124,10 +3431,15 @@ void TypeChecker::checkThrow(
             value
         )
     ) {
-        error(
-            "Cannot throw object of type '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot throw object of type '" +
             typeName(thrownType) +
             "'; expected Exception or its subclass"
+            )
         );
     }
 }
@@ -3139,8 +3451,13 @@ void TypeChecker::checkTry(
         statement.catches.empty() &&
         !statement.hasFinally
     ) {
-        error(
-            "Try statement requires catch or finally"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Try statement requires catch or finally"
+            )
         );
     }
 
@@ -3157,9 +3474,14 @@ void TypeChecker::checkTry(
                 body
             ) {
                 if (bodyStatement == nullptr) {
-                    error(
-                        "Invalid statement in exception handling block"
-                    );
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Invalid statement in exception handling block"
+            )
+        );
                 }
 
                 checkStatement(*bodyStatement);
@@ -3179,9 +3501,14 @@ void TypeChecker::checkTry(
             classes.find("Exception") ==
             classes.end()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Exception must be declared as a class"
-            );
+            )
+        );
         }
     }
 
@@ -3195,9 +3522,14 @@ void TypeChecker::checkTry(
         statement.catches
     ) {
         if (hasCatchAll) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Catch clause after an untyped catch is unreachable"
-            );
+            )
+        );
         }
 
         Type catchType = exceptionType;
@@ -3212,9 +3544,14 @@ void TypeChecker::checkTry(
                 catchType.isGenericParameter ||
                 catchType.nullable
             ) {
-                error(
-                    "Catch type must be a non-null exception class"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Catch type must be a non-null exception class"
+            )
+        );
             }
 
             validateType(catchType);
@@ -3223,9 +3560,14 @@ void TypeChecker::checkTry(
                 classes.find(catchType.className) ==
                 classes.end()
             ) {
-                error(
-                    "Catch type must be a class extending Exception"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Catch type must be a class extending Exception"
+            )
+        );
             }
 
             const ExpressionInfo caughtValue{
@@ -3240,11 +3582,16 @@ void TypeChecker::checkTry(
                     caughtValue
                 )
             ) {
-                error(
-                    "Catch type '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Catch type '" +
                     typeName(catchType) +
                     "' must extend Exception"
-                );
+            )
+        );
             }
 
             for (
@@ -3263,11 +3610,16 @@ void TypeChecker::checkTry(
                         previousValue
                     )
                 ) {
-                    error(
-                        "Unreachable catch clause for type '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unreachable catch clause for type '" +
                         typeName(catchType) +
                         "'"
-                    );
+            )
+        );
                 }
             }
 
@@ -3292,9 +3644,14 @@ void TypeChecker::checkTry(
                         baseExceptionValue
                     )
                 ) {
-                    error(
-                        "Untyped catch clause is unreachable"
-                    );
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Untyped catch clause is unreachable"
+            )
+        );
                 }
             }
 
@@ -3313,9 +3670,14 @@ void TypeChecker::checkTry(
             clause.body
         ) {
             if (bodyStatement == nullptr) {
-                error(
-                    "Invalid statement in catch block"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Invalid statement in catch block"
+            )
+        );
             }
 
             checkStatement(*bodyStatement);
@@ -3380,10 +3742,15 @@ void TypeChecker::checkFunction(
 
     if (statement.isExtern) {
         if (!statement.body.empty()) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Extern function cannot have a body: " +
                 statement.name
-            );
+            )
+        );
         }
     }
     else {
@@ -3427,8 +3794,13 @@ void TypeChecker::checkExternLibrary(
     const ExternLibraryDeclaration& statement
 ) {
     if (statement.path.empty()) {
-        error(
-            "Extern library path cannot be empty"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Extern library path cannot be empty"
+            )
         );
     }
 
@@ -3437,25 +3809,40 @@ void TypeChecker::checkExternLibrary(
         statement.functions
     ) {
         if (function == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Extern library contains an invalid function"
-            );
+            )
+        );
         }
 
         if (!function->isExtern) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Function inside extern library must be extern"
-            );
+            )
+        );
         }
 
         if (
             function->externLibraryPath !=
             statement.path
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Extern function library path does not match "
                 "extern library declaration"
-            );
+            )
+        );
         }
 
         checkFunction(
@@ -3468,8 +3855,13 @@ void TypeChecker::checkConstructor(
     const ConstructorDeclaration& statement
 ) {
     if (currentClass == nullptr) {
-        error(
-            "Constructor is only allowed inside a class"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Constructor is only allowed inside a class"
+            )
         );
     }
 
@@ -3477,8 +3869,13 @@ void TypeChecker::checkConstructor(
         statement.name !=
         currentClass->name
     ) {
-        error(
-            "Constructor name must match class name"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Constructor name must match class name"
+            )
         );
     }
 
@@ -3507,9 +3904,14 @@ void TypeChecker::checkConstructor(
 
         while (currentType.isArray) {
             if (currentType.elementType == nullptr) {
-                error(
-                    "Invalid array constructor parameter type"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Invalid array constructor parameter type"
+            )
+        );
             }
 
             currentType =
@@ -3587,10 +3989,15 @@ void TypeChecker::checkClass(
         if (
             &baseClass == &statement
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Class cannot inherit from itself: " +
                 statement.name
-            );
+            )
+        );
         }
     }
 
@@ -3617,15 +4024,20 @@ void TypeChecker::checkClass(
                     value
                 )
             ) {
-                error(
-                    "Cannot assign expression of type '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot assign expression of type '" +
                     typeName(value.type) +
                     "' to field '" +
                     field->name +
                     "' of type '" +
                     typeName(field->type) +
                     "'"
-                );
+            )
+        );
             }
         }
     }
@@ -3782,44 +4194,64 @@ void TypeChecker::checkEnum(
         statement.fields
     ) {
         if (field == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum '" +
                 statement.name +
                 "' contains an invalid field"
-            );
+            )
+        );
         }
 
         if (
             fields.find(field->name) !=
             fields.end()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Duplicate field '" +
                 field->name +
                 "' in enum '" +
                 statement.name +
                 "'"
-            );
+            )
+        );
         }
 
         if (!field->hasExplicitType) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum field '" +
                 statement.name +
                 "." +
                 field->name +
                 "' requires an explicit type"
-            );
+            )
+        );
         }
 
         if (field->initializer != nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum field '" +
                 statement.name +
                 "." +
                 field->name +
                 "' cannot have an initializer"
-            );
+            )
+        );
         }
 
         Type currentType =
@@ -3827,9 +4259,14 @@ void TypeChecker::checkEnum(
 
         while (currentType.isArray) {
             if (currentType.elementType == nullptr) {
-                error(
-                    "Invalid array field type"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Invalid array field type"
+            )
+        );
             }
 
             currentType =
@@ -3879,19 +4316,29 @@ void TypeChecker::checkEnum(
             statement.constructor->name !=
             statement.name
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum constructor must have the same name as enum '" +
                 statement.name +
                 "'"
-            );
+            )
+        );
         }
 
         if (
             statement.constructor->hasReturnType
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum constructor cannot have a return type"
-            );
+            )
+        );
         }
 
         checkFunction(
@@ -3904,11 +4351,16 @@ void TypeChecker::checkEnum(
         statement.methods
     ) {
         if (method == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum '" +
                 statement.name +
                 "' contains an invalid method"
-            );
+            )
+        );
         }
 
         for (
@@ -3970,15 +4422,20 @@ void TypeChecker::checkEnum(
                     );
                 }
 
-                error(
-                    "Duplicate method signature in enum '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Duplicate method signature in enum '" +
                     statement.name +
                     "': " +
                     signatureName(
                         method->name,
                         types
                     )
-                );
+            )
+        );
             }
         }
     }
@@ -4006,10 +4463,15 @@ void TypeChecker::checkEnumConstant(
     if (
         constant.name == enumDeclaration.name
     ) {
-        error(
-            "Enum constant cannot have the same name as enum '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Enum constant cannot have the same name as enum '" +
             enumDeclaration.name +
             "'"
+            )
         );
     }
 
@@ -4017,13 +4479,18 @@ void TypeChecker::checkEnumConstant(
         enumDeclaration.constructor == nullptr
     ) {
         if (!constant.arguments.empty()) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum constant '" +
                 enumDeclaration.name +
                 "." +
                 constant.name +
                 "' has arguments but enum has no constructor"
-            );
+            )
+        );
         }
 
         for (
@@ -4031,9 +4498,14 @@ void TypeChecker::checkEnumConstant(
             constant.arguments
         ) {
             if (argument == nullptr) {
-                error(
-                    "Enum constant contains an invalid argument"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Enum constant contains an invalid argument"
+            )
+        );
             }
 
             checkExpression(
@@ -4051,8 +4523,12 @@ void TypeChecker::checkEnumConstant(
         constructor.parameters.size() !=
         constant.arguments.size()
     ) {
-        error(
-            "Enum constant '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Enum constant '" +
             enumDeclaration.name +
             "." +
             constant.name +
@@ -4063,6 +4539,7 @@ void TypeChecker::checkEnumConstant(
             " constructor argument(s), got " +
             std::to_string(
                 constant.arguments.size()
+            )
             )
         );
     }
@@ -4075,13 +4552,18 @@ void TypeChecker::checkEnumConstant(
         if (
             constant.arguments[i] == nullptr
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum constant '" +
                 enumDeclaration.name +
                 "." +
                 constant.name +
                 "' contains an invalid argument"
-            );
+            )
+        );
         }
 
         const ExpressionInfo argument =
@@ -4096,7 +4578,11 @@ void TypeChecker::checkEnumConstant(
                 argument
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Enum constant '" +
                 enumDeclaration.name +
                 "." +
@@ -4113,7 +4599,8 @@ void TypeChecker::checkEnumConstant(
                 typeName(
                     constructor.parameters[i].type
                 )
-            );
+            )
+        );
         }
     }
 }
@@ -4386,8 +4873,13 @@ TypeChecker::checkMemberAccessExpression(
     const MemberAccessExpression& expression
 ) {
     if (expression.object == nullptr) {
-        error(
-            "Member access requires an object"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Member access requires an object"
+            )
         );
     }
 
@@ -4397,21 +4889,31 @@ TypeChecker::checkMemberAccessExpression(
         );
 
     if (object.isNullLiteral) {
-        error(
-            "Cannot access member '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot access member '" +
             expression.member +
             "' on null"
+            )
         );
     }
 
     if (object.type.isArray) {
         if (object.type.nullable) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot access member '" +
                 expression.member +
                 "' on nullable array type " +
                 typeName(object.type)
-            );
+            )
+        );
         }
 
         if (expression.member == "length") {
@@ -4425,10 +4927,15 @@ TypeChecker::checkMemberAccessExpression(
             };
         }
 
-        error(
-            "Unknown array member '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown array member '" +
             expression.member +
             "'"
+            )
         );
     }
 
@@ -4436,18 +4943,28 @@ TypeChecker::checkMemberAccessExpression(
         object.type.valueType !=
         ValueType::Object
     ) {
-        error(
-            "Member access requires an object or array, got " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Member access requires an object or array, got " +
             typeName(object.type)
+            )
         );
     }
 
     if (object.type.nullable) {
-        error(
-            "Cannot access member '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot access member '" +
             expression.member +
             "' on nullable object type " +
             typeName(object.type)
+            )
         );
     }
 
@@ -4455,12 +4972,17 @@ TypeChecker::checkMemberAccessExpression(
         resolveType(object.type);
 
     if (resolvedObjectType.isGenericParameter) {
-        error(
-            "Cannot access field '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot access field '" +
             expression.member +
             "' on generic type '" +
             resolvedObjectType.genericParameterName +
             "'"
+            )
         );
     }
 
@@ -4517,14 +5039,24 @@ TypeChecker::checkIndexExpression(
     const IndexExpression& expression
 ) {
     if (expression.object == nullptr) {
-        error(
-            "Array indexing requires an object"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Array indexing requires an object"
+            )
         );
     }
 
     if (expression.index == nullptr) {
-        error(
-            "Array indexing requires an index"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Array indexing requires an index"
+            )
         );
     }
 
@@ -4539,22 +5071,37 @@ TypeChecker::checkIndexExpression(
         );
 
     if (object.isNullLiteral) {
-        error(
-            "Cannot index null"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot index null"
+            )
         );
     }
 
     if (!object.type.isArray) {
-        error(
-            "Indexing requires an array, got " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Indexing requires an array, got " +
             typeName(object.type)
+            )
         );
     }
 
     if (object.type.nullable) {
-        error(
-            "Cannot index nullable array type " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot index nullable array type " +
             typeName(object.type)
+            )
         );
     }
 
@@ -4564,14 +5111,24 @@ TypeChecker::checkIndexExpression(
         index.type.nullable ||
         index.type.isArray
     ) {
-        error(
-            "Array index must have type int"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Array index must have type int"
+            )
         );
     }
 
     if (object.type.elementType == nullptr) {
-        error(
-            "Invalid array type"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Invalid array type"
+            )
         );
     }
 
@@ -4652,9 +5209,14 @@ TypeChecker::checkThisExpression(
         };
     }
 
-    error(
-        "this is only allowed inside a class or enum method"
-    );
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "this is only allowed inside a class or enum method"
+            )
+        );
 }
 
 TypeChecker::ExpressionInfo
@@ -4686,11 +5248,16 @@ TypeChecker::checkNewExpression(
                 }
 
                 if (binaryClass != nullptr) {
-                    error(
-                        "Ambiguous imported class '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Ambiguous imported class '" +
                         expression.className +
                         "'"
-                    );
+            )
+        );
                 }
 
                 binaryModule =
@@ -4705,9 +5272,14 @@ TypeChecker::checkNewExpression(
             if (
                 !expression.typeArguments.empty()
             ) {
-                error(
-                    "Generic imported classes are not supported"
-                );
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Generic imported classes are not supported"
+            )
+        );
             }
 
             std::vector<ExpressionInfo> arguments;
@@ -4720,9 +5292,14 @@ TypeChecker::checkNewExpression(
                 expression.arguments
             ) {
                 if (argument == nullptr) {
-                    error(
-                        "Constructor argument cannot be null expression"
-                    );
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Constructor argument cannot be null expression"
+            )
+        );
                 }
 
                 ExpressionInfo argumentInfo =
@@ -4788,11 +5365,16 @@ TypeChecker::checkNewExpression(
                 }
 
                 if (selected != nullptr) {
-                    error(
-                        "Ambiguous constructor for imported class '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Ambiguous constructor for imported class '" +
                         expression.className +
                         "'"
-                    );
+            )
+        );
                 }
 
                 selected =
@@ -4800,15 +5382,20 @@ TypeChecker::checkNewExpression(
             }
 
             if (selected == nullptr) {
-                error(
-                    "No matching constructor for imported class '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No matching constructor for imported class '" +
                     expression.className +
                     "' with " +
                     std::to_string(
                         arguments.size()
                     ) +
                     " arguments"
-                );
+            )
+        );
             }
 
             Type result;
@@ -4842,8 +5429,12 @@ TypeChecker::checkNewExpression(
         classDeclaration.genericParameters.size() !=
         expression.typeArguments.size()
     ) {
-        error(
-            "Class '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Class '" +
             expression.className +
             "' expects " +
             std::to_string(
@@ -4852,6 +5443,7 @@ TypeChecker::checkNewExpression(
             " generic argument(s), got " +
             std::to_string(
                 expression.typeArguments.size()
+            )
             )
         );
     }
@@ -4899,9 +5491,14 @@ TypeChecker::checkNewExpression(
         expression.arguments
     ) {
         if (argument == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Constructor argument cannot be null expression"
-            );
+            )
+        );
         }
 
         ExpressionInfo argumentInfo =
@@ -5018,23 +5615,33 @@ TypeChecker::checkNewExpression(
         else if (
             score == bestScore
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous constructor for class '" +
                 classDeclaration.name +
                 "'"
-            );
+            )
+        );
         }
     }
 
     if (selected == nullptr) {
-        error(
-            "No matching constructor for class '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No matching constructor for class '" +
             classDeclaration.name +
             "' with " +
             std::to_string(
                 arguments.size()
             ) +
             " arguments"
+            )
         );
     }
 
@@ -5067,8 +5674,13 @@ TypeChecker::checkNewArrayExpression(
     const NewArrayExpression& expression
 ) {
     if (expression.dimensions.empty()) {
-        error(
-            "Array creation requires at least one dimension"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Array creation requires at least one dimension"
+            )
         );
     }
 
@@ -5080,9 +5692,14 @@ TypeChecker::checkNewArrayExpression(
 
     while (currentType.isArray) {
         if (currentType.elementType == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Invalid array element type"
-            );
+            )
+        );
         }
 
         currentType =
@@ -5119,9 +5736,14 @@ TypeChecker::checkNewArrayExpression(
         expression.dimensions
     ) {
         if (dimension == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Array dimension requires an expression"
-            );
+            )
+        );
         }
 
         const ExpressionInfo size =
@@ -5135,18 +5757,28 @@ TypeChecker::checkNewArrayExpression(
             size.type.nullable ||
             size.type.isArray
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Array dimension must have type int"
-            );
+            )
+        );
         }
 
         if (
             size.integerLiteral.has_value() &&
             *size.integerLiteral < 0
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Array dimension cannot be negative"
-            );
+            )
+        );
         }
     }
 
@@ -5195,24 +5827,39 @@ TypeChecker::checkArrayLiteralExpression(
 ) {
     if (expectedType != nullptr) {
         if (!expectedType->isArray) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Array literal cannot be assigned to non-array type " +
                 typeName(*expectedType)
-            );
+            )
+        );
         }
 
         if (expectedType->elementType == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Invalid expected array type"
-            );
+            )
+        );
         }
     }
 
     if (expression.elements.empty()) {
         if (expectedType == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot infer the type of an empty array literal"
-            );
+            )
+        );
         }
 
         return {
@@ -5240,9 +5887,14 @@ TypeChecker::checkArrayLiteralExpression(
         expression.elements
     ) {
         if (element == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Array literal contains an invalid element"
-            );
+            )
+        );
         }
 
         const Type* elementExpectedType =
@@ -5269,8 +5921,12 @@ TypeChecker::checkArrayLiteralExpression(
                     element
                 )
             ) {
-                error(
-                    "Array element of type " +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Array element of type " +
                     (
                         element.isNullLiteral
                             ? std::string("null")
@@ -5278,7 +5934,8 @@ TypeChecker::checkArrayLiteralExpression(
                     ) +
                     " is not assignable to " +
                     typeName(inferredElementType)
-                );
+            )
+        );
             }
         }
 
@@ -5293,8 +5950,13 @@ TypeChecker::checkArrayLiteralExpression(
         elements.front();
 
     if (first.isNullLiteral) {
-        error(
-            "Cannot infer array element type from null"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Cannot infer array element type from null"
+            )
         );
     }
 
@@ -5311,10 +5973,15 @@ TypeChecker::checkArrayLiteralExpression(
 
         if (current.isNullLiteral) {
             if (!inferredElementType.nullable) {
-                error(
-                    "null cannot be used in array literal of type " +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "null cannot be used in array literal of type " +
                     typeName(inferredElementType)
-                );
+            )
+        );
             }
 
             continue;
@@ -5326,12 +5993,17 @@ TypeChecker::checkArrayLiteralExpression(
                 current.type
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Array literal elements must have the same type; got " +
                 typeName(inferredElementType) +
                 " and " +
                 typeName(current.type)
-            );
+            )
+        );
         }
     }
 
@@ -5367,14 +6039,24 @@ TypeChecker::checkBinaryExpression(
     const Type* expectedType
 ) {
     if (expression.left == nullptr) {
-        error(
-            "Binary expression requires a left operand"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Binary expression requires a left operand"
+            )
         );
     }
 
     if (expression.right == nullptr) {
-        error(
-            "Binary expression requires a right operand"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Binary expression requires a right operand"
+            )
         );
     }
 
@@ -5394,8 +6076,13 @@ TypeChecker::checkBinaryExpression(
         left.isNullLiteral ||
         right.isNullLiteral
     ) {
-        error(
-            "null cannot be used in binary expressions"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "null cannot be used in binary expressions"
+            )
         );
     }
 
@@ -5403,8 +6090,13 @@ TypeChecker::checkBinaryExpression(
         left.type.nullable ||
         right.type.nullable
     ) {
-        error(
-            "Binary operands must be non-nullable"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Binary operands must be non-nullable"
+            )
         );
     }
 
@@ -5432,12 +6124,17 @@ TypeChecker::checkBinaryExpression(
                 right.type
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Bitwise operands must have the same type; got " +
                 typeName(left.type) +
                 " and " +
                 typeName(right.type)
-            );
+            )
+        );
         }
 
         if (
@@ -5445,10 +6142,15 @@ TypeChecker::checkBinaryExpression(
                 left.type.valueType
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Bitwise operators require integer operands, got " +
                 typeName(left.type)
-            );
+            )
+        );
         }
 
         return {
@@ -5464,12 +6166,17 @@ TypeChecker::checkBinaryExpression(
             right.type
         )
     ) {
-        error(
-            "Binary operands must have the same "
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Binary operands must have the same "
             "non-nullable type; got " +
             typeName(left.type) +
             " and " +
             typeName(right.type)
+            )
         );
     }
 
@@ -5484,9 +6191,14 @@ TypeChecker::checkBinaryExpression(
                 BinaryOperator::Add
         )
     ) {
-        error(
-            "Operator is not supported for type " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Operator is not supported for type " +
             typeName(left.type)
+            )
         );
     }
 
@@ -5496,8 +6208,13 @@ TypeChecker::checkBinaryExpression(
         expression.operatorType !=
             BinaryOperator::Add
     ) {
-        error(
-            "Only + is supported for string"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Only + is supported for string"
+            )
         );
     }
 
@@ -5507,8 +6224,13 @@ TypeChecker::checkBinaryExpression(
         expression.operatorType ==
             BinaryOperator::Modulo
     ) {
-        error(
-            "% is not supported for float"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "% is not supported for float"
+            )
         );
     }
 
@@ -5544,9 +6266,14 @@ TypeChecker::checkComparisonExpression(
             expression.operatorType !=
                 ComparisonOperator::NotEqual
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "null supports only == and != comparisons"
-            );
+            )
+        );
         }
 
         return {
@@ -5603,12 +6330,17 @@ TypeChecker::checkComparisonExpression(
         !leftAcceptsRightLiteral &&
         !rightAcceptsLeftLiteral
     ) {
-        error(
-            "Comparison operands must have the same "
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Comparison operands must have the same "
             "type; got " +
             typeName(left.type) +
             " and " +
             typeName(right.type)
+            )
         );
     }
 
@@ -5622,9 +6354,14 @@ TypeChecker::checkComparisonExpression(
             expression.operatorType !=
                 ComparisonOperator::NotEqual
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Nullable values support only == and != comparisons"
-            );
+            )
+        );
         }
 
         return {
@@ -5655,8 +6392,13 @@ TypeChecker::checkLogicalExpression(
         expression.left == nullptr ||
         expression.right == nullptr
     ) {
-        error(
-            "Logical expression requires two operands"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Logical expression requires two operands"
+            )
         );
     }
 
@@ -5671,8 +6413,13 @@ TypeChecker::checkLogicalExpression(
         left.type.nullable ||
         left.type.isArray
     ) {
-        error(
-            "Logical operands must have type bool"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Logical operands must have type bool"
+            )
         );
     }
 
@@ -5710,8 +6457,13 @@ TypeChecker::checkLogicalExpression(
         right.type.nullable ||
         right.type.isArray
     ) {
-        error(
-            "Logical operands must have type bool"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Logical operands must have type bool"
+            )
         );
     }
 
@@ -5730,8 +6482,13 @@ TypeChecker::checkUnaryExpression(
     const UnaryExpression& expression
 ) {
     if (expression.operand == nullptr) {
-        error(
-            "Unary expression requires an operand"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unary expression requires an operand"
+            )
         );
     }
 
@@ -5754,9 +6511,14 @@ TypeChecker::checkUnaryExpression(
                 operand.type.valueType
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "++ and -- require a non-nullable numeric operand"
-            );
+            )
+        );
         }
 
         if (
@@ -5770,9 +6532,14 @@ TypeChecker::checkUnaryExpression(
                 expression.operand.get()
             ) == nullptr
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "++ and -- require a modifiable variable, field, or array element"
-            );
+            )
+        );
         }
 
         if (
@@ -5803,9 +6570,14 @@ TypeChecker::checkUnaryExpression(
             operand.type.nullable ||
             operand.type.isArray
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "! requires a non-nullable bool"
-            );
+            )
+        );
         }
 
         return {
@@ -5830,9 +6602,14 @@ TypeChecker::checkUnaryExpression(
                 operand.type.valueType
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "~ requires a non-nullable integer"
-            );
+            )
+        );
         }
 
         return {
@@ -5857,9 +6634,14 @@ TypeChecker::checkUnaryExpression(
                 operand.type.valueType != ValueType::Float
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "unary + requires a non-nullable integer or float"
-            );
+            )
+        );
         }
 
         return {
@@ -5884,9 +6666,14 @@ TypeChecker::checkUnaryExpression(
                 operand.type.valueType != ValueType::Float
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "unary - requires a non-nullable signed integer or float"
-            );
+            )
+        );
         }
 
         std::optional<std::int64_t> integerLiteral;
@@ -5910,9 +6697,14 @@ TypeChecker::checkUnaryExpression(
         };
     }
 
-    error(
-        "Unknown unary operator"
-    );
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown unary operator"
+            )
+        );
 }
 
 TypeChecker::ExpressionInfo
@@ -5920,8 +6712,13 @@ TypeChecker::checkIsExpression(
     const IsExpression& expression
 ) {
     if (expression.value == nullptr) {
-        error(
-            "is expression requires a value"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "is expression requires a value"
+            )
         );
     }
 
@@ -5937,9 +6734,14 @@ TypeChecker::checkIsExpression(
 
     while (currentType.isArray) {
         if (currentType.elementType == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Invalid type in is expression"
-            );
+            )
+        );
         }
 
         currentType =
@@ -6000,8 +6802,13 @@ TypeChecker::checkRangeExpression(
         start.type.isArray ||
         end.type.isArray
     ) {
-        error(
-            "Range endpoints must have type int"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Range endpoints must have type int"
+            )
         );
     }
 
@@ -6030,9 +6837,14 @@ TypeChecker::checkCallExpression(
         expression.arguments
     ) {
         if (argument == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Function argument cannot be null"
-            );
+            )
+        );
         }
 
         arguments.push_back(
@@ -6084,7 +6896,14 @@ TypeChecker::checkCallExpression(
 
                 if (hasMatchingFunction) {
                     if (!expression.typeArguments.empty()) {
-                        error("Generic calls to binary modules are not supported");
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Generic calls to binary modules are not supported"
+            )
+        );
                     }
 
                     const ::FunctionInfo& binaryFunction =
@@ -6095,10 +6914,15 @@ TypeChecker::checkCallExpression(
                         );
 
                     if (!binaryFunction.hasReturnType) {
-                        error(
-                            "Function '" + binaryFunction.name +
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Function '" + binaryFunction.name +
                             "' has no return type and cannot be used as an expression"
-                        );
+            )
+        );
                     }
 
                     return {
@@ -6124,11 +6948,16 @@ TypeChecker::checkCallExpression(
                 function.genericParameters.size() !=
                 expression.typeArguments.size()
             ) {
-                error(
-                    "Wrong number of type arguments for function '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Wrong number of type arguments for function '" +
                     function.name +
                     "'"
-                );
+            )
+        );
             }
 
             for (
@@ -6143,21 +6972,31 @@ TypeChecker::checkCallExpression(
         else if (
             !function.genericParameters.empty()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Generic function '" +
                 function.name +
                 "' requires explicit type arguments"
-            );
+            )
+        );
         }
 
         if (
             !function.hasReturnType
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Function '" +
                 function.name +
                 "' has no return type and cannot be used as an expression"
-            );
+            )
+        );
         }
 
         Type returnType =
@@ -6278,9 +7117,14 @@ TypeChecker::checkCallExpression(
             )
     ) {
         if (memberAccess->object == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Method call requires an object"
-            );
+            )
+        );
         }
 
         if (
@@ -6344,11 +7188,16 @@ TypeChecker::checkCallExpression(
                     if (
                         !function.hasReturnType
                     ) {
-                        error(
-                            "Function '" +
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Function '" +
                             function.name +
                             "' has no return type and cannot be used as an expression"
-                        );
+            )
+        );
                     }
 
                     return {
@@ -6373,11 +7222,16 @@ TypeChecker::checkCallExpression(
                         function.genericParameters.size() !=
                         expression.typeArguments.size()
                     ) {
-                        error(
-                            "Wrong number of type arguments for function '" +
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Wrong number of type arguments for function '" +
                             function.name +
                             "'"
-                        );
+            )
+        );
                     }
 
                     for (
@@ -6392,21 +7246,31 @@ TypeChecker::checkCallExpression(
                 else if (
                     !function.genericParameters.empty()
                 ) {
-                    error(
-                        "Generic function '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Generic function '" +
                         function.name +
                         "' requires explicit type arguments"
-                    );
+            )
+        );
                 }
 
                 if (
                     !function.hasReturnType
                 ) {
-                    error(
-                        "Function '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Function '" +
                         function.name +
                         "' has no return type and cannot be used as an expression"
-                    );
+            )
+        );
                 }
 
                 Type returnType =
@@ -6527,11 +7391,16 @@ TypeChecker::checkCallExpression(
             );
 
         if (object.isNullLiteral) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot call method '" +
                 memberAccess->member +
                 "' on null"
-            );
+            )
+        );
         }
 
         if (
@@ -6539,19 +7408,29 @@ TypeChecker::checkCallExpression(
             ValueType::Object ||
             object.type.isArray
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Method call requires an object, got " +
                 typeName(object.type)
-            );
+            )
+        );
         }
 
         if (object.type.nullable) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Cannot call method '" +
                 memberAccess->member +
                 "' on nullable object type " +
                 typeName(object.type)
-            );
+            )
+        );
         }
 
         Type receiverType =
@@ -6574,10 +7453,15 @@ TypeChecker::checkCallExpression(
                 );
 
             if (!method.hasReturnType) {
-                error(
-                    "Method '" + method.name +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Method '" + method.name +
                     "' has no return type and cannot be used as an expression"
-                );
+            )
+        );
             }
 
             return {
@@ -6638,11 +7522,16 @@ TypeChecker::checkCallExpression(
                     }
 
                     if (binaryClass != nullptr) {
-                        error(
-                            "Ambiguous imported class '" +
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Ambiguous imported class '" +
                             receiverType.className +
                             "'"
-                        );
+            )
+        );
                     }
 
                     binaryClass =
@@ -6708,13 +7597,18 @@ TypeChecker::checkCallExpression(
                     }
 
                     if (selected != nullptr) {
-                        error(
-                            "Ambiguous method '" +
+                        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Ambiguous method '" +
                             receiverType.className +
                             "." +
                             memberAccess->member +
                             "'"
-                        );
+            )
+        );
                     }
 
                     selected =
@@ -6722,21 +7616,31 @@ TypeChecker::checkCallExpression(
                 }
 
                 if (selected == nullptr) {
-                    error(
-                        "No matching method '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No matching method '" +
                         receiverType.className +
                         "." +
                         memberAccess->member +
                         "'"
-                    );
+            )
+        );
                 }
 
                 if (!selected->hasReturnType) {
-                    error(
-                        "Method '" +
+                    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Method '" +
                         selected->name +
                         "' has no return type and cannot be used as an expression"
-                    );
+            )
+        );
                 }
 
                 return {
@@ -6763,11 +7667,16 @@ TypeChecker::checkCallExpression(
         if (
             !method.hasReturnType
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Method '" +
                 method.name +
                 "' has no return type and cannot be used as an expression"
-            );
+            )
+        );
         }
 
         Type returnType =
@@ -6800,11 +7709,16 @@ TypeChecker::checkCallExpression(
         if (
             !method.hasReturnType
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Method '" +
                 method.name +
                 "' has no return type and cannot be used as an expression"
-            );
+            )
+        );
         }
 
         Type returnType =
@@ -6817,11 +7731,16 @@ TypeChecker::checkCallExpression(
                 method.genericParameters.size() !=
                 expression.typeArguments.size()
             ) {
-                error(
-                    "Wrong number of type arguments for method '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Wrong number of type arguments for method '" +
                     method.name +
                     "'"
-                );
+            )
+        );
             }
 
             for (
@@ -6938,9 +7857,14 @@ TypeChecker::checkCallExpression(
         };
     }
 
-    error(
-        "Only named functions and methods can be called"
-    );
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Only named functions and methods can be called"
+            )
+        );
 }
 
 const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
@@ -6949,8 +7873,13 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
     const std::string& moduleName
 ) const {
     if (binaryModuleGraph == nullptr) {
-        error(
-            "Binary module graph is not available"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Binary module graph is not available"
+            )
         );
     }
 
@@ -7011,13 +7940,18 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
             }
 
             if (selected != nullptr) {
-                error(
-                    "Ambiguous call to overloaded function '" +
+                throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Ambiguous call to overloaded function '" +
                     name +
                     "' in module '" +
                     moduleName +
                     "'"
-                );
+            )
+        );
             }
 
             selected = &function;
@@ -7027,19 +7961,29 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
             return *selected;
         }
 
-        error(
-            "No matching function '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No matching function '" +
             name +
             "' in module '" +
             moduleName +
             "'"
+            )
         );
     }
 
-    error(
-        "Binary module not found: " +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Binary module not found: " +
         moduleName
-    );
+            )
+        );
 }
 
 const FunctionDeclaration& TypeChecker::resolveFunction(
@@ -7054,9 +7998,14 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
     if (
         it == functions.end()
     ) {
-        error(
-            "Unknown function: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown function: " +
             name
+            )
         );
     }
 
@@ -7322,11 +8271,16 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             score ==
             bestScore
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous call to overloaded function '" +
                 name +
                 "'"
-            );
+            )
+        );
         }
     }
 
@@ -7336,19 +8290,29 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
         if (
             moduleName.empty()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "No accessible matching overload for function '" +
                 name +
                 "'"
-            );
+            )
+        );
         }
 
-        error(
-            "No accessible matching overload for function '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No accessible matching overload for function '" +
             name +
             "' in module '" +
             moduleName +
             "'"
+            )
         );
     }
 
@@ -7392,12 +8356,17 @@ TypeChecker::resolveMethod(
             );
         }
 
-        error(
-            "Unknown method '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown method '" +
             classDeclaration.name +
             "." +
             name +
             "'"
+            )
         );
     }
 
@@ -7500,23 +8469,33 @@ TypeChecker::resolveMethod(
         }
 
         if (score == bestScore) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous call to overloaded method '" +
                 classDeclaration.name +
                 "." +
                 name +
                 "'"
-            );
+            )
+        );
         }
     }
 
     if (selected == nullptr) {
-        error(
-            "No accessible matching overload for method '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No accessible matching overload for method '" +
             classDeclaration.name +
             "." +
             name +
             "'"
+            )
         );
     }
 
@@ -7532,8 +8511,13 @@ TypeChecker::resolveClassMethod(
     if (
         currentClass == nullptr
     ) {
-        error(
-            "Class-qualified method call is only allowed inside a class"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Class-qualified method call is only allowed inside a class"
+            )
         );
     }
 
@@ -7572,12 +8556,17 @@ TypeChecker::resolveClassMethod(
     }
 
     if (!isAncestor) {
-        error(
-            "Class '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Class '" +
             expression.className +
             "' is not the current class or an ancestor of '" +
             currentClass->name +
             "'"
+            )
         );
     }
 
@@ -7733,13 +8722,18 @@ TypeChecker::resolveClassMethod(
         if (
             selected != nullptr
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous call to class-qualified method '" +
                 targetClass.name +
                 ":" +
                 expression.method +
                 "'"
-            );
+            )
+        );
         }
 
         selected =
@@ -7749,12 +8743,17 @@ TypeChecker::resolveClassMethod(
     if (
         selected == nullptr
     ) {
-        error(
-            "No matching method '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No matching method '" +
             targetClass.name +
             ":" +
             expression.method +
             "'"
+            )
         );
     }
 
@@ -7979,11 +8978,16 @@ TypeChecker::resolveConstructor(
         }
 
         if (score == bestScore) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous constructor call for class '" +
                 classDeclaration.name +
                 "'"
-            );
+            )
+        );
         }
     }
 
@@ -8004,11 +9008,16 @@ TypeChecker::resolveConstructor(
         );
     }
 
-    error(
-        "No matching constructor for class '" +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No matching constructor for class '" +
         classDeclaration.name +
         "'"
-    );
+            )
+        );
 }
 
 const FunctionDeclaration&
@@ -8033,12 +9042,17 @@ TypeChecker::resolveEnumMethod(
     }
 
     if (methods.empty()) {
-        error(
-            "Unknown method '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown method '" +
             enumDeclaration.name +
             "." +
             name +
             "'"
+            )
         );
     }
 
@@ -8137,23 +9151,33 @@ TypeChecker::resolveEnumMethod(
         }
 
         if (score == bestScore) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous call to overloaded enum method '" +
                 enumDeclaration.name +
                 "." +
                 name +
                 "'"
-            );
+            )
+        );
         }
     }
 
     if (selected == nullptr) {
-        error(
-            "No accessible matching overload for enum method '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No accessible matching overload for enum method '" +
             enumDeclaration.name +
             "." +
             name +
             "'"
+            )
         );
     }
 
@@ -8183,13 +9207,18 @@ TypeChecker::lookupField(
                 &classDeclaration
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Field '" +
                 classDeclaration.name +
                 "." +
                 name +
                 "' is not accessible"
-            );
+            )
+        );
         }
 
         return *field;
@@ -8207,13 +9236,18 @@ TypeChecker::lookupField(
         );
     }
 
-    error(
-        "Unknown field '" +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown field '" +
         classDeclaration.name +
         "." +
         name +
         "'"
-    );
+            )
+        );
 }
 
 const VariableDeclaration&
@@ -8239,25 +9273,35 @@ TypeChecker::lookupEnumField(
                 &enumDeclaration
             )
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Field '" +
                 enumDeclaration.name +
                 "." +
                 name +
                 "' is not accessible"
-            );
+            )
+        );
         }
 
         return *field;
     }
 
-    error(
-        "Unknown field '" +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown field '" +
         enumDeclaration.name +
         "." +
         name +
         "'"
-    );
+            )
+        );
 }
 
 const EnumConstant&
@@ -8277,13 +9321,18 @@ TypeChecker::lookupEnumConstant(
         }
     }
 
-    error(
-        "Unknown enum constant '" +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown enum constant '" +
         enumDeclaration.name +
         "." +
         name +
         "'"
-    );
+            )
+        );
 }
 
 const ClassDeclaration&
@@ -8328,7 +9377,14 @@ TypeChecker::lookupClass(
             debug += " " + parameter;
         }
 
-        error(debug);
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                debug
+            )
+        );
     }
 
     const ClassDeclaration* selected =
@@ -8354,10 +9410,15 @@ TypeChecker::lookupClass(
         }
 
         if (selected != nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous class reference: " +
                 name
-            );
+            )
+        );
         }
 
         selected =
@@ -8365,9 +9426,14 @@ TypeChecker::lookupClass(
     }
 
     if (selected == nullptr) {
-        error(
-            "No accessible class: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No accessible class: " +
             name
+            )
         );
     }
 
@@ -8387,11 +9453,16 @@ TypeChecker::lookupBaseClass(
         it == classBaseDeclarations.end() ||
         it->second == nullptr
     ) {
-        error(
-            "Internal checker error: base class "
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Internal checker error: base class "
             "was not resolved for '" +
             classDeclaration.name +
             "'"
+            )
         );
     }
 
@@ -8406,9 +9477,14 @@ TypeChecker::lookupEnum(
         enums.find(name);
 
     if (it == enums.end()) {
-        error(
-            "Unknown enum: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown enum: " +
             name
+            )
         );
     }
 
@@ -8435,10 +9511,15 @@ TypeChecker::lookupEnum(
         }
 
         if (selected != nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous enum reference: " +
                 name
-            );
+            )
+        );
         }
 
         selected =
@@ -8446,9 +9527,14 @@ TypeChecker::lookupEnum(
     }
 
     if (selected == nullptr) {
-        error(
-            "No accessible enum: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No accessible enum: " +
             name
+            )
         );
     }
 
@@ -8463,9 +9549,14 @@ TypeChecker::lookupGlobalVariable(
         globalVariables.find(name);
 
     if (it == globalVariables.end()) {
-        error(
-            "Unknown variable: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown variable: " +
             name
+            )
         );
     }
 
@@ -8492,10 +9583,15 @@ TypeChecker::lookupGlobalVariable(
         }
 
         if (selected != nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Ambiguous global variable: " +
                 name
-            );
+            )
+        );
         }
 
         selected =
@@ -8503,9 +9599,14 @@ TypeChecker::lookupGlobalVariable(
     }
 
     if (selected == nullptr) {
-        error(
-            "No accessible global variable: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No accessible global variable: " +
             name
+            )
         );
     }
 
@@ -8599,8 +9700,13 @@ void TypeChecker::declareVariable(
     const Type& type
 ) {
     if (scopes.empty()) {
-        error(
-            "Internal checker error: no variable scope"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Internal checker error: no variable scope"
+            )
         );
     }
 
@@ -8611,9 +9717,14 @@ void TypeChecker::declareVariable(
         currentScope.find(name) !=
         currentScope.end()
     ) {
-        error(
-            "Variable already declared in this scope: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Variable already declared in this scope: " +
             name
+            )
         );
     }
 
@@ -8660,10 +9771,15 @@ Type TypeChecker::lookupVariable(
         }
     }
 
-    error(
-        "Unknown variable: " +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown variable: " +
         name
-    );
+            )
+        );
 }
 
 Type TypeChecker::resolveType(
@@ -8710,9 +9826,14 @@ void TypeChecker::validateType(
 
     if (resolved.isArray) {
         if (resolved.elementType == nullptr) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Invalid array type"
-            );
+            )
+        );
         }
 
         validateType(
@@ -8762,9 +9883,14 @@ void TypeChecker::validateType(
             return;
         }
 
-        error(
-            "Unknown type: " +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown type: " +
             resolved.className
+            )
         );
     }
 
@@ -8787,8 +9913,13 @@ void TypeChecker::validateGenericArguments(
         resolved.valueType !=
         ValueType::Object
     ) {
-        error(
-            "Generic arguments require a class type"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Generic arguments require a class type"
+            )
         );
     }
 
@@ -8801,8 +9932,12 @@ void TypeChecker::validateGenericArguments(
         classDeclaration.genericParameters.size() !=
         resolved.genericArguments.size()
     ) {
-        error(
-            "Class '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Class '" +
             resolved.className +
             "' expects " +
             std::to_string(
@@ -8811,6 +9946,7 @@ void TypeChecker::validateGenericArguments(
             " generic argument(s), got " +
             std::to_string(
                 resolved.genericArguments.size()
+            )
             )
         );
     }
@@ -8854,10 +9990,15 @@ TypeChecker::lookupClassGenericParameter(
     const std::string& name
 ) const {
     if (currentClass == nullptr) {
-        error(
-            "No current class for generic parameter '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No current class for generic parameter '" +
             name +
             "'"
+            )
         );
     }
 
@@ -8870,10 +10011,15 @@ TypeChecker::lookupClassGenericParameter(
         }
     }
 
-    error(
-        "Unknown class generic parameter: " +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown class generic parameter: " +
         name
-    );
+            )
+        );
 }
 
 const GenericParameter&
@@ -8881,10 +10027,15 @@ TypeChecker::lookupFunctionGenericParameter(
     const std::string& name
 ) const {
     if (currentFunction == nullptr) {
-        error(
-            "No current function for generic parameter '" +
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "No current function for generic parameter '" +
             name +
             "'"
+            )
         );
     }
 
@@ -8897,10 +10048,15 @@ TypeChecker::lookupFunctionGenericParameter(
         }
     }
 
-    error(
-        "Unknown function generic parameter: " +
+    throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Unknown function generic parameter: " +
         name
-    );
+            )
+        );
 }
 
 void TypeChecker::enterClassGenericParameters(
@@ -8917,11 +10073,16 @@ void TypeChecker::enterClassGenericParameters(
     if (
         it == classGenericParameterRegistry.end()
     ) {
-        error(
-            "Internal checker error: generic parameters "
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Internal checker error: generic parameters "
             "were not registered for class '" +
             classDeclaration.name +
             "'"
+            )
         );
     }
 
@@ -8941,9 +10102,14 @@ void TypeChecker::enterFunctionGenericParameters(
         if (
             parameter.name.empty()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Generic parameter cannot have an empty name"
-            );
+            )
+        );
         }
 
         if (
@@ -8952,11 +10118,16 @@ void TypeChecker::enterFunctionGenericParameters(
             ) !=
             currentClassGenericParameters.end()
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Function generic parameter '" +
                 parameter.name +
                 "' conflicts with class generic parameter"
-            );
+            )
+        );
         }
 
         if (
@@ -8964,10 +10135,15 @@ void TypeChecker::enterFunctionGenericParameters(
                 parameter.name
             ).second
         ) {
-            error(
+            throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
                 "Duplicate function generic parameter: " +
                 parameter.name
-            );
+            )
+        );
         }
     }
 }
@@ -9000,8 +10176,13 @@ void TypeChecker::pushScope() {
 
 void TypeChecker::popScope() {
     if (scopes.empty()) {
-        error(
-            "Internal checker error: scope underflow"
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Internal checker error: scope underflow"
+            )
         );
     }
 
@@ -9438,9 +10619,14 @@ void TypeChecker::applySmartCastFacts(
     const SmartCastTable& facts
 ) {
     if (smartCastScopes.empty()) {
-        error(
-            "Internal checker error: "
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Internal checker error: "
             "Smart Cast scope is missing"
+            )
         );
     }
 

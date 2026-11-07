@@ -1,0 +1,571 @@
+pkg kir.util
+
+imp "kir/lang/float"
+imp "kir/util/exception"
+
+pub let PI: float = 3.141592653589793
+pub let E: float = 2.718281828459045
+pub let TAU: float = 6.283185307179586
+pub let HALF_PI: float = 1.5707963267948966
+pub let QUARTER_PI: float = 0.7853981633974483
+pub let SQRT2: float = 1.4142135623730951
+pub let SQRT3: float = 1.7320508075688772
+pub let LN2: float = 0.6931471805599453
+pub let LN10: float = 2.302585092994046
+pub let DEG_TO_RAD: float = 0.017453292519943295
+pub let RAD_TO_DEG: float = 57.29577951308232
+
+pub fun abs(value: float): float {
+    if value < 0.0 {
+        return -value
+    }
+
+    return value
+}
+
+pub fun min(a: float, b: float): float {
+    if a < b {
+        return a
+    }
+
+    return b
+}
+
+pub fun max(a: float, b: float): float {
+    if a > b {
+        return a
+    }
+
+    return b
+}
+
+pub fun clamp(value: float, minimum: float, maximum: float): float {
+    if minimum > maximum {
+        throw new IllegalArgumentException("Minimum cannot exceed maximum")
+    }
+
+    if value < minimum {
+        return minimum
+    }
+
+    if value > maximum {
+        return maximum
+    }
+
+    return value
+}
+
+pub fun sign(value: float): float {
+    if value > 0.0 {
+        return 1.0
+    }
+
+    if value < 0.0 {
+        return -1.0
+    }
+
+    return 0.0
+}
+
+pub fun isZero(value: float): bool {
+    return value == 0.0
+}
+
+pub fun isPositive(value: float): bool {
+    return value > 0.0
+}
+
+pub fun isNegative(value: float): bool {
+    return value < 0.0
+}
+
+pub fun radians(degrees: float): float {
+    return degrees * DEG_TO_RAD
+}
+
+pub fun degrees(radians: float): float {
+    return radians * RAD_TO_DEG
+}
+
+pub fun floor(value: float): float {
+    let magnitude: float = abs(value)
+    let step: float = 1.0
+
+    while step * 2.0 <= magnitude {
+        step *= 2.0
+    }
+
+    let result: float = 0.0
+
+    while step >= 1.0 {
+        if result + step <= magnitude {
+            result += step
+        }
+
+        step *= 0.5
+    }
+
+    if value < 0.0 {
+        if result < magnitude {
+            return -result - 1.0
+        }
+
+        return -result
+    }
+
+    return result
+}
+
+pub fun ceil(value: float): float {
+    let lower: float = floor(value)
+
+    if lower == value {
+        return lower
+    }
+
+    return lower + 1.0
+}
+
+pub fun truncate(value: float): float {
+    if value < 0.0 {
+        return ceil(value)
+    }
+
+    return floor(value)
+}
+
+pub fun round(value: float): float {
+    if value >= 0.0 {
+        return floor(value + 0.5)
+    }
+
+    return ceil(value - 0.5)
+}
+
+pub fun fract(value: float): float {
+    return value - truncate(value)
+}
+
+pub fun sqrt(value: float): float {
+    if value < 0.0 {
+        throw new ArithmeticException("Square root of negative value")
+    }
+
+    if value == 0.0 {
+        return 0.0
+    }
+
+    let estimate: float = value
+    let previous: float = 0.0
+
+    while abs(estimate - previous) > 0.000000000001 {
+        previous = estimate
+        estimate = (estimate + value / estimate) * 0.5
+    }
+
+    return estimate
+}
+
+pub fun powInt(base: float, exponent: long): float {
+    let zero: long = 0
+    let one: long = 1
+    let two: long = 2
+
+    if exponent == zero {
+        return 1.0
+    }
+
+    if base == 0.0 {
+        if exponent < zero {
+            throw new ArithmeticException("Division by zero")
+        }
+
+        return 0.0
+    }
+
+    let power: long = exponent
+    let factor: float = base
+    let result: float = 1.0
+
+    if power < zero {
+        power = -power
+    }
+
+    while power > zero {
+        if power % two == one {
+            result *= factor
+        }
+
+        factor *= factor
+        power /= two
+    }
+
+    if exponent < zero {
+        return 1.0 / result
+    }
+
+    return result
+}
+
+pub fun exp(value: float): float {
+    if value == 0.0 {
+        return 1.0
+    }
+
+    if value < -700.0 {
+        return 0.0
+    }
+
+    if value > 700.0 {
+        throw new ArithmeticException("Exponential overflow")
+    }
+
+    let result: float = 1.0
+    let term: float = 1.0
+    let n: float = 1.0
+
+    while n <= 100.0 {
+        term *= value / n
+        result += term
+
+        if abs(term) < 0.000000000000001 {
+            break
+        }
+
+        n += 1.0
+    }
+
+    return result
+}
+
+pub fun ln(value: float): float {
+    if value <= 0.0 {
+        throw new ArithmeticException("Natural logarithm requires a positive value")
+    }
+
+    let x: float = value
+    let exponent: float = 0.0
+
+    while x > 1.5 {
+        x *= 0.5
+        exponent += LN2
+    }
+
+    while x < 0.75 {
+        x *= 2.0
+        exponent -= LN2
+    }
+
+    let z: float = (x - 1.0) / (x + 1.0)
+    let z2: float = z * z
+    let term: float = z
+    let result: float = 0.0
+    let denominator: float = 1.0
+    let n: long = 0
+
+    while n < 100 {
+        result += term / denominator
+        term *= z2
+        denominator += 2.0
+        n += 1
+
+        if abs(term / denominator) < 0.000000000000001 {
+            break
+        }
+    }
+
+    return 2.0 * result + exponent
+}
+
+pub fun log10(value: float): float {
+    return ln(value) / LN10
+}
+
+pub fun log2(value: float): float {
+    return ln(value) / LN2
+}
+
+pub fun log(value: float, base: float): float {
+    if base <= 0.0 {
+        throw new IllegalArgumentException("Logarithm base must be positive")
+    }
+
+    if base == 1.0 {
+        throw new IllegalArgumentException("Logarithm base cannot be one")
+    }
+
+    return ln(value) / ln(base)
+}
+
+pub fun pow(base: float, exponent: float): float {
+    if exponent == 0.0 {
+        return 1.0
+    }
+
+    if base == 0.0 {
+        if exponent < 0.0 {
+            throw new ArithmeticException("Division by zero")
+        }
+
+        return 0.0
+    }
+
+    if exponent == truncate(exponent) {
+        let power: float = abs(exponent)
+        let result: float = 1.0
+
+        while power > 0.0 {
+            result *= base
+            power -= 1.0
+        }
+
+        if exponent < 0.0 {
+            return 1.0 / result
+        }
+
+        return result
+    }
+
+    if base < 0.0 {
+        throw new ArithmeticException("Negative base with fractional exponent")
+    }
+
+    return exp(exponent * ln(base))
+}
+
+pub fun reduceRadians(value: float): float {
+    let result: float = value
+
+    while result > PI {
+        result -= TAU
+    }
+
+    while result < -PI {
+        result += TAU
+    }
+
+    return result
+}
+
+pub fun sin(value: float): float {
+    let x: float = reduceRadians(value)
+    let x2: float = x * x
+    let term: float = x
+    let result: float = x
+    let n: float = 1.0
+
+    while n < 20.0 {
+        term *= -x2 / ((2.0 * n) * (2.0 * n + 1.0))
+        result += term
+        n += 1.0
+    }
+
+    return result
+}
+
+pub fun cos(value: float): float {
+    let x: float = reduceRadians(value)
+    let x2: float = x * x
+    let term: float = 1.0
+    let result: float = 1.0
+    let n: float = 1.0
+
+    while n < 20.0 {
+        term *= -x2 / ((2.0 * n - 1.0) * (2.0 * n))
+        result += term
+        n += 1.0
+    }
+
+    return result
+}
+
+pub fun tan(value: float): float {
+    let denominator: float = cos(value)
+
+    if abs(denominator) < 0.000000000001 {
+        throw new ArithmeticException("Tangent is undefined")
+    }
+
+    return sin(value) / denominator
+}
+
+pub fun atan(value: float): float {
+    if value > 1.0 {
+        return HALF_PI - atan(1.0 / value)
+    }
+
+    if value < -1.0 {
+        return -HALF_PI - atan(1.0 / value)
+    }
+
+    let x: float = value
+    let x2: float = x * x
+    let term: float = x
+    let result: float = x
+    let n: float = 1.0
+
+    while n < 100.0 {
+        term *= -x2
+        result += term / (2.0 * n + 1.0)
+        n += 1.0
+    }
+
+    return result
+}
+
+pub fun atan2(y: float, x: float): float {
+    if x > 0.0 {
+        return atan(y / x)
+    }
+
+    if x < 0.0 {
+        if y >= 0.0 {
+            return atan(y / x) + PI
+        }
+
+        return atan(y / x) - PI
+    }
+
+    if y > 0.0 {
+        return HALF_PI
+    }
+
+    if y < 0.0 {
+        return -HALF_PI
+    }
+
+    return 0.0
+}
+
+pub fun asin(value: float): float {
+    if value < -1.0 {
+        throw new IllegalArgumentException("Asin input must be between -1 and 1")
+    }
+
+    if value > 1.0 {
+        throw new IllegalArgumentException("Asin input must be between -1 and 1")
+    }
+
+    return atan2(value, sqrt(1.0 - value * value))
+}
+
+pub fun acos(value: float): float {
+    return HALF_PI - asin(value)
+}
+
+pub fun sinh(value: float): float {
+    return (exp(value) - exp(-value)) * 0.5
+}
+
+pub fun cosh(value: float): float {
+    return (exp(value) + exp(-value)) * 0.5
+}
+
+pub fun tanh(value: float): float {
+    return sinh(value) / cosh(value)
+}
+
+pub fun hypot(x: float, y: float): float {
+    let ax: float = abs(x)
+    let ay: float = abs(y)
+
+    if ax > ay {
+        if ax == 0.0 {
+            return 0.0
+        }
+
+        let ratio: float = ay / ax
+        return ax * sqrt(1.0 + ratio * ratio)
+    }
+
+    if ay == 0.0 {
+        return 0.0
+    }
+
+    let ratio: float = ax / ay
+    return ay * sqrt(1.0 + ratio * ratio)
+}
+
+pub fun distance(x1: float, y1: float, x2: float, y2: float): float {
+    return hypot(x2 - x1, y2 - y1)
+}
+
+pub fun lerp(a: float, b: float, t: float): float {
+    return a + (b - a) * t
+}
+
+pub fun inverseLerp(a: float, b: float, value: float): float {
+    if a == b {
+        throw new ArithmeticException("Cannot inverse lerp with equal endpoints")
+    }
+
+    return (value - a) / (b - a)
+}
+
+pub fun map(value: float, inMin: float, inMax: float, outMin: float, outMax: float): float {
+    return lerp(outMin, outMax, inverseLerp(inMin, inMax, value))
+}
+
+pub fun approximatelyEqual(a: float, b: float, tolerance: float): bool {
+    if tolerance < 0.0 {
+        throw new IllegalArgumentException("Tolerance cannot be negative")
+    }
+
+    return abs(a - b) <= tolerance
+}
+
+pub fun factorial(value: long): long {
+    if value < 0 {
+        throw new IllegalArgumentException("Factorial requires a non-negative integer")
+    }
+
+    let result: long = 1
+    let n: long = 2
+
+    while n <= value {
+        result *= n
+        n += 1
+    }
+
+    return result
+}
+
+pub fun gcd(a: long, b: long): long {
+    let x: long = a
+    let y: long = b
+
+    if x < 0 {
+        x = -x
+    }
+
+    if y < 0 {
+        y = -y
+    }
+
+    while y != 0 {
+        let remainder: long = x % y
+        x = y
+        y = remainder
+    }
+
+    return x
+}
+
+pub fun lcm(a: long, b: long): long {
+    if a == 0 {
+        return 0
+    }
+
+    if b == 0 {
+        return 0
+    }
+
+    let divisor: long = gcd(a, b)
+    let result: long = (a / divisor) * b
+
+    if result < 0 {
+        return -result
+    }
+
+    return result
+}

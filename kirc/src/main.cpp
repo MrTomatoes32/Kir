@@ -207,7 +207,10 @@ int main(int argc, char* argv[]) {
             getSourceLine(inputPath, error.line());
 
         std::cerr
-            << "kirc: compilation failed:\n"
+            << "kirc: "
+            << (checkOnly
+                    ? "check failed:\n"
+                    : "compilation failed:\n")
             << formatDiagnostic(
                 DiagnosticSeverity::Error,
                 error.kind(),
@@ -222,7 +225,10 @@ int main(int argc, char* argv[]) {
     }
     catch (const std::exception& error) {
         std::cerr
-            << "kirc: compilation failed: "
+            << "kirc: "
+            << (checkOnly
+                    ? "check failed: "
+                    : "compilation failed: ")
             << error.what()
             << '\n';
 
