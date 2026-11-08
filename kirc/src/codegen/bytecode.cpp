@@ -17,7 +17,8 @@ std::uint16_t instructionAddress(
         value >
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Instruction address limit exceeded"
         );
     }
@@ -316,7 +317,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint16_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
                             "Function count limit exceeded"
                         );
                     }
@@ -410,7 +412,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint16_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
                             "Function count limit exceeded"
                         );
                     }
@@ -421,7 +424,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint8_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::WrongArgumentCount,
                             "Too many constructor parameters"
                         );
                     }
@@ -556,7 +560,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint16_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
                             "Function count limit exceeded"
                         );
                     }
@@ -567,7 +572,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint8_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::WrongArgumentCount,
                             "Too many function parameters"
                         );
                     }
@@ -731,7 +737,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint16_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
                             "Function count limit exceeded"
                         );
                     }
@@ -742,7 +749,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint8_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::WrongArgumentCount,
                             "Too many method parameters"
                         );
                     }
@@ -833,7 +841,8 @@ Bytecode BytecodeGenerator::generate(
                     enumIndexIt ==
                     enumIndices.end()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+            DiagnosticKind::CodegenError,
                         "Internal error: enum not registered"
                     );
                 }
@@ -852,7 +861,8 @@ Bytecode BytecodeGenerator::generate(
                             enumDeclaration->constructor.get()
                         )
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::DuplicateFunction,
                             "Duplicate enum constructor registration"
                         );
                     }
@@ -863,7 +873,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint16_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
                             "Function count limit exceeded"
                         );
                     }
@@ -876,7 +887,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint8_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::WrongArgumentCount,
                             "Too many enum constructor parameters"
                         );
                     }
@@ -956,7 +968,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint16_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
                             "Function count limit exceeded"
                         );
                     }
@@ -967,7 +980,8 @@ Bytecode BytecodeGenerator::generate(
                             std::uint8_t
                         >::max()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::WrongArgumentCount,
                             "Too many enum method parameters"
                         );
                     }
@@ -1163,7 +1177,8 @@ Bytecode BytecodeGenerator::generate(
                     it ==
                     functionIndices.end()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+            DiagnosticKind::CodegenError,
                         "Internal error: function not registered"
                     );
                 }
@@ -1208,7 +1223,8 @@ Bytecode BytecodeGenerator::generate(
                         it ==
                         constructorIndices.end()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Internal error: constructor not registered"
                         );
                     }
@@ -1233,7 +1249,8 @@ Bytecode BytecodeGenerator::generate(
                         implicitIt ==
                         implicitConstructorDeclarations.end()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Internal error: implicit constructor not registered"
                         );
                     }
@@ -1247,7 +1264,8 @@ Bytecode BytecodeGenerator::generate(
                         constructorIt ==
                         constructorIndices.end()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Internal error: implicit constructor index not registered"
                         );
                     }
@@ -1291,7 +1309,8 @@ Bytecode BytecodeGenerator::generate(
                         it ==
                         methodIndices.end()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Internal error: method not registered"
                         );
                     }
@@ -1341,7 +1360,8 @@ Bytecode BytecodeGenerator::generate(
                         it ==
                         methodIndices.end()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Internal error: enum constructor not registered"
                         );
                     }
@@ -1369,7 +1389,8 @@ Bytecode BytecodeGenerator::generate(
                         it ==
                         methodIndices.end()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Internal error: enum method not registered"
                         );
                     }
@@ -1466,7 +1487,8 @@ Bytecode BytecodeGenerator::generate(
             it ==
             functionSpecializations.end()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Internal error: pending function specialization not registered"
             );
         }
@@ -1565,7 +1587,8 @@ void BytecodeGenerator::setModuleContext(
                     );
 
                 if (resolvedModuleName.empty()) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+            DiagnosticKind::ModuleNotFound,
                         "Imported module not found: " +
                         import->path
                     );
@@ -1603,7 +1626,8 @@ void BytecodeGenerator::setModuleContext(
             );
 
         if (resolvedModuleName.empty()) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::ModuleNotFound,
                 "Imported module not found: " +
                 import->path
             );
@@ -1627,7 +1651,8 @@ void BytecodeGenerator::setModuleContext(
         }
 
         if (alias.empty()) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidImport,
                 "Invalid module alias for import: " +
                 import->path
             );
@@ -1638,7 +1663,8 @@ void BytecodeGenerator::setModuleContext(
                 alias
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::DuplicateImport,
                 "Duplicate module alias: " +
                 alias
             );
@@ -1789,7 +1815,8 @@ const Program& BytecodeGenerator::resolveImportedModule(
     const std::string& moduleName
 ) const {
     if (moduleGraph == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidImport,
             "Module graph is not available"
         );
     }
@@ -1813,7 +1840,8 @@ const Program& BytecodeGenerator::resolveImportedModule(
         }
     }
 
-    throw std::runtime_error(
+    BytecodeError::error(
+            DiagnosticKind::ModuleNotFound,
         "Imported module not found: " +
         moduleName
     );
@@ -1981,7 +2009,8 @@ BytecodeGenerator::resolveImportedFunction(
             }
 
             if (score == bestScore) {
-                throw std::runtime_error(
+                BytecodeError::error(
+            DiagnosticKind::AmbiguousOverload,
                     "Ambiguous call to overloaded imported function '" +
                     name +
                     "' in module '" +
@@ -2028,7 +2057,8 @@ BytecodeGenerator::resolveImportedFunction(
     }
 
     if (selected == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::NoMatchingOverload,
             "No accessible matching overload for imported function '" +
             name +
             "' in module '" +
@@ -2110,7 +2140,8 @@ std::uint8_t BytecodeGenerator::allocateRegister() {
         nextRegister >=
         std::numeric_limits<std::uint8_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Register limit exceeded"
         );
     }
@@ -2346,7 +2377,8 @@ void BytecodeGenerator::generateFunction(
         functionIndex >=
         bytecode.functions.size()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Invalid function index in generateFunction"
         );
     }
@@ -2490,7 +2522,8 @@ void BytecodeGenerator::generateFunction(
                 parameter.name
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::DuplicateParameter,
                 "Duplicate parameter '" +
                 parameter.name +
                 "' in function '" +
@@ -2722,7 +2755,8 @@ void BytecodeGenerator::generateConstructor(
                 parameter.name
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::DuplicateParameter,
                 "Duplicate parameter '" +
                 parameter.name +
                 "' in constructor '" +
@@ -3038,7 +3072,8 @@ BytecodeGenerator::expressionInfo(
             it ==
             variables.end()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::UndefinedVariable,
                 "Undefined variable '" +
                 value->name +
                 "'"
@@ -3077,7 +3112,8 @@ BytecodeGenerator::expressionInfo(
         if (
             value->object == nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidFieldAccess,
                 "Member access requires an object"
             );
         }
@@ -3135,7 +3171,8 @@ BytecodeGenerator::expressionInfo(
             if (
                 !object.type.isArray
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+            DiagnosticKind::NotAnArray,
                     "Property 'length' requires an array"
                 );
             }
@@ -3154,7 +3191,8 @@ BytecodeGenerator::expressionInfo(
             object.type.valueType !=
             ValueType::Object
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidFieldAccess,
                 "Member access requires an object"
             );
         }
@@ -3229,7 +3267,8 @@ BytecodeGenerator::expressionInfo(
             value->object == nullptr ||
             value->index == nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidIndexOperation,
                 "Invalid index expression"
             );
         }
@@ -3242,7 +3281,8 @@ BytecodeGenerator::expressionInfo(
         if (
             !objectInfo.type.isArray
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::NotAnArray,
                 "Indexing requires an array"
             );
         }
@@ -3250,7 +3290,8 @@ BytecodeGenerator::expressionInfo(
         if (
             objectInfo.type.elementType == nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidArrayType,
                 "Invalid array type"
             );
         }
@@ -3266,7 +3307,8 @@ BytecodeGenerator::expressionInfo(
             indexInfo.type.nullable ||
             indexInfo.type.isArray
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidIndexOperation,
                 "Array index must be a non-nullable int"
             );
         }
@@ -3309,7 +3351,8 @@ BytecodeGenerator::expressionInfo(
                 currentEnum->name;
         }
         else {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidConstructorCall,
                 "'this' is only available inside a method or enum constructor"
             );
         }
@@ -3332,7 +3375,8 @@ BytecodeGenerator::expressionInfo(
                 value->className
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Enum '" +
                 value->className +
                 "' cannot be instantiated"
@@ -3363,7 +3407,8 @@ BytecodeGenerator::expressionInfo(
                         classInfo.genericArguments.size() !=
                         value->typeArguments.size()
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::WrongGenericArgumentCount,
                             "Generic argument count mismatch for class '" +
                             value->className +
                             "'"
@@ -3436,7 +3481,8 @@ BytecodeGenerator::expressionInfo(
         if (
             value->dimensions.empty()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidArrayInitializer,
                 "Array creation requires at least one dimension"
             );
         }
@@ -3493,7 +3539,8 @@ BytecodeGenerator::expressionInfo(
         if (
             value->elements.empty()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidArrayInitializer,
                 "Cannot infer type of empty array literal"
             );
         }
@@ -3635,7 +3682,8 @@ BytecodeGenerator::expressionInfo(
 
                     for (const auto& argument : value->arguments) {
                         if (argument == nullptr) {
-                            throw std::runtime_error(
+                            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                                 "Function argument cannot be null"
                             );
                         }
@@ -3651,7 +3699,8 @@ BytecodeGenerator::expressionInfo(
                         );
 
                     if (!function.hasReturnType) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Function '" + function.name +
                             "' has no return type"
                         );
@@ -3688,7 +3737,8 @@ BytecodeGenerator::expressionInfo(
             if (
                 argument == nullptr
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+            DiagnosticKind::CodegenError,
                     "Function argument cannot be null"
                 );
             }
@@ -3718,7 +3768,8 @@ BytecodeGenerator::expressionInfo(
             if (
                 !function.hasReturnType
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+            DiagnosticKind::CodegenError,
                     "Function '" +
                     function.name +
                     "' has no return type"
@@ -3764,7 +3815,8 @@ BytecodeGenerator::expressionInfo(
                     ValueType::Object ||
                 object.type.isArray
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+            DiagnosticKind::InvalidMethodCall,
                     "Method call requires an object"
                 );
             }
@@ -3772,7 +3824,8 @@ BytecodeGenerator::expressionInfo(
             if (
                 object.type.nullable
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+            DiagnosticKind::InvalidMethodCall,
                     "Cannot call a method on nullable object"
                 );
             }
@@ -3797,7 +3850,8 @@ BytecodeGenerator::expressionInfo(
                 if (
                     !method.hasReturnType
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+            DiagnosticKind::CodegenError,
                         "Enum method '" +
                         enumDeclaration.name +
                         "." +
@@ -3958,7 +4012,8 @@ BytecodeGenerator::expressionInfo(
                             score ==
                             bestScore
                         ) {
-                            throw std::runtime_error(
+                            BytecodeError::error(
+            DiagnosticKind::AmbiguousOverload,
                                 "Ambiguous call to overloaded binary method '" +
                                 object.type.className +
                                 "." +
@@ -3975,7 +4030,8 @@ BytecodeGenerator::expressionInfo(
                     if (
                         !selected->hasReturnType
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+            DiagnosticKind::CodegenError,
                             "Method '" +
                             object.type.className +
                             "." +
@@ -4010,7 +4066,8 @@ BytecodeGenerator::expressionInfo(
             if (
                 !method.hasReturnType
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+            DiagnosticKind::CodegenError,
                     "Method '" +
                     classDeclaration.name +
                     "." +
@@ -4052,7 +4109,8 @@ BytecodeGenerator::expressionInfo(
         }
     }
 
-    throw std::runtime_error(
+    BytecodeError::error(
+            DiagnosticKind::CodegenError,
         "Unsupported expression for type information"
     );
 }
@@ -4229,7 +4287,8 @@ BytecodeGenerator::resolveFunction(
             bestScore = score;
         }
         else if (score == bestScore) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::AmbiguousOverload,
                 "Ambiguous call to overloaded function '" +
                 name +
                 "'"
@@ -4238,7 +4297,8 @@ BytecodeGenerator::resolveFunction(
     }
 
     if (selected == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::NoMatchingOverload,
             "No matching overload for function '" +
             name +
             "'"
@@ -4391,7 +4451,8 @@ BytecodeGenerator::resolveConstructor(
                 << classDeclaration.name
                 << "'";
 
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 message.str()
             );
         }
@@ -4408,7 +4469,8 @@ BytecodeGenerator::resolveConstructor(
             << arguments.size()
             << " arguments";
 
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             message.str()
         );
     }
@@ -4586,7 +4648,8 @@ BytecodeGenerator::resolveMethod(
             bestScore = score;
         }
         else if (score == bestScore) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::AmbiguousOverload,
                 "Ambiguous call to overloaded method '" +
                 classDeclaration.name +
                 "." +
@@ -4614,7 +4677,8 @@ BytecodeGenerator::resolveMethod(
         );
     }
 
-    throw std::runtime_error(
+    BytecodeError::error(
+            DiagnosticKind::NoMatchingOverload,
         "No matching overload for method '" +
         classDeclaration.name +
         "." +
@@ -4629,7 +4693,8 @@ BytecodeGenerator::resolveClassMethod(
     const std::vector<ExpressionInfo>& arguments
 ) const {
     if (currentClass == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidMethodCall,
             "Class-qualified method call is only allowed inside a class"
         );
     }
@@ -4661,7 +4726,8 @@ BytecodeGenerator::resolveClassMethod(
     }
 
     if (!isAncestor) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Class '" +
             expression.className +
             "' is not the current class or an ancestor of '" +
@@ -4764,7 +4830,8 @@ BytecodeGenerator::resolveClassMethod(
                 score;
         }
         else if (score == bestScore) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::AmbiguousOverload,
                 "Ambiguous call to class-qualified method '" +
                 targetClass.name +
                 ":" +
@@ -4775,7 +4842,8 @@ BytecodeGenerator::resolveClassMethod(
     }
 
     if (selected == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::NoMatchingOverload,
             "No matching method '" +
             targetClass.name +
             ":" +
@@ -4887,7 +4955,8 @@ BytecodeGenerator::resolveEnumMethod(
                 score;
         }
         else if (score == bestScore) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::AmbiguousOverload,
                 "Ambiguous call to overloaded enum method '" +
                 enumDeclaration.name +
                 "." +
@@ -4898,7 +4967,8 @@ BytecodeGenerator::resolveEnumMethod(
     }
 
     if (selected == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::NoMatchingOverload,
             "No matching overload for enum method '" +
             enumDeclaration.name +
             "." +
@@ -4921,7 +4991,8 @@ BytecodeGenerator::lookupClass(
         );
 
     if (it == classDeclarations.end()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::UndefinedClass,
             "Unknown class: " +
             name
         );
@@ -4940,7 +5011,8 @@ BytecodeGenerator::lookupEnum(
         );
 
     if (it == enumDeclarations.end()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::UndefinedEnum,
             "Unknown enum: " +
             name
         );
@@ -4959,7 +5031,8 @@ BytecodeGenerator::getClassInfo(
         );
 
     if (it == classes.end()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::UndefinedClass,
             "Unknown class: " +
             name
         );
@@ -4984,7 +5057,8 @@ BytecodeGenerator::getFieldInfo(
         it ==
         classInfo.fieldIndices.end()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::UndefinedField,
             "Unknown field '" +
             classInfo.name +
             "." +
@@ -5008,7 +5082,8 @@ BytecodeGenerator::getEnumInfo(
         );
 
     if (it == enums.end()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::UndefinedEnum,
             "Unknown enum: " +
             name
         );
@@ -5033,7 +5108,8 @@ BytecodeGenerator::getEnumFieldInfo(
         it ==
         enumInfo.fieldIndices.end()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::UndefinedEnum,
             "Unknown enum field '" +
             enumInfo.name +
             "." +
@@ -5055,7 +5131,8 @@ std::uint16_t BytecodeGenerator::registerClass(
             classDeclaration.name
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Class or enum '" +
             classDeclaration.name +
             "' already declared"
@@ -5067,7 +5144,8 @@ std::uint16_t BytecodeGenerator::registerClass(
             classDeclaration.name
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Class or enum '" +
             classDeclaration.name +
             "' already declared"
@@ -5078,7 +5156,8 @@ std::uint16_t BytecodeGenerator::registerClass(
         bytecode.classes.size() >=
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Class count limit exceeded"
         );
     }
@@ -5162,7 +5241,8 @@ std::uint16_t BytecodeGenerator::registerClass(
                 field->name
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Field '" +
                 field->name +
                 "' already declared in class '" +
@@ -5227,7 +5307,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
             enumDeclaration.name
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Enum '" +
             enumDeclaration.name +
             "' already declared"
@@ -5239,7 +5320,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
             enumDeclaration.name
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Class or enum '" +
             enumDeclaration.name +
             "' already declared"
@@ -5250,7 +5332,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
         bytecode.classes.size() >=
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Class count limit exceeded"
         );
     }
@@ -5272,7 +5355,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
         enumDeclaration.fields.size() >
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidDeclaration,
             "Too many fields in enum '" +
             enumDeclaration.name +
             "'"
@@ -5298,7 +5382,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
         if (
             field.initializer != nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Enum field '" +
                 enumDeclaration.name +
                 "." +
@@ -5317,7 +5402,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
                 field.name
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Field '" +
                 enumDeclaration.name +
                 "." +
@@ -5364,7 +5450,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
                 constant.name
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Enum constant '" +
                 enumDeclaration.name +
                 "." +
@@ -5379,7 +5466,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
                 std::uint16_t
             >::max()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
                 "Enum constant count limit exceeded"
             );
         }
@@ -5468,7 +5556,8 @@ void BytecodeGenerator::registerFunction(
             key
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Function '" +
             signatureName(
                 function.name,
@@ -5499,7 +5588,8 @@ std::uint16_t BytecodeGenerator::registerConstructor(
             &constructor
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidConstructorCall,
             "Constructor already registered"
         );
     }
@@ -5566,7 +5656,8 @@ std::uint16_t BytecodeGenerator::registerConstructor(
             ) ==
             key
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::DuplicateFunction,
                 "Duplicate constructor: " +
                 key
             );
@@ -5613,7 +5704,8 @@ void BytecodeGenerator::registerMethod(
             key
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Method '" +
             classDeclaration.name +
             "." +
@@ -5668,7 +5760,8 @@ void BytecodeGenerator::registerEnumMethod(
             key
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Enum method '" +
             enumDeclaration.name +
             "." +
@@ -5699,7 +5792,8 @@ std::uint16_t BytecodeGenerator::specializeFunction(
         function.genericParameters.size() !=
         typeArguments.size()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::WrongGenericArgumentCount,
             "Generic argument count mismatch for function '" +
             function.name +
             "'"
@@ -5715,7 +5809,8 @@ std::uint16_t BytecodeGenerator::specializeFunction(
         if (
             it == functionIndices.end()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Internal error: function not registered"
             );
         }
@@ -5745,7 +5840,8 @@ std::uint16_t BytecodeGenerator::specializeFunction(
         bytecode.functions.size() >=
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Function count limit exceeded"
         );
     }
@@ -5810,7 +5906,8 @@ std::uint16_t BytecodeGenerator::specializeMethod(
         function.genericParameters.size() !=
         typeArguments.size()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::WrongGenericArgumentCount,
             "Generic argument count mismatch for method '" +
             classDeclaration.name +
             "." +
@@ -5828,7 +5925,8 @@ std::uint16_t BytecodeGenerator::specializeMethod(
         if (
             it == methodIndices.end()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Internal error: method not registered"
             );
         }
@@ -5880,7 +5978,8 @@ std::uint16_t BytecodeGenerator::specializeMethod(
         bytecode.functions.size() >=
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Function count limit exceeded"
         );
     }
@@ -5948,7 +6047,8 @@ std::uint16_t BytecodeGenerator::specializeClass(
         classDeclaration.genericParameters.size() !=
         typeArguments.size()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::WrongGenericArgumentCount,
             "Generic argument count mismatch for class '" +
             classDeclaration.name +
             "'"
@@ -5964,7 +6064,8 @@ std::uint16_t BytecodeGenerator::specializeClass(
         if (
             it == classIndices.end()
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Internal error: class not registered"
             );
         }
@@ -5993,7 +6094,8 @@ std::uint16_t BytecodeGenerator::specializeClass(
         bytecode.classes.size() >=
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Class count limit exceeded"
         );
     }
@@ -6079,7 +6181,8 @@ std::uint16_t BytecodeGenerator::specializeClass(
                 field->name
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+            DiagnosticKind::CodegenError,
                 "Field '" +
                 field->name +
                 "' already declared in class '" +
@@ -6203,7 +6306,8 @@ Type BytecodeGenerator::substituteGenericType(
                 if (
                     i >= arguments.size()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+            DiagnosticKind::GenericInferenceFailed,
                         "Missing generic argument for parameter '" +
                         genericName +
                         "'"
@@ -6242,7 +6346,8 @@ Type BytecodeGenerator::substituteGenericType(
                 if (
                     i >= arguments.size()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+            DiagnosticKind::GenericInferenceFailed,
                         "Missing generic argument for parameter '" +
                         type.className +
                         "'"
@@ -6837,7 +6942,8 @@ void BytecodeGenerator::applySmartCastFacts(
     const SmartCastTable& facts
 ) {
     if (smartCastScopes.empty()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Internal codegen error: Smart Cast scope is missing"
         );
     }
