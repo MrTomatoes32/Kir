@@ -2,6 +2,7 @@
 
 #include "opcodes.hpp"
 #include "tree.hpp"
+#include "error.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,22 @@
 #include <variant>
 #include <vector>
 #include <functional>
+
+namespace BytecodeError {
+
+[[noreturn]] inline void error(
+    DiagnosticKind kind,
+    const std::string& message
+) {
+    throw CompilerError(
+        kind,
+        0,
+        0,
+        "Bytecode error: " + message
+    );
+}
+
+}
 
 struct NullValue {
     friend bool operator==(

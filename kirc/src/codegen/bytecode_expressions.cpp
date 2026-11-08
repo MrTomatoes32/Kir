@@ -15,7 +15,8 @@ std::uint16_t instructionAddress(
         value >
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
             "Instruction address limit exceeded"
         );
     }
@@ -264,7 +265,8 @@ std::uint8_t BytecodeGenerator::generateExpression(
         );
     }
 
-    throw std::runtime_error(
+    BytecodeError::error(
+        DiagnosticKind::CodegenError,
         "Unsupported expression in bytecode generator"
     );
 }
@@ -295,7 +297,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 expression.value >
                     std::numeric_limits<std::int8_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside byte range"
                 );
             }
@@ -308,7 +311,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 expression.value >
                     std::numeric_limits<std::uint8_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside ubyte range"
                 );
             }
@@ -322,7 +326,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 expression.value >
                     std::numeric_limits<std::int16_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside short range"
                 );
             }
@@ -335,7 +340,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 expression.value >
                     std::numeric_limits<std::uint16_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside ushort range"
                 );
             }
@@ -349,7 +355,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 expression.value >
                     std::numeric_limits<std::int32_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside int range"
                 );
             }
@@ -362,7 +369,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 expression.value >
                     std::numeric_limits<std::uint32_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside uint range"
                 );
             }
@@ -374,7 +382,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
 
         case ValueType::ULong:
             if (expression.value < 0) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside ulong range"
                 );
             }
@@ -391,9 +400,10 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                     expression.value >
                         std::numeric_limits<std::int32_t>::max()
                 ) {
-                    throw std::runtime_error(
-                        "Integer literal is outside size range"
-                    );
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
+                    "Integer literal is outside size range"
+                );
                 }
             }
 
@@ -403,7 +413,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
             if (
                 expression.value < 0
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside usize range"
                 );
             }
@@ -415,7 +426,8 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 ) >
                     std::numeric_limits<std::uint32_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside usize range"
                 );
             }
@@ -648,10 +660,9 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
     if (
         it == variables.end()
     ) {
-        throw std::runtime_error(
-            "Undefined variable '" +
-            expression.name +
-            "'"
+        BytecodeError::error(
+            DiagnosticKind::UndefinedVariable,
+            "Undefined variable '" + expression.name + "'"
         );
     }
 
@@ -665,7 +676,8 @@ std::uint8_t BytecodeGenerator::generateThisExpression(
         currentClass == nullptr &&
         currentEnum == nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidThis,
             "'this' is only available inside a class or enum"
         );
     }
@@ -677,7 +689,8 @@ std::uint8_t BytecodeGenerator::generateClassMethodExpression(
     const ClassMethodExpression& expression
 ) {
     if (currentClass == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidMethodCall,
             "Class-qualified method call is only allowed inside a class"
         );
     }
@@ -697,7 +710,8 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
     const MemberAccessExpression& expression
 ) {
     if (expression.object == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidFieldAccess,
             "Member access requires an object"
         );
     }
@@ -759,7 +773,8 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
         expression.member == "length"
     ) {
         if (!objectInfo.type.isArray) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::NotAnArray,
                 "Property 'length' requires an array"
             );
         }
@@ -785,7 +800,8 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
         objectInfo.type.valueType !=
         ValueType::Object
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidFieldAccess,
             "Member access requires an object"
         );
     }
@@ -827,7 +843,8 @@ std::uint8_t BytecodeGenerator::generateIndexExpression(
         expression.object == nullptr ||
         expression.index == nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidIndexOperation,
             "Invalid index expression"
         );
     }
@@ -838,7 +855,8 @@ std::uint8_t BytecodeGenerator::generateIndexExpression(
         );
 
     if (!objectInfo.type.isArray) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::NotAnArray,
             "Indexing requires an array"
         );
     }
@@ -891,10 +909,9 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 }
 
                 if (binaryClass != nullptr) {
-                    throw std::runtime_error(
-                        "Ambiguous imported class '" +
-                        expression.className +
-                        "'"
+                    BytecodeError::error(
+                        DiagnosticKind::AmbiguousOverload,
+                        "Ambiguous imported class '" + expression.className + "'"
                     );
                 }
 
@@ -907,7 +924,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
             if (
                 !expression.typeArguments.empty()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidGenericType,
                     "Generic imported classes are not supported"
                 );
             }
@@ -958,10 +976,10 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                     }
 
                     if (constructor != nullptr) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+                            DiagnosticKind::AmbiguousConstructor,
                             "Ambiguous constructor for imported class '" +
-                            expression.className +
-                            "'"
+                                expression.className + "'"
                         );
                     }
 
@@ -970,10 +988,10 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
             }
 
             if (constructor == nullptr) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::NoMatchingConstructor,
                     "No matching constructor for imported class '" +
-                    expression.className +
-                    "'"
+                        expression.className + "'"
                 );
             }
 
@@ -1030,7 +1048,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                         std::uint16_t
                     >::max()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidBytecode,
                         "Function count limit exceeded"
                     );
                 }
@@ -1113,7 +1132,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 argumentRegisters.size() >
                 std::numeric_limits<std::uint8_t>::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::WrongConstructorArgumentCount,
                     "Too many constructor arguments"
                 );
             }
@@ -1174,10 +1194,9 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
             expression.className
         )
     ) {
-        throw std::runtime_error(
-            "Enum '" +
-            expression.className +
-            "' cannot be instantiated"
+        BytecodeError::error(
+            DiagnosticKind::InvalidConstructor,
+            "Enum '" + expression.className + "' cannot be instantiated"
         );
     }
 
@@ -1240,10 +1259,10 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         classDeclaration.genericParameters.size() !=
         resolvedTypeArguments.size()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::WrongGenericArgumentCount,
             "Generic argument count mismatch for class '" +
-            expression.className +
-            "'"
+                expression.className + "'"
         );
     }
 
@@ -1258,7 +1277,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         expression.arguments
     ) {
         if (argument == nullptr) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidConstructorCall,
                 "Constructor argument cannot be null"
             );
         }
@@ -1355,7 +1375,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         constructorIt ==
         constructorIndices.end()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "Internal error: constructor not registered"
         );
     }
@@ -1364,7 +1385,8 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         argumentRegisters.size() >
         std::numeric_limits<std::uint8_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::WrongConstructorArgumentCount,
             "Too many constructor arguments"
         );
     }
@@ -1418,7 +1440,8 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
     const NewArrayExpression& expression
 ) {
     if (expression.dimensions.empty()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidArrayInitializer,
             "Array creation requires at least one dimension"
         );
     }
@@ -1431,7 +1454,8 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
         expression.dimensions
     ) {
         if (dimension == nullptr) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidArrayIndex,
                 "Array dimension cannot be null"
             );
         }
@@ -1447,7 +1471,8 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
             dimensionInfo.type.nullable ||
             dimensionInfo.type.isArray
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidArrayIndex,
                 "Array dimension must be a non-nullable int"
             );
         }
@@ -1481,7 +1506,8 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
             expectedType->elementType == nullptr
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CannotInferType,
             "Cannot infer type of empty array literal"
         );
     }
@@ -1578,7 +1604,8 @@ std::uint8_t BytecodeGenerator::generateBinaryExpression(
         expression.left == nullptr ||
         expression.right == nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBinaryOperation,
             "Binary expression requires two operands"
         );
     }
@@ -1657,7 +1684,8 @@ std::uint8_t BytecodeGenerator::generateComparisonExpression(
         expression.left == nullptr ||
         expression.right == nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidComparison,
             "Comparison requires two operands"
         );
     }
@@ -1720,7 +1748,8 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
         expression.left == nullptr ||
         expression.right == nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidLogicalOperation,
             "Logical expression requires two operands"
         );
     }
@@ -1763,7 +1792,8 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
             break;
 
         default:
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidLogicalOperation,
                 "Unsupported logical operator"
             );
     }
@@ -1783,7 +1813,8 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
     const Type* expectedType
 ) {
     if (expression.operand == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidUnaryOperation,
             "Unary expression requires an operand"
         );
     }
@@ -1801,7 +1832,8 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
                 literal->value ==
                 std::numeric_limits<long long>::min()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidLiteral,
                     "Integer literal is outside supported range"
                 );
             }
@@ -1826,7 +1858,8 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             );
 
         if (identifier == nullptr) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidUnaryOperation,
                 "++ and -- currently require a variable"
             );
         }
@@ -1936,7 +1969,8 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             break;
     }
 
-    throw std::runtime_error(
+    BytecodeError::error(
+        DiagnosticKind::InvalidUnaryOperation,
         "Unsupported unary operator"
     );
 }
@@ -1945,7 +1979,8 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
     const IsExpression& expression
 ) {
     if (expression.value == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidComparison,
             "'is' expression requires a value"
         );
     }
@@ -1979,7 +2014,8 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
     else if (
         targetType.isGenericParameter
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidGenericArgument,
             "Generic parameter cannot be used as an 'is' target"
         );
     }
@@ -2013,9 +2049,9 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
             if (
                 classIt == classes.end()
             ) {
-                throw std::runtime_error(
-                    "Unknown type in 'is' expression: " +
-                    targetType.className
+                BytecodeError::error(
+                    DiagnosticKind::UnknownType,
+                    "Unknown type in 'is' expression: " + targetType.className
                 );
             }
 
@@ -2053,7 +2089,8 @@ std::uint8_t BytecodeGenerator::generateRangeExpression(
         expression.start == nullptr ||
         expression.end == nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBinaryOperation,
             "Range expression requires two operands"
         );
     }
@@ -2070,7 +2107,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     if (
         expression.callee == nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidFunctionCall,
             "Call expression requires a callee"
         );
     }
@@ -2090,7 +2128,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         if (
             argument == nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidFunctionCall,
                 "Function argument cannot be null"
             );
         }
@@ -2182,7 +2221,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             if (
                 !expression.typeArguments.empty()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidGenericType,
                     "Generic calls to binary modules are not supported"
                 );
             }
@@ -2242,12 +2282,13 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 if (
                     function != nullptr
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::AmbiguousOverload,
                         "Ambiguous call to overloaded function '" +
-                        member->member +
-                        "' in module '" +
-                        importedModuleName +
-                        "'"
+                            member->member +
+                            "' in module '" +
+                            importedModuleName +
+                            "'"
                     );
                 }
 
@@ -2258,12 +2299,13 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             if (
                 function == nullptr
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::UndefinedFunction,
                     "No matching function '" +
-                    member->member +
-                    "' in module '" +
-                    importedModuleName +
-                    "'"
+                        member->member +
+                        "' in module '" +
+                        importedModuleName +
+                        "'"
                 );
             }
 
@@ -2271,10 +2313,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 !function->hasReturnType &&
                 !allowNoReturn
             ) {
-                throw std::runtime_error(
-                    "Function '" +
-                    function->name +
-                    "' has no return type"
+                BytecodeError::error(
+                    DiagnosticKind::InvalidFunctionReturn,
+                    "Function '" + function->name + "' has no return type"
                 );
             }
 
@@ -2284,7 +2325,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     std::uint16_t
                 >::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidBytecode,
                     "Function count limit exceeded"
                 );
             }
@@ -2420,7 +2462,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     std::uint8_t
                 >::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::WrongArgumentCount,
                     "Too many function arguments"
                 );
             }
@@ -2478,9 +2521,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
-    /*
-     * Generate object register for normal class methods.
-     */
     const std::uint8_t objectRegister =
         member != nullptr &&
         !isImportedCall
@@ -2489,19 +2529,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             )
             : 0;
 
-    /*
-     * Binary class method call.
-     *
-     * Example:
-     *
-     *     val calculator = new Calculator()
-     *     calculator.getValue()
-     *
-     * For binary class methods:
-     *
-     * parameterTypes[0] = this
-     * parameterTypes[1...] = actual arguments
-     */
     if (
         member != nullptr &&
         !isImportedCall &&
@@ -2575,9 +2602,6 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         continue;
                     }
 
-                    /*
-                     * parameterTypes[0] is `this`.
-                     */
                     if (
                         candidate.parameterTypes.size() !=
                         arguments.size() + 1
@@ -2614,12 +2638,13 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         binaryFunction !=
                         nullptr
                     ) {
-                        throw std::runtime_error(
+                        BytecodeError::error(
+                            DiagnosticKind::AmbiguousOverload,
                             "Ambiguous call to method '" +
-                            objectInfo.type.className +
-                            "." +
-                            member->member +
-                            "'"
+                                objectInfo.type.className +
+                                "." +
+                                member->member +
+                                "'"
                         );
                     }
 
@@ -2645,7 +2670,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 if (
                     !expression.typeArguments.empty()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidGenericType,
                         "Generic methods in binary classes are not supported"
                     );
                 }
@@ -2654,10 +2680,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     !binaryFunction->hasReturnType &&
                     !allowNoReturn
                 ) {
-                    throw std::runtime_error(
-                        "Method '" +
-                        binaryFunction->name +
-                        "' has no return type"
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidFunctionReturn,
+                        "Method '" + binaryFunction->name + "' has no return type"
                     );
                 }
 
@@ -2667,7 +2692,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         std::uint16_t
                     >::max()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidBytecode,
                         "Function count limit exceeded"
                     );
                 }
@@ -2787,17 +2813,10 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     expression.arguments.size() + 1
                 );
 
-                /*
-                 * First argument is `this`.
-                 */
                 argumentRegisters.push_back(
                     objectRegister
                 );
 
-                /*
-                 * Actual parameters start at
-                 * parameterTypes[1].
-                 */
                 for (
                     std::size_t i = 0;
                     i < expression.arguments.size();
@@ -2817,7 +2836,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         std::uint8_t
                     >::max()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::WrongArgumentCount,
                         "Too many function arguments"
                     );
                 }
@@ -2931,7 +2951,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 ValueType::Object ||
             objectInfo.type.isArray
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidMethodCall,
                 "Method call requires an object"
             );
         }
@@ -2939,7 +2960,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         if (
             objectInfo.type.nullable
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidMethodCall,
                 "Cannot call a method on nullable object"
             );
         }
@@ -2988,7 +3010,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             );
     }
     else {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidFunctionCall,
             "Unsupported call target"
         );
     }
@@ -3000,10 +3023,11 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         function.genericParameters.size() !=
         expression.typeArguments.size()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::WrongGenericArgumentCount,
             "Generic argument count mismatch for function '" +
-            function.name +
-            "'"
+                function.name +
+                "'"
         );
     }
 
@@ -3011,10 +3035,9 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         !function.hasReturnType &&
         !allowNoReturn
     ) {
-        throw std::runtime_error(
-            "Function '" +
-            function.name +
-            "' has no return type"
+        BytecodeError::error(
+            DiagnosticKind::InvalidFunctionReturn,
+            "Function '" + function.name + "' has no return type"
         );
     }
 
@@ -3102,7 +3125,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     std::uint16_t
                 >::max()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidBytecode,
                     "Function count limit exceeded"
                 );
             }
@@ -3217,7 +3241,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             if (
                 it == functionIndices.end()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::CodegenError,
                     "Internal error: function not registered"
                 );
             }
@@ -3242,7 +3267,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             if (
                 it == methodIndices.end()
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::CodegenError,
                     "Internal error: class-qualified method not registered"
                 );
             }
@@ -3283,7 +3309,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 if (
                     it == methodIndices.end()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
                         "Internal error: enum method not registered"
                     );
                 }
@@ -3315,7 +3342,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 if (
                     it == methodIndices.end()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
                         "Internal error: method not registered"
                     );
                 }
@@ -3345,7 +3373,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             if (
                 currentClass == nullptr
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidMethodCall,
                     "Generic class-qualified method call requires a current class"
                 );
             }
@@ -3370,7 +3399,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 objectInfo.type.valueType !=
                 ValueType::Object
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidMethodCall,
                     "Generic method call requires an object"
                 );
             }
@@ -3468,7 +3498,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         std::uint16_t
                     >::max()
                 ) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidBytecode,
                         "Function count limit exceeded"
                     );
                 }
@@ -3552,7 +3583,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             }
         }
         else {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidFunctionCall,
                 "Unsupported generic call target"
             );
         }
@@ -3627,7 +3659,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             std::uint8_t
         >::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::WrongArgumentCount,
             "Too many function arguments"
         );
     }

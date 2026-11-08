@@ -407,6 +407,21 @@ const char* diagnosticKindName(
 
         case DiagnosticKind::InvalidBytecodeType:
             return "invalid-bytecode-type";
+
+        case DiagnosticKind::BytecodeLimitExceeded:
+            return "bytecode-limit-exceeded";
+
+        case DiagnosticKind::InvalidBytecodeState:
+            return "invalid-bytecode-state";
+
+        case DiagnosticKind::InvalidBytecodeReference:
+            return "invalid-bytecode-reference";
+
+        case DiagnosticKind::UnsupportedBytecodeFeature:
+            return "unsupported-bytecode-feature";
+
+        case DiagnosticKind::InvalidBytecodeOperand:
+            return "invalid-bytecode-operand";
     }
 
     return "unknown";
@@ -769,6 +784,21 @@ static const char* diagnosticNote(
 
         case DiagnosticKind::InvalidBytecodeType:
             return "the bytecode type is invalid";
+
+        case DiagnosticKind::BytecodeLimitExceeded:
+            return "the bytecode generator exceeded a supported limit";
+
+        case DiagnosticKind::InvalidBytecodeState:
+            return "the bytecode generator encountered an invalid internal state";
+
+        case DiagnosticKind::InvalidBytecodeReference:
+            return "the referenced bytecode entity could not be resolved";
+
+        case DiagnosticKind::UnsupportedBytecodeFeature:
+            return "this language feature is not supported by the bytecode generator";
+
+        case DiagnosticKind::InvalidBytecodeOperand:
+            return "the operand is not valid for this bytecode instruction";
     }
 
     return "see the diagnostic message";

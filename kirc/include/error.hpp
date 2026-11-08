@@ -144,7 +144,13 @@ enum class DiagnosticKind {
     RegisterOverflow,
     InvalidConstant,
     InvalidOpcode,
-    InvalidBytecodeType
+    InvalidBytecodeType,
+    
+    BytecodeLimitExceeded,
+    InvalidBytecodeState,
+    InvalidBytecodeReference,
+    UnsupportedBytecodeFeature,
+    InvalidBytecodeOperand
 };
 
 struct Diagnostic {

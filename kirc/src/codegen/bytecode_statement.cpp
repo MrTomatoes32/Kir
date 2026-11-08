@@ -13,7 +13,8 @@ std::uint16_t instructionAddress(
         value >
         std::numeric_limits<std::uint16_t>::max()
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::BytecodeLimitExceeded,
             "Instruction address limit exceeded"
         );
     }
@@ -58,7 +59,8 @@ OpCode compoundOpcode(
             return OpCode::SHIFT_RIGHT;
     }
 
-    throw std::runtime_error(
+    BytecodeError::error(
+        DiagnosticKind::UnsupportedBytecodeFeature,
         "Unsupported compound assignment operator"
     );
 }
@@ -208,7 +210,8 @@ void BytecodeGenerator::generateStatement(
             const FunctionDeclaration*
         >(&statement) != nullptr
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::UnsupportedBytecodeFeature,
             "Nested functions are not supported"
         );
     }
@@ -229,7 +232,8 @@ void BytecodeGenerator::generateStatement(
         return;
     }
 
-    throw std::runtime_error(
+    BytecodeError::error(
+        DiagnosticKind::UnsupportedBytecodeFeature,
         "Unsupported statement in bytecode generator"
     );
 }
@@ -238,7 +242,8 @@ void BytecodeGenerator::generateExpressionStatement(
     const ExpressionStatement& statement
 ) {
     if (statement.expression == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecodeState,
             "Expression statement requires an expression"
         );
     }
@@ -272,7 +277,8 @@ void BytecodeGenerator::generateVariableDeclaration(
             statement.name
         )
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::DuplicateVariable,
             "Variable '" +
             statement.name +
             "' already declared"
@@ -280,7 +286,8 @@ void BytecodeGenerator::generateVariableDeclaration(
     }
 
     if (statement.initializer == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidDeclaration,
             "Variable '" +
             statement.name +
             "' requires an initializer"
@@ -372,13 +379,15 @@ void BytecodeGenerator::generateAssignment(
     const Assignment& statement
 ) {
     if (statement.target == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidAssignment,
             "Assignment requires a target"
         );
     }
 
     if (statement.value == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidAssignment,
             "Assignment requires a value"
         );
     }
@@ -397,7 +406,8 @@ void BytecodeGenerator::generateAssignment(
             );
 
         if (it == variables.end()) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::UndefinedVariable,
                 "Undefined variable '" +
                 identifier->name +
                 "'"
@@ -419,7 +429,8 @@ void BytecodeGenerator::generateAssignment(
                     valueInfo
                 )
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::TypeMismatch,
                     "Cannot assign value of type '" +
                     typeName(valueInfo.type) +
                     "' to variable '" +
@@ -492,7 +503,8 @@ void BytecodeGenerator::generateAssignment(
             indexExpression->object == nullptr ||
             indexExpression->index == nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidIndexOperation,
                 "Invalid index assignment"
             );
         }
@@ -503,7 +515,8 @@ void BytecodeGenerator::generateAssignment(
             );
 
         if (!objectInfo.type.isArray) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::NotAnArray,
                 "Index assignment requires an array"
             );
         }
@@ -512,7 +525,8 @@ void BytecodeGenerator::generateAssignment(
             objectInfo.type.elementType ==
             nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidArrayType,
                 "Invalid array type"
             );
         }
@@ -531,7 +545,8 @@ void BytecodeGenerator::generateAssignment(
             indexInfo.type.nullable ||
             indexInfo.type.isArray
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::ArrayIndexNotInteger,
                 "Array index must be a non-nullable int"
             );
         }
@@ -558,7 +573,8 @@ void BytecodeGenerator::generateAssignment(
                     valueInfo
                 )
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::ArrayElementTypeMismatch,
                     "Array element assignment type mismatch"
                 );
             }
@@ -627,7 +643,8 @@ void BytecodeGenerator::generateAssignment(
         );
 
     if (memberAccess == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidAssignment,
             "Assignment target must be a variable, object field, or array element"
         );
     }
@@ -655,7 +672,8 @@ void BytecodeGenerator::generateAssignment(
                     memberAccess->member
                 )
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::ImmutableVariable,
                     "Enum constants are read-only"
                 );
             }
@@ -672,19 +690,22 @@ void BytecodeGenerator::generateAssignment(
             ValueType::Object ||
         objectInfo.type.isArray
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidFieldAccess,
             "Member assignment requires an object"
         );
     }
 
     if (objectInfo.type.nullable) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidFieldAccess,
             "Cannot assign a member on nullable object"
         );
     }
 
     if (memberAccess->member == "length") {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::ImmutableVariable,
             "Array length is read-only"
         );
     }
@@ -757,7 +778,8 @@ void BytecodeGenerator::generateAssignment(
                 valueInfo
             )
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::TypeMismatch,
                 "Member assignment type mismatch"
             );
         }
@@ -821,7 +843,8 @@ void BytecodeGenerator::generateIf(
     const IfStatement& statement
 ) {
     if (statement.condition == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidCondition,
             "If condition cannot be null"
         );
     }
@@ -837,7 +860,8 @@ void BytecodeGenerator::generateIf(
 
             for (const auto& branch : body) {
                 if (branch == nullptr) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidBytecodeState,
                         "Invalid statement in conditional block"
                     );
                 }
@@ -900,7 +924,8 @@ void BytecodeGenerator::generateIf(
             elseIf == nullptr ||
             elseIf->condition == nullptr
         ) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidCondition,
                 "Invalid else-if branch"
             );
         }
@@ -970,7 +995,8 @@ void BytecodeGenerator::generateWhile(
     const WhileStatement& statement
 ) {
     if (statement.condition == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidLoopCondition,
             "While condition cannot be null"
         );
     }
@@ -1010,7 +1036,8 @@ void BytecodeGenerator::generateWhile(
 
     for (const auto& body : statement.body) {
         if (body == nullptr) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidBytecodeState,
                 "Invalid statement in while block"
             );
         }
@@ -1062,7 +1089,8 @@ void BytecodeGenerator::generateFor(
     const ForStatement& statement
 ) {
     if (statement.range == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidLoopCondition,
             "For loop requires a range expression"
         );
     }
@@ -1075,7 +1103,8 @@ void BytecodeGenerator::generateFor(
         );
 
     if (range == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecodeState,
             "For loop requires a range expression"
         );
     }
@@ -1097,7 +1126,8 @@ void BytecodeGenerator::generateFor(
         ) ||
         startType.nullable
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::TypeMismatch,
             "For range endpoints must have the same non-nullable type"
         );
     }
@@ -1116,7 +1146,8 @@ void BytecodeGenerator::generateFor(
             break;
 
         default:
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidType,
                 "For range endpoints must have an integer type"
             );
     }
@@ -1185,7 +1216,8 @@ void BytecodeGenerator::generateFor(
 
     for (const auto& body : statement.body) {
         if (body == nullptr) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::InvalidBytecodeState,
                 "Invalid statement in for block"
             );
         }
@@ -1246,14 +1278,16 @@ void BytecodeGenerator::generateReturn(
     const ReturnStatement& statement
 ) {
     if (!insideFunction) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::ReturnOutsideFunction,
             "'return' used outside of a function"
         );
     }
 
     if (currentConstructor != nullptr) {
         if (statement.value != nullptr) {
-            throw std::runtime_error(
+            BytecodeError::error(
+                DiagnosticKind::ReturnValueNotAllowed,
                 "Constructor cannot return a value"
             );
         }
@@ -1316,13 +1350,15 @@ void BytecodeGenerator::generateThrow(
     const ThrowStatement& statement
 ) {
     if (!insideFunction) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "'throw' used outside of a function"
         );
     }
 
     if (statement.value == nullptr) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidType,
             "Throw statement requires an exception object"
         );
     }
@@ -1343,7 +1379,8 @@ void BytecodeGenerator::emitControlExit(
     std::size_t targetTryDepth
 ) {
     if (targetTryDepth > tryStack.size()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecodeState,
             "Invalid try context depth"
         );
     }
@@ -1378,7 +1415,8 @@ void BytecodeGenerator::emitControlExit(
             *context.finallyBody
         ) {
             if (bodyStatement == nullptr) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidBytecodeState,
                     "Invalid statement in finally block"
                 );
             }
@@ -1399,7 +1437,8 @@ void BytecodeGenerator::generateTry(
     const TryStatement& statement
 ) {
     if (!insideFunction) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
             "'try' used outside of a function"
         );
     }
@@ -1408,7 +1447,8 @@ void BytecodeGenerator::generateTry(
         statement.catches.empty() &&
         !statement.hasFinally
     ) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecodeState,
             "Try statement requires catch or finally"
         );
     }
@@ -1427,7 +1467,8 @@ void BytecodeGenerator::generateTry(
                 body
             ) {
                 if (bodyStatement == nullptr) {
-                    throw std::runtime_error(
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidBytecodeState,
                         "Invalid statement in exception block"
                     );
                 }
@@ -1537,7 +1578,8 @@ void BytecodeGenerator::generateTry(
                 catchType.isGenericParameter ||
                 catchType.nullable
             ) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::InvalidType,
                     "Invalid catch type"
                 );
             }
@@ -1548,7 +1590,8 @@ void BytecodeGenerator::generateTry(
                 );
 
             if (classIt == classes.end()) {
-                throw std::runtime_error(
+                BytecodeError::error(
+                    DiagnosticKind::UndefinedClass,
                     "Unknown catch class: " +
                     catchType.className
                 );
@@ -1647,7 +1690,6 @@ void BytecodeGenerator::generateTry(
         }
     }
 
-    // No catch clause matched.
     if (statement.hasFinally) {
         generateBlock(
             statement.finallyBody
@@ -1698,7 +1740,8 @@ void BytecodeGenerator::generateTry(
 
 void BytecodeGenerator::generateBreak() {
     if (loopStack.empty()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::BreakOutsideLoop,
             "'break' used outside of a loop"
         );
     }
@@ -1728,7 +1771,8 @@ void BytecodeGenerator::generateBreak() {
 
 void BytecodeGenerator::generateContinue() {
     if (loopStack.empty()) {
-        throw std::runtime_error(
+        BytecodeError::error(
+            DiagnosticKind::ContinueOutsideLoop,
             "'continue' used outside of a loop"
         );
     }
