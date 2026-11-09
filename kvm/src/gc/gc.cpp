@@ -52,15 +52,40 @@ void GC::markRoots() {
                 [this](const auto& value) {
                     using T = std::decay_t<decltype(value)>;
 
-                    if constexpr (std::is_same_v<T, ObjectReference>) {
+                    if constexpr (
+                        std::is_same_v<T, ObjectReference>
+                    ) {
                         markObject(value.index);
-                    } else if constexpr (std::is_same_v<T, ArrayReference>) {
+                    }
+                    else if constexpr (
+                        std::is_same_v<T, ArrayReference>
+                    ) {
                         markArray(value.index);
                     }
                 },
                 value
             );
         }
+    }
+
+    for (const auto& value : vm.globalValues) {
+        std::visit(
+            [this](const auto& value) {
+                using T = std::decay_t<decltype(value)>;
+
+                if constexpr (
+                    std::is_same_v<T, ObjectReference>
+                ) {
+                    markObject(value.index);
+                }
+                else if constexpr (
+                    std::is_same_v<T, ArrayReference>
+                ) {
+                    markArray(value.index);
+                }
+            },
+            value
+        );
     }
 }
 

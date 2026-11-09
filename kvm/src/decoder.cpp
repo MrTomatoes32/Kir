@@ -500,6 +500,34 @@ static BytecodeImport readImport(
     return import;
 }
 
+static GlobalVariableInfo readGlobal(
+    std::ifstream& input
+) {
+    GlobalVariableInfo global;
+
+    global.name =
+        readString(input);
+
+    global.moduleName =
+        readString(input);
+
+    global.type =
+        readValueType(input);
+
+    global.nullable =
+        readBool(input);
+
+    if (
+        global.type ==
+        ValueType::Object
+    ) {
+        global.className =
+            readString(input);
+    }
+
+    return global;
+}
+
 Bytecode readBytecode(
     const std::string& path
 ) {
@@ -821,6 +849,33 @@ Bytecode readBytecode(
 
         bytecode.instructions.push_back(
             instruction
+        );
+    }
+
+    if (
+        input.peek() !=
+        std::char_traits<char>::eof()
+    ) {
+        const std::uint32_t globalCount =
+            readUInt32(input);
+
+        bytecode.globals.reserve(
+            globalCount
+        );
+
+        for (
+            std::uint32_t i = 0;
+            i < globalCount;
+            ++i
+        ) {
+            bytecode.globals.push_back(
+                readGlobal(input)
+            );
+        }
+    }
+    else if (input.bad()) {
+        throw std::runtime_error(
+            "Failed while reading global variables"
         );
     }
 

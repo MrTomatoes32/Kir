@@ -343,6 +343,27 @@ static bool sameParameterTypes(
     return true;
 }
 
+static bool sameGlobalVariable(
+    const GlobalVariableInfo& left,
+    const GlobalVariableInfo& right
+) {
+    return
+        left.name == right.name &&
+        left.moduleName == right.moduleName &&
+        left.type == right.type &&
+        left.nullable == right.nullable &&
+        left.className == right.className;
+}
+
+static std::string globalVariableKey(
+    const GlobalVariableInfo& global
+) {
+    return
+        global.moduleName +
+        '\0' +
+        global.name;
+}
+
 static std::size_t resolveFunctionGlobal(
     std::size_t moduleIndex,
     std::size_t localFunctionIndex,
@@ -589,6 +610,17 @@ static Bytecode linkBytecode(
 
     std::vector<
         std::vector<std::size_t>
+    > globalMaps(
+        modules.size()
+    );
+
+    std::unordered_map<
+        std::string,
+        std::size_t
+    > globalIndices;
+
+    std::vector<
+        std::vector<std::size_t>
     > functionMaps(
         modules.size()
     );
@@ -742,6 +774,87 @@ static Bytecode linkBytecode(
                     classInfo
                 )
             );
+        }
+
+        globalMaps[
+            moduleIndex
+        ].resize(
+            source.globals.size(),
+            noMapping
+        );
+
+        for (
+            std::size_t i = 0;
+            i < source.globals.size();
+            ++i
+        ) {
+            const GlobalVariableInfo& sourceGlobal =
+                source.globals[i];
+
+            const std::string key =
+                globalVariableKey(
+                    sourceGlobal
+                );
+
+            const auto existing =
+                globalIndices.find(
+                    key
+                );
+
+            if (
+                existing !=
+                globalIndices.end()
+            ) {
+                const std::size_t globalIndex =
+                    existing->second;
+
+                if (
+                    !sameGlobalVariable(
+                        linked.globals[globalIndex],
+                        sourceGlobal
+                    )
+                ) {
+                    throw std::runtime_error(
+                        "Conflicting global variable definition: " +
+                        sourceGlobal.moduleName +
+                        "." +
+                        sourceGlobal.name
+                    );
+                }
+
+                globalMaps[
+                    moduleIndex
+                ][i] =
+                    globalIndex;
+
+                continue;
+            }
+
+            if (
+                linked.globals.size() >
+                maxValue
+            ) {
+                throw std::runtime_error(
+                    "Global variable count limit exceeded"
+                );
+            }
+
+            const std::size_t globalIndex =
+                linked.globals.size();
+
+            linked.globals.push_back(
+                sourceGlobal
+            );
+
+            globalIndices.emplace(
+                key,
+                globalIndex
+            );
+
+            globalMaps[
+                moduleIndex
+            ][i] =
+                globalIndex;
         }
 
         functionMaps[
@@ -1099,6 +1212,45 @@ static Bytecode linkBytecode(
             switch (
                 instruction.opcode
             ) {
+                case OpCode::LOAD_GLOBAL:
+                case OpCode::STORE_GLOBAL: {
+                    const std::size_t localIndex =
+                        instruction.operand;
+
+                    if (
+                        localIndex >=
+                        globalMaps[
+                            moduleIndex
+                        ].size()
+                    ) {
+                        throw std::runtime_error(
+                            "Global variable index out of range"
+                        );
+                    }
+
+                    const std::size_t globalIndex =
+                        globalMaps[
+                            moduleIndex
+                        ][
+                            localIndex
+                        ];
+
+                    if (
+                        globalIndex == noMapping ||
+                        globalIndex > maxValue
+                    ) {
+                        throw std::runtime_error(
+                            "Invalid global variable mapping"
+                        );
+                    }
+
+                    instruction.operand =
+                        static_cast<std::uint16_t>(
+                            globalIndex
+                        );
+
+                    break;
+                }
                 case OpCode::LOAD_CONST: {
                     if (
                         instruction.operand >=

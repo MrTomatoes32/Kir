@@ -218,6 +218,19 @@ struct BytecodeImport {
     bool isConstructor = false;
 };
 
+struct GlobalVariableInfo {
+    std::string name;
+
+    std::string moduleName;
+
+    ValueType type =
+        ValueType::Int;
+
+    bool nullable = false;
+
+    std::string className;
+};
+
 struct FieldInfo {
     std::string name;
 
@@ -259,4 +272,6 @@ struct Bytecode {
     std::vector<ClassInfo> classes;
 
     std::vector<Instruction> instructions;
+
+    std::vector<GlobalVariableInfo> globals;
 };

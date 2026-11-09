@@ -643,6 +643,62 @@ ValueType decodeValueType(
     }
 }
 
+static RegisterValue defaultGlobalValue(
+    ValueType type
+) {
+    switch (type) {
+        case ValueType::Byte:
+            return std::int8_t{0};
+
+        case ValueType::UByte:
+            return std::uint8_t{0};
+
+        case ValueType::Short:
+            return std::int16_t{0};
+
+        case ValueType::UShort:
+            return std::uint16_t{0};
+
+        case ValueType::Int:
+            return std::int32_t{0};
+
+        case ValueType::UInt:
+            return std::uint32_t{0};
+
+        case ValueType::Long:
+            return std::int64_t{0};
+
+        case ValueType::ULong:
+            return std::uint64_t{0};
+
+        case ValueType::Size:
+            return KirSize{0};
+
+        case ValueType::USize:
+            return KirUSize{0};
+
+        case ValueType::Float:
+            return 0.0;
+
+        case ValueType::String:
+            return std::string{};
+
+        case ValueType::Bool:
+            return false;
+
+        case ValueType::Char:
+            return char32_t{0};
+
+        case ValueType::Object:
+        case ValueType::Array:
+            return NullValue{};
+    }
+
+    throw std::runtime_error(
+        "Unknown global variable type"
+    );
+}
+
 static bool matchesValueType(
     const RegisterValue& value,
     ValueType type
@@ -2362,7 +2418,25 @@ void VM::run(
 
     objects.clear();
     arrays.clear();
+    globalValues.clear();
     callStack.clear();
+
+    gc.reset();
+
+    globalValues.reserve(
+        bytecode.globals.size()
+    );
+
+    for (
+        const GlobalVariableInfo& global :
+        bytecode.globals
+    ) {
+        globalValues.push_back(
+            defaultGlobalValue(
+                global.type
+            )
+        );
+    }
 
     const FunctionInfo* mainFunction =
         nullptr;
@@ -3050,6 +3124,58 @@ void VM::execute(
                 ];
 
             break;
+
+        case OpCode::LOAD_GLOBAL: {
+            if (
+                instruction.operand >=
+                globalValues.size()
+            ) {
+                throw std::runtime_error(
+                    "LOAD_GLOBAL index out of range"
+                );
+            }
+
+            checkRegister(
+                frame,
+                instruction.dst,
+                "LOAD_GLOBAL destination"
+            );
+
+            frame.registers[
+                instruction.dst
+            ] =
+                globalValues[
+                    instruction.operand
+                ];
+
+            break;
+        }
+
+        case OpCode::STORE_GLOBAL: {
+            if (
+                instruction.operand >=
+                globalValues.size()
+            ) {
+                throw std::runtime_error(
+                    "STORE_GLOBAL index out of range"
+                );
+            }
+
+            checkRegister(
+                frame,
+                instruction.src1,
+                "STORE_GLOBAL source"
+            );
+
+            globalValues[
+                instruction.operand
+            ] =
+                frame.registers[
+                    instruction.src1
+                ];
+
+            break;
+        }
 
         case OpCode::ADD: {
             checkRegister(

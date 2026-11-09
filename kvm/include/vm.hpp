@@ -86,6 +86,8 @@ private:
 
     std::vector<ArrayInstance> arrays;
 
+    std::vector<RegisterValue> globalValues;
+
     std::vector<Frame> callStack;
 
     KFFI kffi;
