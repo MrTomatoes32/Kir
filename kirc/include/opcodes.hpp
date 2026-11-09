@@ -8,6 +8,9 @@ enum class OpCode : std::uint8_t {
     LOAD_CONST = 0x01,
     MOVE       = 0x02,
 
+    LOAD_GLOBAL  = 0x03,
+    STORE_GLOBAL = 0x04,
+
     ADD        = 0x10,
     SUB        = 0x11,
     MUL        = 0x12,

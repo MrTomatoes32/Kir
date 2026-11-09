@@ -138,6 +138,12 @@ struct VariableInfo {
     Type type;
 };
 
+struct GlobalVariableInfo {
+    std::string name;
+    std::string moduleName;
+    Type type;
+};
+
 struct FunctionInfo {
     std::string name;
     
@@ -252,6 +258,8 @@ struct Bytecode {
 
     std::vector<FunctionInfo> functions;
 
+    std::vector<GlobalVariableInfo> globals;
+
     std::vector<ClassInfo> classes;
 
     std::vector<EnumInfo> enums;
@@ -340,6 +348,11 @@ private:
         VariableInfo
     > variables;
     
+    std::unordered_map<
+        std::string,
+        std::uint16_t
+    > globalVariables;
+    
     std::vector<SmartCastTable> smartCastScopes;
 
     std::unordered_map<
@@ -351,6 +364,11 @@ private:
         std::string,
         const FunctionDeclaration*
     > functionDeclarations;
+
+    std::unordered_map<
+        const VariableDeclaration*,
+        std::uint16_t
+    > globalVariableIndices;
 
     std::unordered_map<
         const FunctionDeclaration*,
@@ -538,6 +556,21 @@ private:
     std::uint8_t allocateRegister();
 
     void reset();
+
+    static std::string globalVariableKey(
+        const std::string& moduleName,
+        const std::string& variableName
+    );
+
+    std::uint16_t registerGlobalVariable(
+        const VariableDeclaration& declaration,
+        const std::string& moduleName
+    );
+
+    void collectGlobalVariables(
+        const Program& program,
+        const std::string& moduleName
+    );
 
     void collectDeclarations(
         const Program& program,
