@@ -406,12 +406,104 @@ void BytecodeGenerator::generateAssignment(
             );
 
         if (it == variables.end()) {
-            BytecodeError::error(
-                DiagnosticKind::UndefinedVariable,
-                "Undefined variable '" +
-                identifier->name +
-                "'"
-            );
+            const auto globalIt =
+                globalVariables.find(
+                    globalVariableKey(
+                        currentModuleName,
+                        identifier->name
+                    )
+                );
+
+            if (globalIt == globalVariables.end()) {
+                BytecodeError::error(
+                    DiagnosticKind::UndefinedVariable,
+                    "Undefined variable '" +
+                    identifier->name +
+                    "'"
+                );
+            }
+
+            const std::uint16_t globalIndex =
+                globalIt->second;
+
+            const Type& globalType =
+                bytecode.globals[globalIndex].type;
+
+            if (!statement.compound) {
+                const ExpressionInfo valueInfo =
+                    expressionInfo(
+                        *statement.value
+                    );
+
+                if (
+                    !isAssignable(
+                        globalType,
+                        valueInfo
+                    )
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::TypeMismatch,
+                        "Cannot assign value to global variable '" +
+                        identifier->name +
+                        "'"
+                    );
+                }
+
+                const std::uint8_t valueRegister =
+                    generateExpression(
+                        *statement.value,
+                        &globalType
+                    );
+
+                bytecode.instructions.push_back({
+                    OpCode::STORE_GLOBAL,
+                    valueRegister,
+                    0,
+                    0,
+                    globalIndex
+                });
+
+                return;
+            }
+
+            const std::uint8_t currentValueRegister =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                OpCode::LOAD_GLOBAL,
+                currentValueRegister,
+                0,
+                0,
+                globalIndex
+            });
+
+            const std::uint8_t rightRegister =
+                generateExpression(
+                    *statement.value,
+                    &globalType
+                );
+
+            const std::uint8_t destination =
+                allocateRegister();
+
+            bytecode.instructions.push_back({
+                compoundOpcode(
+                    statement.operatorType
+                ),
+                destination,
+                currentValueRegister,
+                rightRegister
+            });
+
+            bytecode.instructions.push_back({
+                OpCode::STORE_GLOBAL,
+                destination,
+                0,
+                0,
+                globalIndex
+            });
+
+            return;
         }
 
         const VariableInfo& variable =
@@ -457,7 +549,10 @@ void BytecodeGenerator::generateAssignment(
                     valueRegister
                 });
             }
-            invalidateSmartCast(identifier->name);
+
+            invalidateSmartCast(
+                identifier->name
+            );
 
             return;
         }
@@ -485,8 +580,10 @@ void BytecodeGenerator::generateAssignment(
             variable.reg,
             destination
         });
-        
-        invalidateSmartCast(identifier->name);
+
+        invalidateSmartCast(
+            identifier->name
+        );
 
         return;
     }

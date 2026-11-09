@@ -927,6 +927,45 @@ void Encoder::write(
         );
     }
 
+    if (
+        bytecode.globals.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many global variables"
+        );
+    }
+
+    const std::uint32_t globalCount =
+        static_cast<std::uint32_t>(
+            bytecode.globals.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(&globalCount),
+        sizeof(globalCount)
+    );
+
+    for (
+        const auto& global :
+        bytecode.globals
+    ) {
+        writeString(
+            output,
+            global.name
+        );
+
+        writeString(
+            output,
+            global.moduleName
+        );
+
+        writeType(
+            output,
+            global.type
+        );
+    }
+
     if (!output) {
         throw std::runtime_error(
             "failed while writing bytecode"

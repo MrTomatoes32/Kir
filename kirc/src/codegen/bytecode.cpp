@@ -2074,6 +2074,8 @@ void BytecodeGenerator::reset() {
     bytecode = Bytecode{};
 
     variables.clear();
+    globalVariables.clear();
+    globalVariableIndices.clear();
     loopStack.clear();
     smartCastScopes.clear();
     tryStack.clear();
@@ -2149,10 +2151,91 @@ std::uint8_t BytecodeGenerator::allocateRegister() {
     return nextRegister++;
 }
 
+std::string BytecodeGenerator::globalVariableKey(
+    const std::string& moduleName,
+    const std::string& variableName
+) {
+    return moduleName + "::" + variableName;
+}
+
+std::uint16_t BytecodeGenerator::registerGlobalVariable(
+    const VariableDeclaration& declaration,
+    const std::string& moduleName
+) {
+    const std::string key = globalVariableKey(
+        moduleName,
+        declaration.name
+    );
+
+    if (globalVariables.contains(key)) {
+        BytecodeError::error(
+            DiagnosticKind::DuplicateVariable,
+            "Variable '" + declaration.name + "' already declared"
+        );
+    }
+
+    if (
+        bytecode.globals.size() >=
+        std::numeric_limits<std::uint16_t>::max()
+    ) {
+        BytecodeError::error(
+            DiagnosticKind::InvalidBytecode,
+            "Global variable limit exceeded"
+        );
+    }
+
+    Type variableType =
+        declaration.hasExplicitType
+            ? declaration.type
+            : expressionInfo(*declaration.initializer).type;
+
+    const std::uint16_t index =
+        static_cast<std::uint16_t>(
+            bytecode.globals.size()
+        );
+
+    bytecode.globals.push_back({
+        declaration.name,
+        moduleName,
+        variableType
+    });
+
+    globalVariables.emplace(key, index);
+    globalVariableIndices.emplace(&declaration, index);
+
+    return index;
+}
+
+void BytecodeGenerator::collectGlobalVariables(
+    const Program& program,
+    const std::string& moduleName
+) {
+    for (const auto& statement : program.statements) {
+        const auto* declaration =
+            dynamic_cast<const VariableDeclaration*>(
+                statement.get()
+            );
+
+        if (declaration == nullptr) {
+            continue;
+        }
+
+        registerGlobalVariable(
+            *declaration,
+            moduleName
+        );
+    }
+}
+
 void BytecodeGenerator::collectDeclarations(
     const Program& program,
     const std::string& moduleName
 ) {
+    collectGlobalVariables(
+        program,
+        moduleName
+    );
+
     collectFunctions(
         program,
         moduleName
@@ -3068,16 +3151,29 @@ BytecodeGenerator::expressionInfo(
                 value->name
             );
 
-        if (
-            it ==
-            variables.end()
-        ) {
-            BytecodeError::error(
-            DiagnosticKind::UndefinedVariable,
-                "Undefined variable '" +
-                value->name +
-                "'"
-            );
+        if (it == variables.end()) {
+            const auto globalIt =
+                globalVariables.find(
+                    globalVariableKey(
+                        currentModuleName,
+                        value->name
+                    )
+                );
+
+            if (globalIt == globalVariables.end()) {
+                BytecodeError::error(
+                    DiagnosticKind::UndefinedVariable,
+                    "Undefined variable '" +
+                    value->name +
+                    "'"
+                );
+            }
+
+            return {
+                bytecode.globals[globalIt->second].type,
+                false,
+                std::nullopt
+            };
         }
 
         Type effectiveType =

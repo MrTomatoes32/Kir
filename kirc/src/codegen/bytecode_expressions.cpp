@@ -652,21 +652,46 @@ std::uint8_t BytecodeGenerator::generateNullLiteral(
 std::uint8_t BytecodeGenerator::generateIdentifier(
     const Identifier& expression
 ) {
-    const auto it =
+    const auto localIt =
         variables.find(
             expression.name
         );
 
-    if (
-        it == variables.end()
-    ) {
-        BytecodeError::error(
-            DiagnosticKind::UndefinedVariable,
-            "Undefined variable '" + expression.name + "'"
-        );
+    if (localIt != variables.end()) {
+        return localIt->second.reg;
     }
 
-    return it->second.reg;
+    const auto globalIt =
+        globalVariables.find(
+            globalVariableKey(
+                currentModuleName,
+                expression.name
+            )
+        );
+
+    if (globalIt != globalVariables.end()) {
+        const std::uint8_t destination =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_GLOBAL,
+            destination,
+            0,
+            0,
+            globalIt->second
+        });
+
+        return destination;
+    }
+
+    BytecodeError::error(
+        DiagnosticKind::UndefinedVariable,
+        "Undefined variable '" +
+        expression.name +
+        "'"
+    );
+
+    return 0;
 }
 
 std::uint8_t BytecodeGenerator::generateThisExpression(
