@@ -262,8 +262,9 @@ pub fun ln(value: float): float {
     let result: float = 0.0
     let denominator: float = 1.0
     let n: long = 0
+    let limit: long = 100
 
-    while n < 100 {
+    while n < limit {
         result += term / denominator
         term *= z2
         denominator += 2.0

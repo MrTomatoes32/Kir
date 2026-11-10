@@ -173,6 +173,8 @@ std::string opcodeName(OpCode opcode) {
         case OpCode::NOP:            return "NOP";
         case OpCode::LOAD_CONST:     return "LOAD_CONST";
         case OpCode::MOVE:           return "MOVE";
+        case OpCode::LOAD_GLOBAL:    return "LOAD_GLOBAL";
+        case OpCode::STORE_GLOBAL:   return "STORE_GLOBAL";
         case OpCode::ADD:            return "ADD";
         case OpCode::SUB:            return "SUB";
         case OpCode::MUL:            return "MUL";
@@ -207,6 +209,9 @@ std::string opcodeName(OpCode opcode) {
         case OpCode::SHIFT_LEFT:     return "SHIFT_LEFT";
         case OpCode::SHIFT_RIGHT:    return "SHIFT_RIGHT";
         case OpCode::NEGATE:         return "NEGATE";
+        case OpCode::PUSH_HANDLER:   return "PUSH_HANDLER";
+        case OpCode::POP_HANDLER:    return "POP_HANDLER";
+        case OpCode::THROW:          return "THROW";
     }
 
     return "UNKNOWN";
@@ -334,11 +339,11 @@ void printFunctions(const Bytecode& bytecode) {
 }
 
 using ImportKey = std::tuple<
-    std::string, // module
-    std::string, // function
-    std::string, // owner class
-    bool,        // constructor
-    std::string  // parameter signature
+    std::string,
+    std::string,
+    std::string,
+    bool,
+    std::string
 >;
 
 ImportKey makeImportKey(
@@ -395,6 +400,41 @@ void printImports(const Bytecode& bytecode) {
                 << functionName(bytecode.functions[import.functionIndex]);
         } else {
             std::cout << " -> <invalid function index>";
+        }
+
+        std::cout << '\n';
+    }
+
+    std::cout << '\n';
+}
+
+void printGlobals(const Bytecode& bytecode) {
+    std::cout
+        << "== Global variables ("
+        << bytecode.globals.size()
+        << ") ==\n";
+
+    if (bytecode.globals.empty()) {
+        std::cout << "  (none)\n\n";
+        return;
+    }
+
+    for (std::size_t i = 0; i < bytecode.globals.size(); ++i) {
+        const GlobalVariableInfo& global = bytecode.globals[i];
+
+        std::cout
+            << "  #" << i
+            << " " << global.name
+            << ": " << valueTypeName(global.type)
+            << "\n      module: "
+            << quoteString(global.moduleName)
+            << "\n      nullable: "
+            << (global.nullable ? "yes" : "no");
+
+        if (!global.className.empty()) {
+            std::cout
+                << "\n      class: "
+                << global.className;
         }
 
         std::cout << '\n';
@@ -474,7 +514,23 @@ void printClasses(const Bytecode& bytecode) {
         std::cout
             << "  #" << classInfo.id
             << " " << classInfo.name
-            << " (" << classInfo.fields.size() << " fields)\n";
+            << " (" << classInfo.fields.size() << " fields)";
+
+        if (classInfo.hasBaseClass) {
+            std::cout
+                << " extends #"
+                << classInfo.baseClassId;
+
+            if (classInfo.baseClassId < bytecode.classes.size()) {
+                std::cout
+                    << " "
+                    << bytecode.classes[classInfo.baseClassId].name;
+            } else {
+                std::cout << " <invalid base class>";
+            }
+        }
+
+        std::cout << '\n';
 
         for (const FieldInfo& field : classInfo.fields) {
             std::cout
@@ -621,6 +677,34 @@ void printInstructions(const Bytecode& bytecode) {
                     std::cout
                         << " ; <constant index out of range>";
                 }
+            } else if (instruction.opcode == OpCode::LOAD_GLOBAL) {
+                if (instruction.operand < bytecode.globals.size()) {
+                    const GlobalVariableInfo& global =
+                        bytecode.globals[instruction.operand];
+
+                    std::cout
+                        << " ; global="
+                        << global.name
+                        << " module="
+                        << quoteString(global.moduleName);
+                } else {
+                    std::cout
+                        << " ; <global index out of range>";
+                }
+            } else if (instruction.opcode == OpCode::STORE_GLOBAL) {
+                if (instruction.operand < bytecode.globals.size()) {
+                    const GlobalVariableInfo& global =
+                        bytecode.globals[instruction.operand];
+
+                    std::cout
+                        << " ; global="
+                        << global.name
+                        << " module="
+                        << quoteString(global.moduleName);
+                } else {
+                    std::cout
+                        << " ; <global index out of range>";
+                }
             } else if (instruction.opcode == OpCode::IS) {
                 std::cout
                     << " dst=r"
@@ -648,9 +732,7 @@ void printInstructions(const Bytecode& bytecode) {
                         const ClassInfo& targetClass =
                             bytecode.classes[instruction.operand];
 
-                        if (
-                            targetClass.id != instruction.operand
-                        ) {
+                        if (targetClass.id != instruction.operand) {
                             std::cout
                                 << " ; <class metadata id mismatch: "
                                 << "expected "
@@ -705,18 +787,33 @@ void printInstructions(const Bytecode& bytecode) {
                 }
             } else if (
                 instruction.opcode == OpCode::JUMP ||
-                instruction.opcode == OpCode::JUMP_IF_FALSE
+                instruction.opcode == OpCode::JUMP_IF_FALSE ||
+                instruction.opcode == OpCode::PUSH_HANDLER
             ) {
                 if (
                     instruction.operand >=
                     bytecode.instructions.size()
                 ) {
                     std::cout
-                        << " ; <jump target out of range>";
+                        << " ; <target out of range>";
                 } else {
                     std::cout
                         << " ; target=" << instruction.operand;
                 }
+
+                if (instruction.opcode == OpCode::PUSH_HANDLER) {
+                    std::cout
+                        << " exception-register=r"
+                        << static_cast<unsigned int>(
+                            instruction.dst
+                        );
+                }
+            } else if (instruction.opcode == OpCode::THROW) {
+                std::cout
+                    << " ; exception-register=r"
+                    << static_cast<unsigned int>(
+                        instruction.src1
+                    );
             } else if (instruction.opcode == OpCode::NEW_OBJECT) {
                 if (instruction.operand < bytecode.classes.size()) {
                     std::cout
@@ -736,6 +833,7 @@ void printInstructions(const Bytecode& bytecode) {
 
     std::cout << '\n';
 }
+
 } // namespace
 
 int checkFile(const std::string& filePath) {
@@ -758,7 +856,6 @@ int checkFile(const std::string& filePath) {
     std::vector<std::string> errors;
     std::vector<std::string> warnings;
 
-    // Validate function metadata.
     for (std::size_t i = 0; i < bytecode.functions.size(); ++i) {
         const FunctionInfo& function = bytecode.functions[i];
 
@@ -774,7 +871,6 @@ int checkFile(const std::string& filePath) {
         }
     }
 
-    // Validate imports.
     for (std::size_t i = 0; i < bytecode.imports.size(); ++i) {
         const BytecodeImport& import = bytecode.imports[i];
 
@@ -788,7 +884,6 @@ int checkFile(const std::string& filePath) {
         }
     }
 
-    // Validate instructions.
     for (std::size_t pc = 0; pc < bytecode.instructions.size(); ++pc) {
         const Instruction& instruction = bytecode.instructions[pc];
         const std::string location =
@@ -815,6 +910,20 @@ int checkFile(const std::string& filePath) {
                 }
                 break;
 
+            case OpCode::LOAD_GLOBAL:
+            case OpCode::STORE_GLOBAL:
+                if (
+                    instruction.operand >=
+                    bytecode.globals.size()
+                ) {
+                    errors.push_back(
+                        location + "global index " +
+                        std::to_string(instruction.operand) +
+                        " is out of range"
+                    );
+                }
+                break;
+
             case OpCode::CALL: {
                 if (instruction.operand >= bytecode.functions.size()) {
                     errors.push_back(
@@ -831,10 +940,7 @@ int checkFile(const std::string& filePath) {
                 const unsigned int argumentCount = instruction.src2;
                 const unsigned int firstRegister = instruction.src1;
 
-                if (
-                    firstRegister + argumentCount >
-                    256
-                ) {
+                if (firstRegister + argumentCount > 256) {
                     errors.push_back(
                         location +
                         "argument register range exceeds r255"
@@ -852,9 +958,7 @@ int checkFile(const std::string& filePath) {
                             std::to_string(argumentCount)
                         );
                     }
-                } else if (
-                    argumentCount != target.parameterCount
-                ) {
+                } else if (argumentCount != target.parameterCount) {
                     errors.push_back(
                         location + "call to " +
                         functionName(target) +
@@ -867,7 +971,7 @@ int checkFile(const std::string& filePath) {
 
                 break;
             }
-            
+
             case OpCode::IS:
                 if (
                     instruction.src2 ==
@@ -882,9 +986,7 @@ int checkFile(const std::string& filePath) {
                         errors.push_back(
                             location +
                             "IS class index " +
-                            std::to_string(
-                                instruction.operand
-                            ) +
+                            std::to_string(instruction.operand) +
                             " is out of range"
                         );
                     } else if (
@@ -913,9 +1015,7 @@ int checkFile(const std::string& filePath) {
                         errors.push_back(
                             location +
                             "IS value type " +
-                            std::to_string(
-                                instruction.operand
-                            ) +
+                            std::to_string(instruction.operand) +
                             " is invalid"
                         );
                     }
@@ -935,12 +1035,13 @@ int checkFile(const std::string& filePath) {
 
             case OpCode::JUMP:
             case OpCode::JUMP_IF_FALSE:
+            case OpCode::PUSH_HANDLER:
                 if (
                     instruction.operand >=
                     bytecode.instructions.size()
                 ) {
                     errors.push_back(
-                        location + "jump target " +
+                        location + "target " +
                         std::to_string(instruction.operand) +
                         " is out of range"
                     );
@@ -955,6 +1056,10 @@ int checkFile(const std::string& filePath) {
                         " is out of range"
                     );
                 }
+                break;
+
+            case OpCode::POP_HANDLER:
+            case OpCode::THROW:
                 break;
 
             default:
@@ -1045,6 +1150,7 @@ int inspectFile(
             << "Functions: " << bytecode.functions.size() << '\n'
             << "Imports: " << bytecode.imports.size() << '\n'
             << "Classes: " << bytecode.classes.size() << '\n'
+            << "Globals: " << bytecode.globals.size() << '\n'
             << "Instructions: " << bytecode.instructions.size() << "\n\n";
 
         if (options.showConstants) {
@@ -1058,6 +1164,8 @@ int inspectFile(
         if (options.showImports) {
             printImports(bytecode);
         }
+
+        printGlobals(bytecode);
 
         if (options.showRepeatedImports) {
             printRepeatedImports(bytecode);

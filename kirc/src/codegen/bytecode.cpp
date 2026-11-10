@@ -3266,15 +3266,12 @@ BytecodeGenerator::expressionInfo(
             );
 
         if (it == variables.end()) {
-            const auto globalIt =
-                globalVariables.find(
-                    globalVariableKey(
-                        currentModuleName,
-                        value->name
-                    )
+            const auto globalIndex =
+                resolveGlobalVariableIndex(
+                    value->name
                 );
 
-            if (globalIt == globalVariables.end()) {
+            if (!globalIndex.has_value()) {
                 BytecodeError::error(
                     DiagnosticKind::UndefinedVariable,
                     "Undefined variable '" +
@@ -3284,7 +3281,7 @@ BytecodeGenerator::expressionInfo(
             }
 
             return {
-                bytecode.globals[globalIt->second].type,
+                bytecode.globals[*globalIndex].type,
                 false,
                 std::nullopt
             };
