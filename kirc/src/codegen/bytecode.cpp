@@ -211,6 +211,32 @@ Bytecode BytecodeGenerator::generate(
         ""
     );
 
+    if (moduleGraph != nullptr) {
+        for (const auto& [modulePath, module] : *moduleGraph) {
+            if (
+                module == nullptr ||
+                module.get() == &program
+            ) {
+                continue;
+            }
+
+            const std::string moduleName =
+                graphModuleName(
+                    *module,
+                    modulePath
+                );
+
+            if (!currentImports.contains(moduleName)) {
+                continue;
+            }
+
+            collectGlobalVariables(
+                *module,
+                moduleName
+            );
+        }
+    }
+
     auto makeObjectType =
         [](const std::string& name) {
             Type type;
@@ -2485,6 +2511,17 @@ void BytecodeGenerator::generateFunction(
         return;
     }
 
+    const auto locationIt =
+        functionLocations.find(&statement);
+
+    const std::string previousModuleName =
+        currentModuleName;
+
+    if (locationIt != functionLocations.end()) {
+        currentModuleName =
+            locationIt->second.moduleName;
+    }
+
     bytecode.functions[
         functionIndex
     ].address =
@@ -2606,7 +2643,7 @@ void BytecodeGenerator::generateFunction(
             )
         ) {
             BytecodeError::error(
-            DiagnosticKind::DuplicateParameter,
+                DiagnosticKind::DuplicateParameter,
                 "Duplicate parameter '" +
                 parameter.name +
                 "' in function '" +
@@ -2730,6 +2767,9 @@ void BytecodeGenerator::generateFunction(
 
     thisRegister =
         previousThisRegister;
+
+    currentModuleName =
+        previousModuleName;
 }
 
 void BytecodeGenerator::generateConstructor(

@@ -3316,12 +3316,6 @@ void VM::execute(
                             std::is_same_v<A, B> &&
                             std::is_same_v<A, double>
                         ) {
-                            if (b == 0.0) {
-                                throw std::runtime_error(
-                                    "Division by zero"
-                                );
-                            }
-
                             return a - b;
                         }
                         else {
