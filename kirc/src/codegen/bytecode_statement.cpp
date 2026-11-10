@@ -406,15 +406,12 @@ void BytecodeGenerator::generateAssignment(
             );
 
         if (it == variables.end()) {
-            const auto globalIt =
-                globalVariables.find(
-                    globalVariableKey(
-                        currentModuleName,
-                        identifier->name
-                    )
+            const auto globalIndex =
+                resolveGlobalVariableIndex(
+                    identifier->name
                 );
 
-            if (globalIt == globalVariables.end()) {
+            if (!globalIndex.has_value()) {
                 BytecodeError::error(
                     DiagnosticKind::UndefinedVariable,
                     "Undefined variable '" +
@@ -423,11 +420,11 @@ void BytecodeGenerator::generateAssignment(
                 );
             }
 
-            const std::uint16_t globalIndex =
-                globalIt->second;
+            const std::uint16_t resolvedGlobalIndex =
+                *globalIndex;
 
             const Type& globalType =
-                bytecode.globals[globalIndex].type;
+                bytecode.globals[resolvedGlobalIndex].type;
 
             if (!statement.compound) {
                 const ExpressionInfo valueInfo =
@@ -460,7 +457,7 @@ void BytecodeGenerator::generateAssignment(
                     valueRegister,
                     0,
                     0,
-                    globalIndex
+                    resolvedGlobalIndex
                 });
 
                 return;
@@ -474,7 +471,7 @@ void BytecodeGenerator::generateAssignment(
                 currentValueRegister,
                 0,
                 0,
-                globalIndex
+                resolvedGlobalIndex
             });
 
             const std::uint8_t rightRegister =
@@ -500,7 +497,7 @@ void BytecodeGenerator::generateAssignment(
                 destination,
                 0,
                 0,
-                globalIndex
+                resolvedGlobalIndex
             });
 
             return;

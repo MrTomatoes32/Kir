@@ -2102,6 +2102,7 @@ void BytecodeGenerator::reset() {
     variables.clear();
     globalVariables.clear();
     globalVariableIndices.clear();
+    globalVariableLocations.clear();
     loopStack.clear();
     smartCastScopes.clear();
     tryStack.clear();
@@ -2232,6 +2233,71 @@ std::uint16_t BytecodeGenerator::registerGlobalVariable(
     return index;
 }
 
+std::optional<std::uint16_t>
+BytecodeGenerator::resolveGlobalVariableIndex(
+    const std::string& name
+) const {
+    std::optional<std::uint16_t> selected;
+
+    for (
+        const auto& [declaration, index] :
+        globalVariableIndices
+    ) {
+        if (
+            declaration == nullptr ||
+            declaration->name != name
+        ) {
+            continue;
+        }
+
+        const auto locationIt =
+            globalVariableLocations.find(
+                declaration
+            );
+
+        if (
+            locationIt ==
+            globalVariableLocations.end()
+        ) {
+            continue;
+        }
+
+        const DeclarationLocation& location =
+            locationIt->second;
+
+        const bool samePackage =
+            location.packageName ==
+            currentPackageName;
+
+        const bool importedPublic =
+            declaration->visibility ==
+                Visibility::Public &&
+            currentImports.contains(
+                location.moduleName
+            );
+
+        if (
+            !samePackage &&
+            !importedPublic
+        ) {
+            continue;
+        }
+
+        if (selected.has_value()) {
+            BytecodeError::error(
+                DiagnosticKind::TypeMismatch,
+                "Ambiguous global variable '" +
+                name +
+                "'"
+            );
+        }
+
+        selected = index;
+    }
+
+    return selected;
+}
+
 void BytecodeGenerator::collectGlobalVariables(
     const Program& program,
     const std::string& moduleName
@@ -2249,6 +2315,14 @@ void BytecodeGenerator::collectGlobalVariables(
         registerGlobalVariable(
             *declaration,
             moduleName
+        );
+
+        globalVariableLocations.emplace(
+            declaration,
+            DeclarationLocation{
+                program.packageName,
+                moduleName
+            }
         );
     }
 }

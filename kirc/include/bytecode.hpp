@@ -371,6 +371,11 @@ private:
     > globalVariableIndices;
 
     std::unordered_map<
+        const VariableDeclaration*,
+        DeclarationLocation
+    > globalVariableLocations;
+
+    std::unordered_map<
         const FunctionDeclaration*,
         DeclarationLocation
     > functionLocations;
@@ -561,6 +566,10 @@ private:
         const std::string& moduleName,
         const std::string& variableName
     );
+
+    std::optional<std::uint16_t> resolveGlobalVariableIndex(
+        const std::string& name
+    ) const;
 
     std::uint16_t registerGlobalVariable(
         const VariableDeclaration& declaration,

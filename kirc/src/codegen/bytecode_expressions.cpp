@@ -661,15 +661,12 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
         return localIt->second.reg;
     }
 
-    const auto globalIt =
-        globalVariables.find(
-            globalVariableKey(
-                currentModuleName,
-                expression.name
-            )
+    const auto globalIndex =
+        resolveGlobalVariableIndex(
+            expression.name
         );
 
-    if (globalIt != globalVariables.end()) {
+    if (globalIndex.has_value()) {
         const std::uint8_t destination =
             allocateRegister();
 
@@ -678,7 +675,7 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
             destination,
             0,
             0,
-            globalIt->second
+            *globalIndex
         });
 
         return destination;
