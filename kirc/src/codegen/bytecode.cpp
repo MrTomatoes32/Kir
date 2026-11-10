@@ -1472,6 +1472,11 @@ Bytecode BytecodeGenerator::generate(
             generateEnumsFromProgram(
                 *module
             );
+
+            generateModule(
+                *module,
+                moduleName
+            );
         }
     }
 
@@ -1484,6 +1489,32 @@ Bytecode BytecodeGenerator::generate(
         instructionAddress(
             mainAddress
         );
+
+    if (moduleGraph != nullptr) {
+        for (const auto& [modulePath, module] : *moduleGraph) {
+            if (
+                module == nullptr ||
+                module.get() == &program
+            ) {
+                continue;
+            }
+
+            const std::string moduleName =
+                graphModuleName(
+                    *module,
+                    modulePath
+                );
+
+            if (!currentImports.contains(moduleName)) {
+                continue;
+            }
+
+            generateModule(
+                *module,
+                moduleName
+            );
+        }
+    }
 
     generateModule(
         program,

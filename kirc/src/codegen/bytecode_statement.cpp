@@ -272,19 +272,6 @@ void BytecodeGenerator::generateExpressionStatement(
 void BytecodeGenerator::generateVariableDeclaration(
     const VariableDeclaration& statement
 ) {
-    if (
-        variables.contains(
-            statement.name
-        )
-    ) {
-        BytecodeError::error(
-            DiagnosticKind::DuplicateVariable,
-            "Variable '" +
-            statement.name +
-            "' already declared"
-        );
-    }
-
     if (statement.initializer == nullptr) {
         BytecodeError::error(
             DiagnosticKind::InvalidDeclaration,
@@ -300,6 +287,47 @@ void BytecodeGenerator::generateVariableDeclaration(
             : expressionInfo(
                 *statement.initializer
             ).type;
+
+    const auto globalIt =
+        globalVariableIndices.find(
+            &statement
+        );
+
+    if (
+        globalIt !=
+        globalVariableIndices.end()
+    ) {
+        const std::uint8_t valueRegister =
+            generateExpression(
+                *statement.initializer,
+                statement.hasExplicitType
+                    ? &variableType
+                    : nullptr
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::STORE_GLOBAL,
+            0,
+            valueRegister,
+            0,
+            globalIt->second
+        });
+
+        return;
+    }
+
+    if (
+        variables.contains(
+            statement.name
+        )
+    ) {
+        BytecodeError::error(
+            DiagnosticKind::DuplicateVariable,
+            "Variable '" +
+            statement.name +
+            "' already declared"
+        );
+    }
 
     if (
         statement.hasExplicitType &&
