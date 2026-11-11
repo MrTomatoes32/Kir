@@ -1,0 +1,43 @@
+pkg kir.os
+
+pub extern fun timeCurrentTimeMillis(): long
+pub extern fun timeCurrentTimeSeconds(): long
+pub extern fun timeNanoTime(): long
+pub extern fun timeElapsedNanos(startNanos: long): long
+
+pub extern fun timeCurrentHour(): int
+pub extern fun timeCurrentMinute(): int
+pub extern fun timeCurrentSecond(): int
+pub extern fun timeCurrentTime(): string
+
+pub fun currentTimeMillis(): long {
+    return timeCurrentTimeMillis()
+}
+
+pub fun currentTimeSeconds(): long {
+    return timeCurrentTimeSeconds()
+}
+
+pub fun nanoTime(): long {
+    return timeNanoTime()
+}
+
+pub fun elapsedNanos(startNanos: long): long {
+    return timeElapsedNanos(startNanos)
+}
+
+pub fun currentHour(): int {
+    return timeCurrentHour()
+}
+
+pub fun currentMinute(): int {
+    return timeCurrentMinute()
+}
+
+pub fun currentSecond(): int {
+    return timeCurrentSecond()
+}
+
+pub fun currentTime(): string {
+    return timeCurrentTime()
+}
