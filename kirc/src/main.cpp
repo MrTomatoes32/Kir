@@ -98,6 +98,60 @@ static std::filesystem::path getOutputPath(
     return outputPath;
 }
 
+static std::string getCanonicalModuleName(
+    const Program& program,
+    const std::string& modulePath
+) {
+    std::string moduleName;
+
+    std::size_t start = 0;
+
+    while (
+        start < program.packageName.size()
+    ) {
+        const std::size_t separator =
+            program.packageName.find('.', start);
+
+        const std::size_t length =
+            separator == std::string::npos
+                ? program.packageName.size() - start
+                : separator - start;
+
+        if (!moduleName.empty()) {
+            moduleName += '/';
+        }
+
+        moduleName +=
+            program.packageName.substr(
+                start,
+                length
+            );
+
+        if (separator == std::string::npos) {
+            break;
+        }
+
+        start = separator + 1;
+    }
+
+    const std::string filename =
+        std::filesystem::path(
+            modulePath
+        ).stem().string();
+
+    if (filename.empty()) {
+        return "";
+    }
+
+    if (!moduleName.empty()) {
+        moduleName += '/';
+    }
+
+    moduleName += filename;
+
+    return moduleName;
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         printHelp();
@@ -174,11 +228,18 @@ int main(int argc, char* argv[]) {
                 continue;
             }
 
+            const std::string moduleName =
+                getCanonicalModuleName(
+                    *module,
+                    modulePath
+                );
+
             const Bytecode bytecode =
                 generator.generate(
                     *module,
                     loader.getModules(),
-                    loader.getBinaryModules()
+                    loader.getBinaryModules(),
+                    moduleName
                 );
 
             const std::filesystem::path outputPath =

@@ -288,6 +288,19 @@ public:
             ModuleInfo
         >& binaryModules
     );
+
+    Bytecode generate(
+        const Program& program,
+        const std::unordered_map<
+            std::string,
+            std::unique_ptr<Program>
+        >& modules,
+        const std::unordered_map<
+            std::string,
+            ModuleInfo
+        >& binaryModules,
+        const std::string& moduleName
+    );
     
     static std::string typeName(
         const Type& type

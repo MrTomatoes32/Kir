@@ -193,6 +193,26 @@ Bytecode BytecodeGenerator::generate(
         ModuleInfo
     >& binaryModules
 ) {
+    return generate(
+        program,
+        modules,
+        binaryModules,
+        ""
+    );
+}
+
+Bytecode BytecodeGenerator::generate(
+    const Program& program,
+    const std::unordered_map<
+        std::string,
+        std::unique_ptr<Program>
+    >& modules,
+    const std::unordered_map<
+        std::string,
+        ModuleInfo
+    >& binaryModules,
+    const std::string& moduleName
+) {
     reset();
 
     moduleGraph =
@@ -203,12 +223,12 @@ Bytecode BytecodeGenerator::generate(
 
     setModuleContext(
         program,
-        ""
+        moduleName
     );
 
     collectDeclarations(
         program,
-        ""
+        moduleName
     );
 
     if (moduleGraph != nullptr) {
@@ -1160,16 +1180,41 @@ Bytecode BytecodeGenerator::generate(
         }
     }
 
-    const std::size_t jumpToMain =
-        bytecode.instructions.size();
+    const FunctionDeclaration* mainDeclaration =
+        nullptr;
 
-    bytecode.instructions.push_back({
-        OpCode::JUMP,
-        0,
-        0,
-        0,
-        0
-    });
+    for (
+        const auto& statement :
+        program.statements
+    ) {
+        const auto* function =
+            dynamic_cast<
+                const FunctionDeclaration*
+            >(statement.get());
+
+        if (
+            function != nullptr &&
+            function->name == "main"
+        ) {
+            mainDeclaration = function;
+            break;
+        }
+    }
+
+    std::size_t jumpToMain = 0;
+
+    if (mainDeclaration != nullptr) {
+        jumpToMain =
+            bytecode.instructions.size();
+
+        bytecode.instructions.push_back({
+            OpCode::JUMP,
+            0,
+            0,
+            0,
+            0
+        });
+    }
 
     auto generateFunctionsFromProgram =
         [this, &program](const Program& module) {
@@ -1474,19 +1519,6 @@ Bytecode BytecodeGenerator::generate(
             );
         }
     }
-
-    const std::size_t mainAddress =
-        bytecode.instructions.size();
-
-    bytecode.instructions[
-        jumpToMain
-    ].operand =
-        instructionAddress(
-            mainAddress
-        );
-
-    const FunctionDeclaration* mainDeclaration =
-        nullptr;
 
     for (
         const auto& statement :
