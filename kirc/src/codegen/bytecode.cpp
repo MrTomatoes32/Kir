@@ -1472,11 +1472,6 @@ Bytecode BytecodeGenerator::generate(
             generateEnumsFromProgram(
                 *module
             );
-
-            generateModule(
-                *module,
-                moduleName
-            );
         }
     }
 
@@ -1490,40 +1485,48 @@ Bytecode BytecodeGenerator::generate(
             mainAddress
         );
 
-    if (moduleGraph != nullptr) {
-        for (const auto& [modulePath, module] : *moduleGraph) {
-            if (
-                module == nullptr ||
-                module.get() == &program
-            ) {
-                continue;
-            }
+    const FunctionDeclaration* mainDeclaration =
+        nullptr;
 
-            const std::string moduleName =
-                graphModuleName(
-                    *module,
-                    modulePath
-                );
+    for (
+        const auto& statement :
+        program.statements
+    ) {
+        const auto* function =
+            dynamic_cast<
+                const FunctionDeclaration*
+            >(statement.get());
 
-            if (!currentImports.contains(moduleName)) {
-                continue;
-            }
-
-            generateModule(
-                *module,
-                moduleName
-            );
+        if (
+            function != nullptr &&
+            function->name == "main"
+        ) {
+            mainDeclaration = function;
+            break;
         }
     }
 
-    generateModule(
-        program,
-        ""
-    );
+    if (mainDeclaration != nullptr) {
+        const auto mainIt =
+            functionIndices.find(
+                mainDeclaration
+            );
 
-    bytecode.instructions.push_back({
-        OpCode::RETURN
-    });
+        if (
+            mainIt == functionIndices.end()
+        ) {
+            BytecodeError::error(
+                DiagnosticKind::CodegenError,
+                "Main function was not registered"
+            );
+        }
+
+        generateModuleInitializers(
+            program,
+            *mainDeclaration,
+            mainIt->second
+        );
+    }
 
     while (
         !pendingFunctionSpecializations.empty()
@@ -2578,6 +2581,211 @@ void BytecodeGenerator::generateModule(
             *statement
         );
     }
+}
+
+void BytecodeGenerator::generateModuleInitializers(
+    const Program& program,
+    const FunctionDeclaration& mainDeclaration,
+    std::uint16_t mainIndex
+) {
+    if (
+        mainIndex >= bytecode.functions.size()
+    ) {
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
+            "Invalid main function index"
+        );
+    }
+
+    const std::uint16_t mainBodyAddress =
+        bytecode.functions[mainIndex].address;
+
+    const std::uint8_t mainRegisterCount =
+        bytecode.functions[mainIndex].registerCount;
+
+    const std::size_t initializerAddress =
+        bytecode.instructions.size();
+
+    bytecode.functions[mainIndex].address =
+        instructionAddress(
+            initializerAddress
+        );
+
+    auto previousVariables =
+        std::move(variables);
+
+    auto previousLoopStack =
+        std::move(loopStack);
+
+    auto previousTryStack =
+        std::move(tryStack);
+
+    auto previousSmartCastScopes =
+        std::move(smartCastScopes);
+
+    const std::uint8_t previousNextRegister =
+        nextRegister;
+
+    const bool previousInsideFunction =
+        insideFunction;
+
+    const std::uint16_t previousFunctionIndex =
+        currentFunctionIndex;
+
+    const FunctionDeclaration* previousFunction =
+        currentFunction;
+
+    const ConstructorDeclaration* previousConstructor =
+        currentConstructor;
+
+    const ClassDeclaration* previousClass =
+        currentClass;
+
+    const EnumDeclaration* previousEnum =
+        currentEnum;
+
+    const std::uint8_t previousThisRegister =
+        thisRegister;
+
+    const std::string previousPackageName =
+        currentPackageName;
+
+    const std::string previousModuleName =
+        currentModuleName;
+
+    const auto previousImports =
+        currentImports;
+
+    const auto previousImportAliases =
+        currentImportAliases;
+
+    variables.clear();
+    loopStack.clear();
+    tryStack.clear();
+    smartCastScopes.clear();
+
+    nextRegister = 0;
+
+    insideFunction = true;
+
+    currentFunctionIndex = mainIndex;
+    currentFunction = &mainDeclaration;
+
+    currentConstructor = nullptr;
+    currentClass = nullptr;
+    currentEnum = nullptr;
+
+    thisRegister = 0;
+
+    setModuleContext(
+        program,
+        ""
+    );
+
+    const auto rootImports =
+        currentImports;
+
+    if (moduleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *moduleGraph
+        ) {
+            if (
+                module == nullptr ||
+                module.get() == &program
+            ) {
+                continue;
+            }
+
+            const std::string moduleName =
+                graphModuleName(
+                    *module,
+                    modulePath
+                );
+
+            if (
+                !rootImports.contains(
+                    moduleName
+                )
+            ) {
+                continue;
+            }
+
+            generateModule(
+                *module,
+                moduleName
+            );
+        }
+    }
+
+    generateModule(
+        program,
+        ""
+    );
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        mainBodyAddress
+    });
+
+    const std::uint8_t initializerRegisterCount =
+        nextRegister;
+
+    bytecode.functions[mainIndex].registerCount =
+        initializerRegisterCount > mainRegisterCount
+            ? initializerRegisterCount
+            : mainRegisterCount;
+
+    variables =
+        std::move(previousVariables);
+
+    loopStack =
+        std::move(previousLoopStack);
+
+    tryStack =
+        std::move(previousTryStack);
+
+    smartCastScopes =
+        std::move(previousSmartCastScopes);
+
+    nextRegister =
+        previousNextRegister;
+
+    insideFunction =
+        previousInsideFunction;
+
+    currentFunctionIndex =
+        previousFunctionIndex;
+
+    currentFunction =
+        previousFunction;
+
+    currentConstructor =
+        previousConstructor;
+
+    currentClass =
+        previousClass;
+
+    currentEnum =
+        previousEnum;
+
+    thisRegister =
+        previousThisRegister;
+
+    currentPackageName =
+        previousPackageName;
+
+    currentModuleName =
+        previousModuleName;
+
+    currentImports =
+        previousImports;
+
+    currentImportAliases =
+        previousImportAliases;
 }
 
 void BytecodeGenerator::generateFunction(

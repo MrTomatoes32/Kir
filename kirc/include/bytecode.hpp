@@ -611,6 +611,12 @@ private:
         const std::string& moduleName
     );
 
+    void generateModuleInitializers(
+        const Program& program,
+        const FunctionDeclaration& mainDeclaration,
+        std::uint16_t mainIndex
+    );
+
     void generateStatement(
         const Statement& statement
     );
