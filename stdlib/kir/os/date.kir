@@ -1,0 +1,58 @@
+pkg kir.os
+
+pub extern fun dateCurrentYear(): int
+pub extern fun dateCurrentMonth(): int
+pub extern fun dateCurrentDay(): int
+pub extern fun dateCurrentDayOfWeek(): int
+pub extern fun dateCurrentDayOfYear(): int
+pub extern fun dateCurrentDate(): string
+
+pub extern fun dateIsLeapYear(year: int): bool
+pub extern fun dateDaysInMonth(year: int, month: int): int
+pub extern fun dateIsValid(year: int, month: int, day: int): bool
+pub extern fun dateDayOfWeek(year: int, month: int, day: int): int
+pub extern fun dateFormat(year: int, month: int, day: int, format: string): string
+
+pub fun currentYear(): int {
+    return dateCurrentYear()
+}
+
+pub fun currentMonth(): int {
+    return dateCurrentMonth()
+}
+
+pub fun currentDay(): int {
+    return dateCurrentDay()
+}
+
+pub fun currentDayOfWeek(): int {
+    return dateCurrentDayOfWeek()
+}
+
+pub fun currentDayOfYear(): int {
+    return dateCurrentDayOfYear()
+}
+
+pub fun currentDate(): string {
+    return dateCurrentDate()
+}
+
+pub fun isLeapYear(year: int): bool {
+    return dateIsLeapYear(year)
+}
+
+pub fun daysInMonth(year: int, month: int): int {
+    return dateDaysInMonth(year, month)
+}
+
+pub fun isValidDate(year: int, month: int, day: int): bool {
+    return dateIsValid(year, month, day)
+}
+
+pub fun dayOfWeek(year: int, month: int, day: int): int {
+    return dateDayOfWeek(year, month, day)
+}
+
+pub fun formatDate(year: int, month: int, day: int, format: string): string {
+    return dateFormat(year, month, day, format)
+}
