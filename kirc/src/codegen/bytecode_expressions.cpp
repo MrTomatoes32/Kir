@@ -2944,7 +2944,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     classDeclaration,
                     objectInfo.type,
                     member->member,
-                    arguments
+                    arguments,
+                    expression.typeArguments
                 );
         }
     }
@@ -3279,7 +3280,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                         classDeclaration,
                         objectInfo.type,
                         member->member,
-                        arguments
+                        arguments,
+                        expression.typeArguments
                     );
 
                 const auto it =

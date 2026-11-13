@@ -2412,7 +2412,8 @@ void TypeChecker::checkExpressionStatement(
             classDeclaration,
             object.type,
             memberAccess->member,
-            arguments
+            arguments,
+            call->typeArguments
         );
 
         return;
@@ -7453,7 +7454,8 @@ TypeChecker::checkCallExpression(
                     objectClass,
                     receiverType,
                     memberAccess->member,
-                    arguments
+                    arguments,
+                    {}
                 );
 
             if (!method.hasReturnType) {
@@ -7549,7 +7551,8 @@ TypeChecker::checkCallExpression(
                 classDeclaration,
                 receiverType,
                 memberAccess->member,
-                arguments
+                arguments,
+                {}
             );
 
         if (
@@ -8360,7 +8363,8 @@ TypeChecker::resolveMethod(
     const ClassDeclaration& classDeclaration,
     const Type& objectType,
     const std::string& name,
-    const std::vector<ExpressionInfo>& arguments
+    const std::vector<ExpressionInfo>& arguments,
+    const std::vector<Type>& typeArguments
 ) const {
     std::vector<const FunctionDeclaration*> methods;
 
@@ -8388,7 +8392,8 @@ TypeChecker::resolveMethod(
                 baseClass,
                 objectType,
                 name,
-                arguments
+                arguments,
+                typeArguments
             );
         }
 
@@ -8398,10 +8403,10 @@ TypeChecker::resolveMethod(
             0,
             std::string("Type error: ") + (
                 "Unknown method '" +
-            classDeclaration.name +
-            "." +
-            name +
-            "'"
+                classDeclaration.name +
+                "." +
+                name +
+                "'"
             )
         );
     }
@@ -8429,10 +8434,117 @@ TypeChecker::resolveMethod(
 
         if (
             method->parameters.size() !=
-            arguments.size()
+                arguments.size() ||
+            method->genericParameters.size() !=
+                typeArguments.size()
         ) {
             continue;
         }
+
+        std::unordered_map<
+            std::string,
+            Type
+        > substitutions;
+
+        for (
+            std::size_t i = 0;
+            i < method->genericParameters.size();
+            ++i
+        ) {
+            const Type resolvedTypeArgument =
+                resolveType(
+                    typeArguments[i]
+                );
+
+            validateType(
+                resolvedTypeArgument
+            );
+
+            substitutions.emplace(
+                method->genericParameters[i].name,
+                resolvedTypeArgument
+            );
+        }
+
+        std::function<Type(const Type&)> substitute;
+
+        substitute =
+            [&](
+                const Type& type
+            ) -> Type {
+                Type result =
+                    substituteClassGenericType(
+                        type,
+                        classDeclaration,
+                        objectType
+                    );
+
+                std::string genericName;
+
+                if (
+                    result.isGenericParameter
+                ) {
+                    genericName =
+                        !result.genericParameterName.empty()
+                            ? result.genericParameterName
+                            : result.className;
+                }
+                else if (
+                    result.valueType ==
+                        ValueType::Object &&
+                    !result.isArray
+                ) {
+                    genericName =
+                        result.className;
+                }
+
+                if (
+                    !genericName.empty()
+                ) {
+                    const auto substitution =
+                        substitutions.find(
+                            genericName
+                        );
+
+                    if (
+                        substitution !=
+                        substitutions.end()
+                    ) {
+                        Type substitutedType =
+                            substitution->second;
+
+                        substitutedType.nullable =
+                            substitutedType.nullable ||
+                            result.nullable;
+
+                        return substitutedType;
+                    }
+                }
+
+                if (
+                    result.isArray &&
+                    result.elementType != nullptr
+                ) {
+                    result.elementType =
+                        std::make_shared<Type>(
+                            substitute(
+                                *result.elementType
+                            )
+                        );
+                }
+
+                for (
+                    Type& genericArgument :
+                    result.genericArguments
+                ) {
+                    genericArgument =
+                        substitute(
+                            genericArgument
+                        );
+                }
+
+                return result;
+            };
 
         int score = 0;
         bool matches = true;
@@ -8442,11 +8554,9 @@ TypeChecker::resolveMethod(
             i < arguments.size();
             ++i
         ) {
-            Type parameterType =
-                substituteClassGenericType(
-                    method->parameters[i].type,
-                    classDeclaration,
-                    objectType
+            const Type parameterType =
+                substitute(
+                    method->parameters[i].type
                 );
 
             const ExpressionInfo& argument =
@@ -8506,17 +8616,17 @@ TypeChecker::resolveMethod(
 
         if (score == bestScore) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous call to overloaded method '" +
-                classDeclaration.name +
-                "." +
-                name +
-                "'"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous call to overloaded method '" +
+                    classDeclaration.name +
+                    "." +
+                    name +
+                    "'"
+                )
+            );
         }
     }
 
@@ -8527,10 +8637,10 @@ TypeChecker::resolveMethod(
             0,
             std::string("Type error: ") + (
                 "No accessible matching overload for method '" +
-            classDeclaration.name +
-            "." +
-            name +
-            "'"
+                classDeclaration.name +
+                "." +
+                name +
+                "'"
             )
         );
     }

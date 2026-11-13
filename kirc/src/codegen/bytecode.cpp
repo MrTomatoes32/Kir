@@ -4728,7 +4728,8 @@ BytecodeGenerator::expressionInfo(
                     classDeclaration,
                     object.type,
                     member->member,
-                    arguments
+                    arguments,
+                    value->typeArguments
                 );
 
             if (
@@ -5317,7 +5318,8 @@ BytecodeGenerator::resolveMethod(
     const ClassDeclaration& classDeclaration,
     const Type& objectType,
     const std::string& name,
-    const std::vector<ExpressionInfo>& arguments
+    const std::vector<ExpressionInfo>& arguments,
+    const std::vector<Type>& typeArguments
 ) const {
     const FunctionDeclaration* selected =
         nullptr;
@@ -5332,7 +5334,9 @@ BytecodeGenerator::resolveMethod(
         if (
             method->name != name ||
             method->parameters.size() !=
-                arguments.size()
+                arguments.size() ||
+            method->genericParameters.size() !=
+                typeArguments.size()
         ) {
             continue;
         }
@@ -5356,6 +5360,17 @@ BytecodeGenerator::resolveMethod(
                         target,
                         classDeclaration.genericParameters,
                         objectType.genericArguments
+                    );
+            }
+
+            if (
+                !typeArguments.empty()
+            ) {
+                target =
+                    substituteGenericType(
+                        target,
+                        method->genericParameters,
+                        typeArguments
                     );
             }
 
@@ -5483,12 +5498,12 @@ BytecodeGenerator::resolveMethod(
         }
         else if (score == bestScore) {
             BytecodeError::error(
-            DiagnosticKind::AmbiguousOverload,
+                DiagnosticKind::AmbiguousOverload,
                 "Ambiguous call to overloaded method '" +
-                classDeclaration.name +
-                "." +
-                name +
-                "'"
+                    classDeclaration.name +
+                    "." +
+                    name +
+                    "'"
             );
         }
     }
@@ -5507,17 +5522,18 @@ BytecodeGenerator::resolveMethod(
             baseClass,
             objectType,
             name,
-            arguments
+            arguments,
+            typeArguments
         );
     }
 
     BytecodeError::error(
-            DiagnosticKind::NoMatchingOverload,
+        DiagnosticKind::NoMatchingOverload,
         "No matching overload for method '" +
-        classDeclaration.name +
-        "." +
-        name +
-        "'"
+            classDeclaration.name +
+            "." +
+            name +
+            "'"
     );
 }
 
