@@ -38,7 +38,12 @@ private:
         bool isNullLiteral = false;
         std::optional<std::int64_t> integerLiteral;
     };
-    
+
+    struct BinaryMethodResolution {
+        const ModuleInfo* module = nullptr;
+        const ::FunctionInfo* function = nullptr;
+    };
+
     struct SmartCastInfo {
         Type type;
         std::size_t scopeIndex = 0;
@@ -401,7 +406,13 @@ private:
         const FunctionDeclaration& function,
         const std::vector<Type>& typeArguments
     ) const;
-    
+
+    BinaryMethodResolution resolveBinaryMethod(
+        const std::string& className,
+        const std::string& methodName,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
     const ::FunctionInfo& resolveBinaryFunction(
         const std::string& name,
         const std::vector<ExpressionInfo>& arguments,

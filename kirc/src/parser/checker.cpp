@@ -7497,158 +7497,42 @@ TypeChecker::checkCallExpression(
             };
         }
 
-        if (binaryModuleGraph != nullptr) {
-            const ::ClassInfo* binaryClass =
-                nullptr;
+        const BinaryMethodResolution importedMethod =
+            resolveBinaryMethod(
+                receiverType.className,
+                memberAccess->member,
+                arguments
+            );
 
-            const ModuleInfo* binaryModule =
-                nullptr;
-
-            for (
-                const auto& [modulePath, module] :
-                *binaryModuleGraph
-            ) {
-                (void)modulePath;
-
-                for (
-                    const ::ClassInfo& classInfo :
-                    module.classes
-                ) {
-                    if (
-                        classInfo.name !=
-                        receiverType.className
-                    ) {
-                        continue;
-                    }
-
-                    if (binaryClass != nullptr) {
-                        throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous imported class '" +
-                            receiverType.className +
-                            "'"
-            )
-        );
-                    }
-
-                    binaryClass =
-                        &classInfo;
-
-                    binaryModule =
-                        &module;
-                }
+        if (importedMethod.module != nullptr) {
+            if (!expression.typeArguments.empty()) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Generic methods in binary classes are not supported"
+                );
             }
 
-            if (binaryClass != nullptr) {
-                const ::FunctionInfo* selected =
-                    nullptr;
+            const ::FunctionInfo& method =
+                *importedMethod.function;
 
-                for (
-                    const ::FunctionInfo& function :
-                    binaryModule->functions
-                ) {
-                    if (
-                        function.ownerClass !=
-                        receiverType.className
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        function.name !=
-                        memberAccess->member
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        function.parameterTypes.size() !=
-                        arguments.size() + 1
-                    ) {
-                        continue;
-                    }
-
-                    bool matches =
-                        true;
-
-                    for (
-                        std::size_t i = 0;
-                        i < arguments.size();
-                        ++i
-                    ) {
-                        if (
-                            !isAssignable(
-                                function.parameterTypes[i + 1],
-                                arguments[i]
-                            )
-                        ) {
-                            matches =
-                                false;
-
-                            break;
-                        }
-                    }
-
-                    if (!matches) {
-                        continue;
-                    }
-
-                    if (selected != nullptr) {
-                        throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous method '" +
-                            receiverType.className +
-                            "." +
-                            memberAccess->member +
-                            "'"
-            )
-        );
-                    }
-
-                    selected =
-                        &function;
-                }
-
-                if (selected == nullptr) {
-                    throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "No matching method '" +
-                        receiverType.className +
-                        "." +
-                        memberAccess->member +
-                        "'"
-            )
-        );
-                }
-
-                if (!selected->hasReturnType) {
-                    throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Method '" +
-                        selected->name +
+            if (!method.hasReturnType) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Method '" +
+                        method.name +
                         "' has no return type and cannot be used as an expression"
-            )
-        );
-                }
-
-                return {
-                    selected->returnType,
-                    false,
-                    std::nullopt
-                };
+                );
             }
+
+            return {
+                method.returnType,
+                false,
+                std::nullopt
+            };
         }
 
         const ClassDeclaration& classDeclaration =
@@ -7865,6 +7749,154 @@ TypeChecker::checkCallExpression(
                 "Only named functions and methods can be called"
             )
         );
+}
+
+TypeChecker::BinaryMethodResolution
+TypeChecker::resolveBinaryMethod(
+    const std::string& className,
+    const std::string& methodName,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    BinaryMethodResolution result;
+
+    if (binaryModuleGraph == nullptr) {
+        return result;
+    }
+
+    std::vector<const ::ClassInfo*> hierarchy;
+
+    for (const auto& [modulePath, module] : *binaryModuleGraph) {
+        (void)modulePath;
+
+        std::vector<const ::ClassInfo*> candidateHierarchy =
+            findBinaryClassHierarchy(
+                module,
+                className
+            );
+
+        if (candidateHierarchy.empty()) {
+            continue;
+        }
+
+        if (result.module != nullptr) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: Ambiguous imported class '" +
+                    className +
+                    "'"
+            );
+        }
+
+        result.module = &module;
+        hierarchy = candidateHierarchy;
+    }
+
+    if (result.module == nullptr) {
+        return result;
+    }
+
+    const ::FunctionInfo* selected = nullptr;
+
+    for (const ::ClassInfo* classInfo : hierarchy) {
+        bool declaresMethod = false;
+
+        const ::FunctionInfo* levelSelected = nullptr;
+
+        int bestScore = std::numeric_limits<int>::max();
+
+        for (const ::FunctionInfo& function : result.module->functions) {
+            if (
+                function.ownerClass != classInfo->name ||
+                function.name != methodName ||
+                function.isConstructor
+            ) {
+                continue;
+            }
+
+            declaresMethod = true;
+
+            if (
+                function.parameterTypes.size() !=
+                arguments.size() + 1
+            ) {
+                continue;
+            }
+
+            int score = 0;
+            bool matches = true;
+
+            for (std::size_t i = 0; i < arguments.size(); ++i) {
+                const Type& target =
+                    function.parameterTypes[i + 1];
+
+                const ExpressionInfo& argument =
+                    arguments[i];
+
+                if (!isAssignable(target, argument)) {
+                    matches = false;
+                    break;
+                }
+
+                if (argument.isNullLiteral) {
+                    ++score;
+                    continue;
+                }
+
+                if (sameType(target, argument.type)) {
+                    continue;
+                }
+
+                ++score;
+            }
+
+            if (!matches) {
+                continue;
+            }
+
+            if (score < bestScore) {
+                bestScore = score;
+                levelSelected = &function;
+                continue;
+            }
+
+            if (score == bestScore) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Ambiguous call to binary method '" +
+                        className +
+                        "." +
+                        methodName +
+                        "'"
+                );
+            }
+        }
+
+        if (declaresMethod) {
+            selected = levelSelected;
+            break;
+        }
+    }
+
+    if (selected == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: No matching binary method '" +
+                className +
+                "." +
+                methodName +
+                "'"
+        );
+    }
+
+    result.function = selected;
+
+    return result;
 }
 
 const ::FunctionInfo& TypeChecker::resolveBinaryFunction(

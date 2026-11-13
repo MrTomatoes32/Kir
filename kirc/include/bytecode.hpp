@@ -251,6 +251,11 @@ struct ModuleInfo {
     std::vector<EnumInfo> enums;
 };
 
+std::vector<const ClassInfo*> findBinaryClassHierarchy(
+    const ModuleInfo& module,
+    const std::string& className
+);
+
 struct Bytecode {
     ConstantPool constantPool;
 
@@ -323,6 +328,11 @@ private:
         Type type;
         bool isNullLiteral = false;
         std::optional<std::int64_t> integerLiteral;
+    };
+
+    struct BinaryMethodResolution {
+        const ModuleInfo* module = nullptr;
+        const ::FunctionInfo* function = nullptr;
     };
     
     using SmartCastTable =
@@ -800,7 +810,13 @@ private:
     ExpressionInfo expressionInfo(
         const Expression& expression
     ) const;
-    
+
+    BinaryMethodResolution resolveBinaryMethod(
+        const std::string& className,
+        const std::string& methodName,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
     ConditionFacts collectConditionFacts(
         const Expression& expression
     ) const;

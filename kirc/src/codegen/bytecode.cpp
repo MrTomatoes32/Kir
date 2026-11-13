@@ -162,6 +162,84 @@ std::string graphModuleName(
 }
 }
 
+std::vector<const ClassInfo*> findBinaryClassHierarchy(
+    const ModuleInfo& module,
+    const std::string& className
+) {
+    const ClassInfo* currentClass = nullptr;
+
+    for (const ClassInfo& classInfo : module.classes) {
+        if (classInfo.name != className) {
+            continue;
+        }
+
+        if (currentClass != nullptr) {
+            throw std::runtime_error(
+                "Duplicate binary class name '" +
+                className +
+                "' in module '" +
+                module.moduleName +
+                "'"
+            );
+        }
+
+        currentClass = &classInfo;
+    }
+
+    if (currentClass == nullptr) {
+        return {};
+    }
+
+    std::vector<const ClassInfo*> hierarchy;
+
+    std::unordered_set<std::uint16_t> visited;
+
+    while (currentClass != nullptr) {
+        if (!visited.insert(currentClass->id).second) {
+            throw std::runtime_error(
+                "Cyclic binary class inheritance involving '" +
+                currentClass->name +
+                "'"
+            );
+        }
+
+        hierarchy.push_back(currentClass);
+
+        if (!currentClass->hasBaseClass) {
+            break;
+        }
+
+        const ClassInfo* baseClass = nullptr;
+
+        for (const ClassInfo& candidate : module.classes) {
+            if (candidate.id != currentClass->baseClassId) {
+                continue;
+            }
+
+            if (baseClass != nullptr) {
+                throw std::runtime_error(
+                    "Duplicate binary class id: " +
+                    std::to_string(currentClass->baseClassId)
+                );
+            }
+
+            baseClass = &candidate;
+        }
+
+        if (baseClass == nullptr) {
+            throw std::runtime_error(
+                "Missing binary base class for '" +
+                currentClass->name +
+                "'"
+            );
+        }
+
+        currentClass = baseClass;
+    }
+
+    return hierarchy;
+}
+
 Bytecode BytecodeGenerator::generate(
     const Program& program
 ) {
@@ -4591,6 +4669,172 @@ BytecodeGenerator::expressionInfo(
             DiagnosticKind::CodegenError,
         "Unsupported expression for type information"
     );
+}
+
+BytecodeGenerator::BinaryMethodResolution
+BytecodeGenerator::resolveBinaryMethod(
+    const std::string& className,
+    const std::string& methodName,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    BinaryMethodResolution result;
+
+    if (binaryModuleGraph == nullptr) {
+        return result;
+    }
+
+    std::vector<const ClassInfo*> hierarchy;
+
+    for (const auto& [modulePath, module] : *binaryModuleGraph) {
+        (void)modulePath;
+
+        std::vector<const ClassInfo*> candidateHierarchy =
+            findBinaryClassHierarchy(
+                module,
+                className
+            );
+
+        if (candidateHierarchy.empty()) {
+            continue;
+        }
+
+        if (result.module != nullptr) {
+            BytecodeError::error(
+                DiagnosticKind::AmbiguousOverload,
+                "Ambiguous imported class '" +
+                    className +
+                    "'"
+            );
+        }
+
+        result.module = &module;
+        hierarchy = candidateHierarchy;
+    }
+
+    if (result.module == nullptr) {
+        return result;
+    }
+
+    const ::FunctionInfo* selected = nullptr;
+
+    for (const ClassInfo* classInfo : hierarchy) {
+        bool declaresMethod = false;
+
+        const ::FunctionInfo* levelSelected = nullptr;
+
+        int bestScore = std::numeric_limits<int>::max();
+
+        for (const ::FunctionInfo& candidate : result.module->functions) {
+            if (
+                candidate.ownerClass != classInfo->name ||
+                candidate.name != methodName ||
+                candidate.isConstructor
+            ) {
+                continue;
+            }
+
+            declaresMethod = true;
+
+            if (
+                candidate.parameterTypes.size() !=
+                arguments.size() + 1
+            ) {
+                continue;
+            }
+
+            int score = 0;
+            bool matches = true;
+
+            for (std::size_t i = 0; i < arguments.size(); ++i) {
+                const Type& target =
+                    candidate.parameterTypes[i + 1];
+
+                const ExpressionInfo& argument =
+                    arguments[i];
+
+                if (argument.isNullLiteral) {
+                    if (
+                        !target.nullable &&
+                        !target.isGenericParameter
+                    ) {
+                        matches = false;
+                        break;
+                    }
+
+                    ++score;
+                    continue;
+                }
+
+                if (target.isGenericParameter) {
+                    score += 2;
+                    continue;
+                }
+
+                if (sameType(target, argument.type)) {
+                    continue;
+                }
+
+                if (
+                    target.valueType == ValueType::Byte &&
+                    !target.nullable &&
+                    !target.isArray &&
+                    argument.type.valueType == ValueType::Int &&
+                    !argument.type.nullable &&
+                    !argument.type.isArray &&
+                    argument.integerLiteral.has_value() &&
+                    *argument.integerLiteral >= 0 &&
+                    *argument.integerLiteral <= 255
+                ) {
+                    ++score;
+                    continue;
+                }
+
+                matches = false;
+                break;
+            }
+
+            if (!matches) {
+                continue;
+            }
+
+            if (score < bestScore) {
+                bestScore = score;
+                levelSelected = &candidate;
+                continue;
+            }
+
+            if (score == bestScore) {
+                BytecodeError::error(
+                    DiagnosticKind::AmbiguousOverload,
+                    "Ambiguous call to binary method '" +
+                        className +
+                        "." +
+                        methodName +
+                        "'"
+                );
+            }
+        }
+
+        if (declaresMethod) {
+            selected = levelSelected;
+            break;
+        }
+    }
+
+    if (selected == nullptr) {
+        BytecodeError::error(
+            DiagnosticKind::InvalidMethodCall,
+            "No matching binary method '" +
+                className +
+                "." +
+                methodName +
+                "'"
+        );
+    }
+
+    result.function = selected;
+
+    return result;
 }
 
 const FunctionDeclaration&

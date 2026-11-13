@@ -2596,123 +2596,20 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             !objectInfo.type.isArray &&
             !objectInfo.type.nullable
         ) {
-            const ::FunctionInfo* binaryFunction =
-                nullptr;
+        const BinaryMethodResolution importedMethod =
+            resolveBinaryMethod(
+                objectInfo.type.className,
+                member->member,
+                arguments
+            );
 
-            std::string binaryModuleName;
+        const ::FunctionInfo* binaryFunction =
+            importedMethod.function;
 
-            for (
-                const auto& [modulePath, module] :
-                *binaryModuleGraph
-            ) {
-                (void)modulePath;
-
-                bool classFound =
-                    false;
-
-                for (
-                    const ClassInfo& classInfo :
-                    module.classes
-                ) {
-                    if (
-                        classInfo.name ==
-                        objectInfo.type.className
-                    ) {
-                        classFound =
-                            true;
-
-                        break;
-                    }
-                }
-
-                if (!classFound) {
-                    continue;
-                }
-
-                for (
-                    const ::FunctionInfo& candidate :
-                    module.functions
-                ) {
-                    if (
-                        candidate.ownerClass !=
-                        objectInfo.type.className
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        candidate.name !=
-                        member->member
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        candidate.isConstructor
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        candidate.parameterTypes.size() !=
-                        arguments.size() + 1
-                    ) {
-                        continue;
-                    }
-
-                    bool matches =
-                        true;
-
-                    for (
-                        std::size_t i = 0;
-                        i < arguments.size();
-                        ++i
-                    ) {
-                        if (
-                            !isAssignable(
-                                candidate.parameterTypes[i + 1],
-                                arguments[i]
-                            )
-                        ) {
-                            matches =
-                                false;
-
-                            break;
-                        }
-                    }
-
-                    if (!matches) {
-                        continue;
-                    }
-
-                    if (
-                        binaryFunction !=
-                        nullptr
-                    ) {
-                        BytecodeError::error(
-                            DiagnosticKind::AmbiguousOverload,
-                            "Ambiguous call to method '" +
-                                objectInfo.type.className +
-                                "." +
-                                member->member +
-                                "'"
-                        );
-                    }
-
-                    binaryFunction =
-                        &candidate;
-
-                    binaryModuleName =
-                        module.moduleName;
-                }
-
-                if (
-                    binaryFunction !=
-                    nullptr
-                ) {
-                    break;
-                }
-            }
+        const std::string binaryModuleName =
+            importedMethod.module != nullptr
+                ? importedMethod.module->moduleName
+                : "";
 
             if (
                 binaryFunction !=
