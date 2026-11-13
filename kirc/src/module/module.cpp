@@ -585,6 +585,14 @@ FunctionInfo readFunction(
     return function;
 }
 
+const std::string& binaryGenericSourceMarker() {
+    static const std::string marker =
+        std::string(1, '\0') +
+        "KIR_GENERIC_SOURCE_V1\n";
+
+    return marker;
+}
+
 }
 
 ModuleLoader::ModuleLoader(
@@ -863,11 +871,18 @@ ModuleLoader::parseFile(
 
     Parser parser(tokens);
 
-    return parser.parse();
+    std::unique_ptr<Program> program =
+        parser.parse();
+
+    program->sourceText =
+        sourceText;
+
+    return program;
 }
 
 ModuleInfo ModuleLoader::loadBinaryModule(
-    const std::filesystem::path& path
+    const std::filesystem::path& path,
+    std::unique_ptr<Program>& genericProgram
 ) {
     std::ifstream input(
         path,
@@ -880,6 +895,8 @@ ModuleInfo ModuleLoader::loadBinaryModule(
             path.string()
         );
     }
+
+    genericProgram.reset();
 
     char magic[4];
 
@@ -919,15 +936,54 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     const std::uint32_t constantCount =
         readUInt32(input);
 
+    std::string genericSource;
+
+    bool genericSourceFound = false;
+
+    const std::string& genericSourceMarker =
+        binaryGenericSourceMarker();
+
     for (
         std::uint32_t i = 0;
         i < constantCount;
         ++i
     ) {
-        skipConstant(
-            input,
-            readUInt8(input)
-        );
+        const std::uint8_t type =
+            readUInt8(input);
+
+        if (type != 2) {
+            skipConstant(
+                input,
+                type
+            );
+
+            continue;
+        }
+
+        const std::string value =
+            readString(input);
+
+        if (
+            value.size() >= genericSourceMarker.size() &&
+            value.compare(
+                0,
+                genericSourceMarker.size(),
+                genericSourceMarker
+            ) == 0
+        ) {
+            if (genericSourceFound) {
+                throw std::runtime_error(
+                    "Duplicate Generic source section in BKIR file"
+                );
+            }
+
+            genericSourceFound = true;
+
+            genericSource =
+                value.substr(
+                    genericSourceMarker.size()
+                );
+        }
     }
 
     const std::uint32_t functionCount =
@@ -1046,6 +1102,24 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         );
     }
 
+    if (genericSourceFound) {
+        Lexer lexer(genericSource);
+
+        const std::vector<Token> tokens =
+            lexer.tokenize();
+
+        Parser parser(tokens);
+
+        genericProgram =
+            parser.parse();
+
+        genericProgram->sourceText =
+            genericSource;
+
+        genericProgram->binaryModuleName =
+            module.moduleName;
+    }
+
     return module;
 }
 
@@ -1104,12 +1178,42 @@ void ModuleLoader::loadImports(
                 importedPath.extension() ==
                 ".bkir"
             ) {
+                std::unique_ptr<Program> genericProgram;
+
+                ModuleInfo binaryModule =
+                    loadBinaryModule(
+                        importedPath,
+                        genericProgram
+                    );
+
                 binaryModules.emplace(
                     moduleName,
-                    loadBinaryModule(
-                        importedPath
-                    )
+                    std::move(binaryModule)
                 );
+
+                if (genericProgram != nullptr) {
+                    validatePackage(
+                        *genericProgram,
+                        importedPath
+                    );
+
+                    const auto [iterator, inserted] =
+                        modules.emplace(
+                            moduleName,
+                            std::move(genericProgram)
+                        );
+
+                    if (!inserted) {
+                        throw std::runtime_error(
+                            "Generic module is already loaded: " +
+                            importedPath.string()
+                        );
+                    }
+
+                    loadImports(
+            *iterator->second
+                    );
+                }
             }
             else {
                 auto importedProgram =

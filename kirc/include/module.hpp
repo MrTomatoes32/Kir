@@ -64,7 +64,8 @@ private:
     );
     
     ModuleInfo loadBinaryModule(
-        const std::filesystem::path& path
+        const std::filesystem::path& path,
+        std::unique_ptr<Program>& genericProgram
     );
 
     void loadImports(

@@ -272,6 +272,8 @@ struct Bytecode {
     std::vector<ArrayTypeInfo> arrayTypes;
 
     std::vector<BytecodeImport> imports;
+
+    std::string genericSource;
 };
 
 class BytecodeGenerator {

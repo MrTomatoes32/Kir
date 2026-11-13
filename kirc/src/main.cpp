@@ -228,6 +228,13 @@ int main(int argc, char* argv[]) {
                 continue;
             }
 
+            if (
+                std::filesystem::path(modulePath).extension() ==
+                ".bkir"
+            ) {
+                continue;
+            }
+
             const std::string moduleName =
                 getCanonicalModuleName(
                     *module,

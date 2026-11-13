@@ -110,6 +110,10 @@ std::string graphModuleName(
     const Program& program,
     const std::string& modulePath
 ) {
+    if (!program.binaryModuleName.empty()) {
+        return program.binaryModuleName;
+    }
+
     const std::string filename =
         std::filesystem::path(
             modulePath
@@ -159,6 +163,102 @@ std::string graphModuleName(
     output << filename;
 
     return output.str();
+}
+
+bool hasGenericDeclarations(
+    const Program& program
+) {
+    for (
+        const auto& statement :
+        program.statements
+    ) {
+        if (statement == nullptr) {
+            continue;
+        }
+
+        if (
+            const auto* function =
+                dynamic_cast<const FunctionDeclaration*>(
+                    statement.get()
+                )
+        ) {
+            if (!function->genericParameters.empty()) {
+                return true;
+            }
+        }
+
+        if (
+            const auto* classDeclaration =
+                dynamic_cast<const ClassDeclaration*>(
+                    statement.get()
+                )
+        ) {
+            if (
+                !classDeclaration->genericParameters.empty()
+            ) {
+                return true;
+            }
+
+            for (
+                const auto& method :
+                classDeclaration->methods
+            ) {
+                if (
+                    method != nullptr &&
+                    !method->genericParameters.empty()
+                ) {
+                    return true;
+                }
+            }
+        }
+
+        if (
+            const auto* enumDeclaration =
+                dynamic_cast<const EnumDeclaration*>(
+                    statement.get()
+                )
+        ) {
+            if (
+                enumDeclaration->constructor != nullptr &&
+                !enumDeclaration->constructor->genericParameters.empty()
+            ) {
+                return true;
+            }
+
+            for (
+                const auto& method :
+                enumDeclaration->methods
+            ) {
+                if (
+                    method != nullptr &&
+                    !method->genericParameters.empty()
+                ) {
+                    return true;
+                }
+            }
+        }
+
+        if (
+            const auto* library =
+                dynamic_cast<const ExternLibraryDeclaration*>(
+                    statement.get()
+                )
+        ) {
+            for (
+                const auto& function :
+                library->functions
+            ) {
+                if (
+                    function != nullptr &&
+                    !function->genericParameters.empty()
+                ) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
 }
 }
 
@@ -292,6 +392,18 @@ Bytecode BytecodeGenerator::generate(
     const std::string& moduleName
 ) {
     reset();
+
+    if (hasGenericDeclarations(program)) {
+        if (program.sourceText.empty()) {
+            BytecodeError::error(
+                DiagnosticKind::CodegenError,
+                "Cannot export Generic declarations without source text"
+            );
+        }
+
+        bytecode.genericSource =
+            program.sourceText;
+    }
 
     moduleGraph =
         &modules;

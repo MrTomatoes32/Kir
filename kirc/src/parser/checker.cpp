@@ -1581,6 +1581,10 @@ std::string TypeChecker::moduleNameFromProgram(
     const Program& program,
     const std::string& modulePath
 ) {
+    if (!program.binaryModuleName.empty()) {
+        return program.binaryModuleName;
+    }
+
     const std::string filename =
         std::filesystem::path(
             modulePath

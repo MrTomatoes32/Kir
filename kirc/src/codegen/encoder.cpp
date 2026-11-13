@@ -73,6 +73,14 @@ std::uint8_t encodeFunctionValueType(
     );
 }
 
+const std::string& binaryGenericSourceMarker() {
+    static const std::string marker =
+        std::string(1, '\0') +
+        "KIR_GENERIC_SOURCE_V1\n";
+
+    return marker;
+}
+
 }
 
 void Encoder::writeString(
@@ -173,8 +181,15 @@ void Encoder::write(
         sizeof(version)
     );
 
+    const bool hasGenericSource =
+        !bytecode.genericSource.empty();
+
+    const std::size_t totalConstantCount =
+        bytecode.constantPool.constants.size() +
+        (hasGenericSource ? 1 : 0);
+
     if (
-        bytecode.constantPool.constants.size() >
+        totalConstantCount >
         std::numeric_limits<std::uint32_t>::max()
     ) {
         throw std::runtime_error(
@@ -184,7 +199,7 @@ void Encoder::write(
 
     const std::uint32_t constantCount =
         static_cast<std::uint32_t>(
-            bytecode.constantPool.constants.size()
+            totalConstantCount
         );
 
     output.write(
@@ -535,6 +550,21 @@ void Encoder::write(
                 "Unknown constant type"
             );
         }
+    }
+
+    if (hasGenericSource) {
+        const std::uint8_t type = 2;
+
+        output.write(
+            reinterpret_cast<const char*>(&type),
+            sizeof(type)
+        );
+
+        writeString(
+            output,
+            binaryGenericSourceMarker() +
+            bytecode.genericSource
+        );
     }
 
     if (

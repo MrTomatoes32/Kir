@@ -327,4 +327,7 @@ struct Program : TreeNode {
     std::string packageName;
     std::vector<std::unique_ptr<ImportDeclaration>> imports;
     std::vector<std::unique_ptr<Statement>> statements;
+
+    std::string sourceText;
+    std::string binaryModuleName;
 };
