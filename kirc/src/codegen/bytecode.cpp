@@ -772,14 +772,73 @@ Bytecode BytecodeGenerator::generate(
                         return;
                     }
 
+                    std::string moduleName;
+
+                    if (
+                        &module != &program &&
+                        moduleGraph != nullptr
+                    ) {
+                        for (
+                            const auto& [modulePath, modulePointer] :
+                            *moduleGraph
+                        ) {
+                            if (
+                                modulePointer != nullptr &&
+                                modulePointer.get() == &module
+                            ) {
+                                moduleName =
+                                    graphModuleName(
+                                        module,
+                                        modulePath
+                                    );
+
+                                break;
+                            }
+                        }
+                    }
+
                     if (
                         &module != &program &&
                         !function.genericParameters.empty()
                     ) {
+                        std::vector<Type> parameterTypes;
+
+                        parameterTypes.reserve(
+                            function.parameters.size()
+                        );
+
+                        for (
+                            const auto& parameter :
+                            function.parameters
+                        ) {
+                            parameterTypes.push_back(
+                                parameter.type
+                            );
+                        }
+
+                        const std::string key =
+                            moduleName +
+                            "::" +
+                            functionKey(
+                                function.name,
+                                parameterTypes
+                            );
+
+                        functionDeclarations.emplace(
+                            key,
+                            &function
+                        );
+
+                        functionLocations.emplace(
+                            &function,
+                            DeclarationLocation{
+                                module.packageName,
+                                moduleName
+                            }
+                        );
+
                         return;
                     }
-
-                    std::string moduleName;
 
                     if (&module != &program && moduleGraph != nullptr) {
                         for (const auto& [modulePath, modulePointer] : *moduleGraph) {
@@ -6848,8 +6907,37 @@ std::uint16_t BytecodeGenerator::specializeMethod(
 
     info.parameterCount =
         static_cast<std::uint8_t>(
-            function.parameters.size() + 1
+            function.parameters.size()
         );
+
+    info.parameterTypes.reserve(
+        function.parameters.size()
+    );
+
+    for (
+        const auto& parameter :
+        function.parameters
+    ) {
+        info.parameterTypes.push_back(
+            substituteGenericType(
+                parameter.type,
+                function.genericParameters,
+                typeArguments
+            )
+        );
+    }
+
+    info.hasReturnType =
+        function.hasReturnType;
+
+    if (info.hasReturnType) {
+        info.returnType =
+            substituteGenericType(
+                function.returnType,
+                function.genericParameters,
+                typeArguments
+            );
+    }
 
     info.registerCount = 0;
 
