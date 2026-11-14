@@ -5273,19 +5273,37 @@ TypeChecker::checkNewExpression(
             }
         }
 
-        if (binaryClass != nullptr) {
+        bool hasGenericSourceDeclaration = false;
+
+        const auto sourceClassesIt =
+            classes.find(
+                expression.className
+            );
+
+        if (
+            sourceClassesIt != classes.end()
+        ) {
+            for (
+                const ClassInfo& classInfo :
+                sourceClassesIt->second
+            ) {
+                if (
+                    classInfo.declaration != nullptr &&
+                    !classInfo.declaration->genericParameters.empty()
+                ) {
+                    hasGenericSourceDeclaration = true;
+                    break;
+                }
+            }
+        }
+
+        if (
+            binaryClass != nullptr &&
+            !hasGenericSourceDeclaration
+        ) {
             if (
                 !expression.typeArguments.empty()
             ) {
-                throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Generic imported classes are not supported"
-            )
-        );
-            }
 
             std::vector<ExpressionInfo> arguments;
             arguments.reserve(
@@ -5672,6 +5690,7 @@ TypeChecker::checkNewExpression(
         false,
         std::nullopt
     };
+}
 }
 
 TypeChecker::ExpressionInfo
@@ -7503,12 +7522,40 @@ TypeChecker::checkCallExpression(
             };
         }
 
-        const BinaryMethodResolution importedMethod =
-            resolveBinaryMethod(
-                receiverType.className,
-                memberAccess->member,
-                arguments
+        bool hasGenericSourceDeclaration = false;
+
+        const auto sourceClassesIt =
+            classes.find(
+                receiverType.className
             );
+
+        if (
+            sourceClassesIt != classes.end()
+        ) {
+            for (
+                const ClassInfo& classInfo :
+                sourceClassesIt->second
+            ) {
+                if (
+                    classInfo.declaration != nullptr &&
+                    !classInfo.declaration->genericParameters.empty()
+                ) {
+                    hasGenericSourceDeclaration = true;
+                    break;
+                }
+            }
+        }
+
+        BinaryMethodResolution importedMethod;
+
+        if (!hasGenericSourceDeclaration) {
+            importedMethod =
+                resolveBinaryMethod(
+                    receiverType.className,
+                    memberAccess->member,
+                    arguments
+                );
+        }
 
         if (importedMethod.module != nullptr) {
             if (!expression.typeArguments.empty()) {

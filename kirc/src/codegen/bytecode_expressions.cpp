@@ -909,7 +909,20 @@ std::uint8_t BytecodeGenerator::generateIndexExpression(
 std::uint8_t BytecodeGenerator::generateNewExpression(
     const NewExpression& expression
 ) {
-    if (binaryModuleGraph != nullptr) {
+    const auto sourceClassIt =
+        classDeclarations.find(
+            expression.className
+        );
+
+    const bool hasGenericSourceDeclaration =
+        sourceClassIt != classDeclarations.end() &&
+        sourceClassIt->second != nullptr &&
+        !sourceClassIt->second->genericParameters.empty();
+
+    if (
+        binaryModuleGraph != nullptr &&
+        !hasGenericSourceDeclaration
+    ) {
         const ModuleInfo* binaryModule = nullptr;
         const ClassInfo* binaryClass = nullptr;
 
@@ -942,16 +955,20 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
             }
         }
 
-        if (binaryClass != nullptr) {
-            if (
-                !expression.typeArguments.empty()
-            ) {
-                BytecodeError::error(
-                    DiagnosticKind::InvalidGenericType,
-                    "Generic imported classes are not supported"
-                );
-            }
+        const auto sourceClassIt =
+            classDeclarations.find(
+                expression.className
+            );
 
+        const bool hasGenericSourceDeclaration =
+            sourceClassIt != classDeclarations.end() &&
+            sourceClassIt->second != nullptr &&
+            !sourceClassIt->second->genericParameters.empty();
+
+        if (
+            binaryClass != nullptr &&
+            !hasGenericSourceDeclaration
+        ) {
             const FunctionInfo* constructor = nullptr;
 
             for (

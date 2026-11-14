@@ -4110,8 +4110,19 @@ BytecodeGenerator::expressionInfo(
             );
         }
 
+        const auto sourceClassIt =
+            classDeclarations.find(
+                value->className
+            );
+
+        const bool hasGenericSourceDeclaration =
+            sourceClassIt != classDeclarations.end() &&
+            sourceClassIt->second != nullptr &&
+            !sourceClassIt->second->genericParameters.empty();
+
         if (
-            binaryModuleGraph != nullptr
+            binaryModuleGraph != nullptr &&
+            !hasGenericSourceDeclaration
         ) {
             for (
                 const auto& [moduleName, module] :
@@ -4608,13 +4619,6 @@ BytecodeGenerator::expressionInfo(
                 };
             }
 
-            /*
-             * Binary imported class method.
-             *
-             * FunctionInfo for a class method stores
-             * the receiver type as parameterTypes[0],
-             * followed by the declared method parameters.
-             */
             if (
                 binaryModuleGraph != nullptr
             ) {
@@ -6771,6 +6775,35 @@ std::uint16_t BytecodeGenerator::specializeFunction(
         static_cast<std::uint8_t>(
             function.parameters.size()
         );
+
+    info.parameterTypes.reserve(
+        function.parameters.size()
+    );
+
+    for (
+        const auto& parameter :
+        function.parameters
+    ) {
+        info.parameterTypes.push_back(
+            substituteGenericType(
+                parameter.type,
+                function.genericParameters,
+                typeArguments
+            )
+        );
+    }
+
+    info.hasReturnType =
+        function.hasReturnType;
+
+    if (info.hasReturnType) {
+        info.returnType =
+            substituteGenericType(
+                function.returnType,
+                function.genericParameters,
+                typeArguments
+            );
+    }
 
     info.registerCount = 0;
 

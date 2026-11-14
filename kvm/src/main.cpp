@@ -735,6 +735,25 @@ static Bytecode linkBytecode(
                 );
             }
 
+            bool isImportedClass = false;
+
+            for (
+                const BytecodeImport& import :
+                source.imports
+            ) {
+                if (
+                    !import.ownerClass.empty() &&
+                    import.ownerClass == sourceClass.name
+                ) {
+                    isImportedClass = true;
+                    break;
+                }
+            }
+
+            if (isImportedClass) {
+                continue;
+            }
+
             if (
                 linked.classes.size() >=
                 maxValue
@@ -1039,8 +1058,42 @@ static Bytecode linkBytecode(
                 );
             }
 
+            const ClassInfo* localClass = nullptr;
+
+            for (
+                const ClassInfo& candidate :
+                source.classes
+            ) {
+                if (
+                    candidate.name !=
+                    import.ownerClass
+                ) {
+                    continue;
+                }
+
+                if (localClass != nullptr) {
+                    throw std::runtime_error(
+                        "Ambiguous local class mapping for imported class '" +
+                        import.ownerClass +
+                        "'"
+                    );
+                }
+
+                localClass = &candidate;
+            }
+
+            if (localClass == nullptr) {
+                throw std::runtime_error(
+                    "Imported class stub '" +
+                    import.ownerClass +
+                    "' not found in module '" +
+                    modules[moduleIndex].path.string() +
+                    "'"
+                );
+            }
+
             const std::size_t localClassId =
-                targetClass->id;
+                localClass->id;
 
             if (
                 classMaps[
