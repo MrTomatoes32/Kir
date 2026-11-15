@@ -1,11 +1,14 @@
 #include "kird.hpp"
 
+#include <filesystem>
 #include <iostream>
 #include <string>
+#include <system_error>
+#include <vector>
 
 int main(int argc, char* argv[]) {
     kird::Options options;
-    std::string filePath;
+    std::vector<std::string> files;
 
     bool optionsEnded = false;
     bool checkMode = false;
@@ -69,26 +72,60 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        if (filePath.empty()) {
-            filePath = arg;
-        } else {
-            std::cerr
-                << "kird: only one input file is supported.\n"
-                << "Use --help to see usage.\n";
-
-            return 2;
-        }
+        files.push_back(arg);
     }
 
-    if (filePath.empty()) {
-        std::cerr << "kird: no input file specified.\n\n";
+    if (files.empty()) {
+        std::cerr << "kird: no input files specified.\n\n";
         kird::printHelp(argv[0]);
         return 2;
     }
 
-    if (checkMode) {
-        return kird::checkFile(filePath);
+    std::vector<std::string> inputFiles;
+
+    for (const std::string& file : files) {
+        const std::filesystem::path path(file);
+
+        if (path.extension() != ".bkir") {
+            continue;
+        }
+
+        std::error_code error;
+
+        if (!std::filesystem::is_regular_file(path, error)) {
+            std::cerr
+                << "kird: cannot access input file: "
+                << file;
+
+            if (error) {
+                std::cerr << ": " << error.message();
+            }
+
+            std::cerr << '\n';
+            continue;
+        }
+
+        inputFiles.push_back(file);
     }
 
-    return kird::inspectFile(filePath, options);
+    if (inputFiles.empty()) {
+        std::cerr
+            << "kird: no valid .bkir input files found.\n";
+
+        return 2;
+    }
+
+    int result = 0;
+
+    for (const std::string& file : inputFiles) {
+        const int fileResult = checkMode
+            ? kird::checkFile(file)
+            : kird::inspectFile(file, options);
+
+        if (fileResult != 0) {
+            result = 1;
+        }
+    }
+
+    return result;
 }

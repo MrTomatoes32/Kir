@@ -1,3 +1,4 @@
+
 #include "module.hpp"
 #include "checker.hpp"
 #include "bytecode.hpp"
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 static constexpr const char* KIRC_VERSION = "0.1.0";
 
@@ -17,13 +19,13 @@ static void printHelp() {
         << KIRC_VERSION
         << "\n\n"
         << "Usage:\n"
-        << "  kirc -c <file.kir>\n"
-        << "  kirc -check <file.kir>\n"
+        << "  kirc -c <file.kir> [files...]\n"
+        << "  kirc -check <file.kir> [files...]\n"
         << "  kirc -v | -version\n"
         << "  kirc -h | -help\n\n"
         << "Options:\n"
-        << "  -c <file.kir>   Compile Kir source file\n"
-        << "  -check <file>   Check source without generating bytecode\n"
+        << "  -c <files...>   Compile Kir source files\n"
+        << "  -check <files...> Check sources without generating bytecode\n"
         << "  -v, -version    Show compiler version\n"
         << "  -h, -help       Show this help message\n";
 }
@@ -152,56 +154,12 @@ static std::string getCanonicalModuleName(
     return moduleName;
 }
 
-int main(int argc, char* argv[]) {
-    if (argc < 2) {
-        printHelp();
-        return 1;
-    }
-
-    const std::string option = argv[1];
-
-    if (option == "-v" || option == "-version") {
-        std::cout
-            << "Kir Compiler \xC2\xA9 "
-            << KIRC_VERSION
-            << '\n';
-
-        return 0;
-    }
-
-    if (option == "-h" || option == "-help") {
-        printHelp();
-        return 0;
-    }
-
-    const bool checkOnly = option == "-check";
-
-    if (option != "-c" && !checkOnly) {
-        std::cerr
-            << "kirc: unknown option: "
-            << option
-            << "\nUse 'kirc -help' to see available options.\n";
-
-        return 1;
-    }
-
-    if (argc != 3) {
-        std::cerr
-            << "kirc: "
-            << (argc < 3
-                    ? "missing input file\n"
-                    : "unexpected argument\n");
-
-        printHelp();
-        return 1;
-    }
-
-    const std::filesystem::path inputPath = argv[2];
-
+static bool compileFile(
+    const std::filesystem::path& inputPath,
+    const std::filesystem::path& sourceRoot,
+    bool checkOnly
+) {
     try {
-        const std::filesystem::path sourceRoot =
-            std::filesystem::current_path();
-
         ModuleLoader loader(sourceRoot);
 
         Program& program = loader.load(inputPath);
@@ -215,7 +173,7 @@ int main(int argc, char* argv[]) {
         );
 
         if (checkOnly) {
-            return 0;
+            return true;
         }
 
         BytecodeGenerator generator;
@@ -268,7 +226,7 @@ int main(int argc, char* argv[]) {
             );
         }
 
-        return 0;
+        return true;
     }
     catch (const CompilerError& error) {
         const std::string sourceLine =
@@ -289,7 +247,111 @@ int main(int argc, char* argv[]) {
                 error.column()
             );
 
+        return false;
+    }
+    catch (const std::exception& error) {
+        std::cerr
+            << "kirc: "
+            << (checkOnly
+                    ? "check failed: "
+                    : "compilation failed: ")
+            << inputPath.string()
+            << ": "
+            << error.what()
+            << '\n';
+
+        return false;
+    }
+}
+
+int main(int argc, char* argv[]) {
+    if (argc < 2) {
+        printHelp();
         return 1;
+    }
+
+    const std::string option = argv[1];
+
+    if (option == "-v" || option == "-version") {
+        std::cout
+            << "Kir Compiler \xC2\xA9 "
+            << KIRC_VERSION
+            << '\n';
+
+        return 0;
+    }
+
+    if (option == "-h" || option == "-help") {
+        printHelp();
+        return 0;
+    }
+
+    const bool checkOnly = option == "-check";
+
+    if (option != "-c" && !checkOnly) {
+        std::cerr
+            << "kirc: unknown option: "
+            << option
+            << "\nUse 'kirc -help' to see available options.\n";
+
+        return 1;
+    }
+
+    if (argc < 3) {
+        std::cerr
+            << "kirc: missing input files\n";
+
+        printHelp();
+        return 1;
+    }
+
+    try {
+        const std::filesystem::path sourceRoot =
+            std::filesystem::current_path();
+
+        std::vector<std::filesystem::path> inputFiles;
+
+        for (int i = 2; i < argc; ++i) {
+            const std::filesystem::path path = argv[i];
+
+            std::error_code error;
+
+            if (
+                !std::filesystem::is_regular_file(path, error) ||
+                error
+            ) {
+                continue;
+            }
+
+            if (path.extension() != ".kir") {
+                continue;
+            }
+
+            inputFiles.push_back(path);
+        }
+
+        if (inputFiles.empty()) {
+            std::cerr
+                << "kirc: no .kir source files found\n";
+
+            return 1;
+        }
+
+        bool success = true;
+
+        for (const auto& inputPath : inputFiles) {
+            if (
+                !compileFile(
+                    inputPath,
+                    sourceRoot,
+                    checkOnly
+                )
+            ) {
+                success = false;
+            }
+        }
+
+        return success ? 0 : 1;
     }
     catch (const std::exception& error) {
         std::cerr
