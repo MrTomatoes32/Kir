@@ -2,8 +2,7 @@
 pkg kir.lang
 
 imp "kir/os/buffer"
-imp "kir/lang/byte"
-imp "kir/lang/int"
+imp "kir/lang/types"
 
 pub class IntBuffer {
     let buffer: Buffer

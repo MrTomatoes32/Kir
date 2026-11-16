@@ -1,8 +1,7 @@
 pkg kir.lang
 
 imp "kir/os/buffer"
-imp "kir/lang/byte"
-imp "kir/lang/long"
+imp "kir/lang/types"
 
 pub class LongBuffer {
     let buffer: Buffer

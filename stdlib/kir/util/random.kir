@@ -1,10 +1,6 @@
 pkg kir.util
 
-imp "kir/lang/byte"
-imp "kir/lang/short"
-imp "kir/lang/int"
-imp "kir/lang/long"
-imp "kir/lang/float"
+imp "kir/lang/types"
 imp "kir/lang/char"
 imp "kir/lang/string"
 

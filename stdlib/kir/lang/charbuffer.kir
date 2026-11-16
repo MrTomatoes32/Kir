@@ -1,8 +1,7 @@
 pkg kir.lang
 
 imp "kir/os/buffer"
-imp "kir/lang/byte"
-imp "kir/lang/int"
+imp "kir/lang/types"
 imp "kir/lang/char"
 
 pub class CharBuffer {

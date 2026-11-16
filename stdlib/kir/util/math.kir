@@ -1,6 +1,6 @@
 pkg kir.util
 
-imp "kir/lang/float"
+imp "kir/lang/types"
 imp "kir/util/exception"
 
 pub let PI: float = 3.141592653589793

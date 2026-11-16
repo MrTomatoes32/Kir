@@ -1,7 +1,7 @@
 pkg kir.lang
 
 imp "kir/lang/string"
-imp "kir/lang/int"
+imp "kir/lang/types"
 imp "kir/lang/char"
 
 pub class StringBuffer {

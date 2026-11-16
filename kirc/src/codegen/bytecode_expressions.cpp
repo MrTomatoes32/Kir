@@ -1822,56 +1822,171 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
         );
     }
 
+    if (
+        expression.operatorType != LogicalOperator::And &&
+        expression.operatorType != LogicalOperator::Or
+    ) {
+        BytecodeError::error(
+            DiagnosticKind::InvalidLogicalOperation,
+            "Unsupported logical operator"
+        );
+    }
+
     const std::uint8_t left =
-        generateExpression(*expression.left);
+        generateExpression(
+            *expression.left
+        );
 
     const ConditionFacts leftFacts =
-        collectConditionFacts(*expression.left);
+        collectConditionFacts(
+            *expression.left
+        );
 
-    smartCastScopes.emplace_back();
+    const std::uint8_t result =
+        allocateRegister();
 
     if (
         expression.operatorType ==
         LogicalOperator::And
     ) {
-        applySmartCastFacts(leftFacts.whenTrue);
-    }
-    else {
-        applySmartCastFacts(leftFacts.whenFalse);
+        const std::size_t jumpIfFalse =
+            bytecode.instructions.size();
+
+        bytecode.instructions.push_back({
+            OpCode::JUMP_IF_FALSE,
+            0,
+            left,
+            0,
+            0
+        });
+
+        smartCastScopes.emplace_back();
+
+        applySmartCastFacts(
+            leftFacts.whenTrue
+        );
+
+        const std::uint8_t right =
+            generateExpression(
+                *expression.right
+            );
+
+        smartCastScopes.pop_back();
+
+        bytecode.instructions.push_back({
+            OpCode::MOVE,
+            result,
+            right
+        });
+
+        const std::size_t jumpToEnd =
+            bytecode.instructions.size();
+
+        bytecode.instructions.push_back({
+            OpCode::JUMP,
+            0,
+            0,
+            0,
+            0
+        });
+
+        const std::size_t falseTarget =
+            bytecode.instructions.size();
+
+        const std::uint16_t falseConstant =
+            bytecode.constantPool.add(false);
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            result,
+            0,
+            0,
+            falseConstant
+        });
+
+        const std::size_t end =
+            bytecode.instructions.size();
+
+        bytecode.instructions[jumpIfFalse].operand =
+            instructionAddress(
+                falseTarget
+            );
+
+        bytecode.instructions[jumpToEnd].operand =
+            instructionAddress(
+                end
+            );
+
+        return result;
     }
 
+    const std::size_t jumpIfFalse =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP_IF_FALSE,
+        0,
+        left,
+        0,
+        0
+    });
+
+    const std::uint16_t trueConstant =
+        bytecode.constantPool.add(true);
+
+    bytecode.instructions.push_back({
+        OpCode::LOAD_CONST,
+        result,
+        0,
+        0,
+        trueConstant
+    });
+
+    const std::size_t jumpToEnd =
+        bytecode.instructions.size();
+
+    bytecode.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        0
+    });
+
+    const std::size_t rightTarget =
+        bytecode.instructions.size();
+
+    bytecode.instructions[jumpIfFalse].operand =
+        instructionAddress(
+            rightTarget
+        );
+
+    smartCastScopes.emplace_back();
+
+    applySmartCastFacts(
+        leftFacts.whenFalse
+    );
+
     const std::uint8_t right =
-        generateExpression(*expression.right);
+        generateExpression(
+            *expression.right
+        );
 
     smartCastScopes.pop_back();
 
-    const std::uint8_t result =
-        allocateRegister();
-
-    OpCode opcode;
-
-    switch (expression.operatorType) {
-        case LogicalOperator::And:
-            opcode = OpCode::AND;
-            break;
-
-        case LogicalOperator::Or:
-            opcode = OpCode::OR;
-            break;
-
-        default:
-            BytecodeError::error(
-                DiagnosticKind::InvalidLogicalOperation,
-                "Unsupported logical operator"
-            );
-    }
-
     bytecode.instructions.push_back({
-        opcode,
+        OpCode::MOVE,
         result,
-        left,
         right
     });
+
+    const std::size_t end =
+        bytecode.instructions.size();
+
+    bytecode.instructions[jumpToEnd].operand =
+        instructionAddress(
+            end
+        );
 
     return result;
 }

@@ -1,0 +1,125 @@
+pkg kir.lang
+
+pub extern fun byteParse(value: string): byte
+pub extern fun byteIsValid(value: string): bool
+pub extern fun byteToString(value: byte): string
+
+pub extern fun byteParseRadix(value: string, radix: int): byte
+pub extern fun byteToRadixString(value: byte, radix: int): string
+
+pub extern fun floatParse(value: string): float
+pub extern fun floatIsValid(value: string): bool
+pub extern fun floatToString(value: float): string
+
+pub extern fun intParse(value: string): int
+pub extern fun intIsValid(value: string): bool
+pub extern fun intToString(value: int): string
+
+pub extern fun intParseRadix(value: string, radix: int): int
+pub extern fun intToRadixString(value: int, radix: int): string
+
+pub extern fun longParse(value: string): long
+pub extern fun longIsValid(value: string): bool
+pub extern fun longToString(value: long): string
+
+pub extern fun longParseRadix(value: string, radix: int): long
+pub extern fun longToRadixString(value: long, radix: int): string
+
+pub extern fun shortParse(value: string): short
+pub extern fun shortIsValid(value: string): bool
+pub extern fun shortToString(value: short): string
+
+pub extern fun shortParseRadix(value: string, radix: int): short
+pub extern fun shortToRadixString(value: short, radix: int): string
+
+pub fun parseByte(value: string): byte {
+return byteParse(value)
+}
+
+pub fun isValidByte(value: string): bool {
+return byteIsValid(value)
+}
+
+pub fun toString(value: byte): string {
+return byteToString(value)
+}
+
+pub fun parseByteRadix(value: string, radix: int): byte {
+return byteParseRadix(value, radix)
+}
+
+pub fun toRadixString(value: byte, radix: int): string {
+return byteToRadixString(value, radix)
+}
+
+pub fun parseFloat(value: string): float {
+    return floatParse(value)
+}
+
+pub fun isValidFloat(value: string): bool {
+    return floatIsValid(value)
+}
+
+pub fun toString(value: float): string {
+    return floatToString(value)
+}
+
+pub fun parseInt(value: string): int {
+return intParse(value)
+}
+
+pub fun isValidInt(value: string): bool {
+return intIsValid(value)
+}
+
+pub fun toString(value: int): string {
+return intToString(value)
+}
+
+pub fun parseIntRadix(value: string, radix: int): int {
+return intParseRadix(value, radix)
+}
+
+pub fun toRadixString(value: int, radix: int): string {
+return intToRadixString(value, radix)
+}
+
+pub fun parseLong(value: string): long {
+    return longParse(value)
+}
+
+pub fun isValidLong(value: string): bool {
+    return longIsValid(value)
+}
+
+pub fun toString(value: long): string {
+    return longToString(value)
+}
+
+pub fun parseLongRadix(value: string, radix: int): long {
+    return longParseRadix(value, radix)
+}
+
+pub fun toRadixString(value: long, radix: int): string {
+    return longToRadixString(value, radix)
+}
+
+pub fun parseShort(value: string): short {
+    return shortParse(value)
+}
+
+pub fun isValidShort(value: string): bool {
+    return shortIsValid(value)
+}
+
+pub fun toString(value: short): string {
+    return shortToString(value)
+}
+
+pub fun parseShortRadix(value: string, radix: int): short {
+    return shortParseRadix(value, radix)
+}
+
+pub fun toRadixString(value: short, radix: int): string {
+    return shortToRadixString(value, radix)
+}
