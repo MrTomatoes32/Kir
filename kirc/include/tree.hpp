@@ -35,6 +35,12 @@ struct Type {
 
     std::shared_ptr<Type> elementType;
     std::vector<Type> genericArguments;
+
+    bool isFunction = false;
+
+    std::vector<Type> parameterTypes;
+
+    std::shared_ptr<Type> returnType;
 };
 
 enum class Visibility {

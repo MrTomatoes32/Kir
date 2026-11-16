@@ -10915,24 +10915,60 @@ bool TypeChecker::sameType(
     const Type& right
 ) {
     if (
+        left.isFunction !=
+        right.isFunction
+    ) {
+        return false;
+    }
+
+    if (
         left.valueType !=
-        right.valueType
-    ) {
-        return false;
-    }
-
-    if (
+        right.valueType ||
         left.nullable !=
-        right.nullable
-    ) {
-        return false;
-    }
-
-    if (
+        right.nullable ||
         left.isArray !=
         right.isArray
     ) {
         return false;
+    }
+
+    if (left.isFunction) {
+        if (
+            left.parameterTypes.size() !=
+            right.parameterTypes.size()
+        ) {
+            return false;
+        }
+
+        if (
+            left.returnType == nullptr ||
+            right.returnType == nullptr
+        ) {
+            return (
+                left.returnType ==
+                right.returnType
+            );
+        }
+
+        for (
+            std::size_t i = 0;
+            i < left.parameterTypes.size();
+            ++i
+        ) {
+            if (
+                !sameType(
+                    left.parameterTypes[i],
+                    right.parameterTypes[i]
+                )
+            ) {
+                return false;
+            }
+        }
+
+        return sameType(
+            *left.returnType,
+            *right.returnType
+        );
     }
 
     if (left.isArray) {
@@ -10971,47 +11007,36 @@ bool TypeChecker::sameType(
                     : right.className;
 
             if (
-                leftName ==
-                rightName
+                leftName != rightName ||
+                left.genericArguments.size() !=
+                right.genericArguments.size()
+            ) {
+                return false;
+            }
+
+            for (
+                std::size_t i = 0;
+                i < left.genericArguments.size();
+                ++i
             ) {
                 if (
-                    left.genericArguments.size() !=
-                    right.genericArguments.size()
+                    !sameType(
+                        left.genericArguments[i],
+                        right.genericArguments[i]
+                    )
                 ) {
                     return false;
                 }
-
-                for (
-                    std::size_t i = 0;
-                    i < left.genericArguments.size();
-                    ++i
-                ) {
-                    if (
-                        !sameType(
-                            left.genericArguments[i],
-                            right.genericArguments[i]
-                        )
-                    ) {
-                        return false;
-                    }
-                }
-
-                return true;
             }
 
-            return false;
+            return true;
         }
 
         if (
             left.className !=
-            right.className
-        ) {
-            return false;
-        }
-
-        if (
+                right.className ||
             left.genericArguments.size() !=
-            right.genericArguments.size()
+                right.genericArguments.size()
         ) {
             return false;
         }
@@ -11174,6 +11199,37 @@ bool TypeChecker::isByteLiteralInRange(
 std::string TypeChecker::typeName(
     const Type& type
 ) {
+    if (type.isFunction) {
+        std::string name = "(";
+
+        for (
+            std::size_t i = 0;
+            i < type.parameterTypes.size();
+            ++i
+        ) {
+            if (i != 0) {
+                name += ", ";
+            }
+
+            name += typeName(
+                type.parameterTypes[i]
+            );
+        }
+
+        name += ")";
+
+        if (type.returnType != nullptr) {
+            name += ": ";
+            name += typeName(*type.returnType);
+        }
+
+        if (type.nullable) {
+            name += '?';
+        }
+
+        return name;
+    }
+
     if (type.isArray) {
         std::string name;
 

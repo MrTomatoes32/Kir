@@ -3050,8 +3050,36 @@ Parser::parseBlock() {
 Type Parser::parseType() {
 
     Type baseType;
+    
+    if (check(TokenKind::LParen)) {
+        advance();
 
-    if (check(TokenKind::Byte)) {
+        baseType.isFunction = true;
+
+        if (!check(TokenKind::RParen)) {
+            while (true) {
+                baseType.parameterTypes.push_back(
+                    parseType()
+                );
+
+                if (!check(TokenKind::Comma)) {
+                    break;
+                }
+
+                advance();
+            }
+        }
+
+        expect(TokenKind::RParen);
+
+        expect(TokenKind::Colon);
+
+        baseType.returnType =
+            std::make_shared<Type>(
+                parseType()
+            );
+    }
+    else if (check(TokenKind::Byte)) {
 
         baseType.valueType =
             ValueType::Byte;
