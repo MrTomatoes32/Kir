@@ -3791,6 +3791,67 @@ BytecodeGenerator::expressionInfo(
                     value->name
                 );
 
+            const FunctionDeclaration*                   selectedFunction =
+                    nullptr;
+
+            for (
+                const auto& [key, function] :
+                functionDeclarations
+            ) {
+                (void)key;
+
+                if (
+                    function == nullptr ||
+                    function->name != value->name
+                ) {
+                    continue;
+                }
+
+                if (
+                    selectedFunction != nullptr
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::AmbiguousOverload,
+                        "Ambiguous function reference '" +
+                        value->name +
+                        "'"
+                    );
+                }
+
+                selectedFunction =
+                    function;
+            }
+
+            if (selectedFunction != nullptr) {
+                Type functionType;
+
+                functionType.isFunction = true;
+
+                for (
+                    const auto& parameter :
+                    selectedFunction->parameters
+                ) {
+                    functionType.parameterTypes.push_back(
+                        parameter.type
+                    );
+                }
+
+                if (
+                    selectedFunction->hasReturnType
+                ) {
+                    functionType.returnType =
+                        std::make_shared<Type>(
+                            selectedFunction->returnType
+                        );
+                }
+
+                return {
+                    functionType,
+                    false,
+                    std::nullopt
+                };
+            }
+
             if (!globalIndex.has_value()) {
                 BytecodeError::error(
                     DiagnosticKind::UndefinedVariable,

@@ -57,7 +57,9 @@ enum class OpCode : std::uint8_t {
 
     PUSH_HANDLER = 0x40,
     POP_HANDLER  = 0x41,
-    THROW        = 0x42
+    THROW        = 0x42,
+    
+    CALL_INDIRECT = 0x43
 };
 
 enum class IsTargetKind : std::uint8_t {

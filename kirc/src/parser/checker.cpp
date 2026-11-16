@@ -4861,6 +4861,79 @@ TypeChecker::ExpressionInfo TypeChecker::checkIdentifier(
         }
     }
 
+    const auto functionIt =
+        functions.find(expression.name);
+
+    if (functionIt != functions.end()) {
+        const FunctionDeclaration* selected =
+            nullptr;
+
+        for (const FunctionInfo& info : functionIt->second) {
+            const FunctionDeclaration* function =
+                info.declaration;
+
+            if (
+                function == nullptr ||
+                !function->ownerClass.empty() ||
+                function->isExtern ||
+                !function->genericParameters.empty()
+            ) {
+                continue;
+            }
+
+            if (
+                !canAccess(
+                    function->visibility,
+                    info.location.packageName,
+                    info.location.moduleName,
+                    nullptr
+                )
+            ) {
+                continue;
+            }
+
+            if (selected != nullptr) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Cannot use overloaded function '" +
+                        expression.name +
+                        "' as a value"
+                );
+            }
+
+            selected = function;
+        }
+
+        if (selected != nullptr) {
+            Type functionType;
+            functionType.isFunction = true;
+
+            for (
+                const FunctionParameter& parameter :
+                selected->parameters
+            ) {
+                functionType.parameterTypes.push_back(
+                    resolveType(parameter.type)
+                );
+            }
+
+            if (selected->hasReturnType) {
+                functionType.returnType =
+                    std::make_shared<Type>(
+                        resolveType(selected->returnType)
+                    );
+            }
+
+            return {
+                functionType,
+                false,
+                std::nullopt
+            };
+        }
+    }
+
     const VariableDeclaration& global =
         lookupGlobalVariable(
             expression.name
@@ -6878,260 +6951,307 @@ TypeChecker::checkCallExpression(
         );
     }
 
+    bool isLocalFunctionVariable = false;
+
     if (
         const auto* identifier =
             dynamic_cast<const Identifier*>(
                 expression.callee.get()
             )
     ) {
-        if (binaryModuleGraph != nullptr) {
-            for (
-                const auto& [modulePath, binaryModule] :
-                *binaryModuleGraph
+        for (
+            auto scope = scopes.rbegin();
+            scope != scopes.rend();
+            ++scope
+        ) {
+            if (
+                scope->find(identifier->name) !=
+                scope->end()
             ) {
-                (void)modulePath;
+                isLocalFunctionVariable = true;
+                break;
+            }
+        }
+    }
 
-                if (!currentImports.contains(binaryModule.moduleName)) {
-                    continue;
-                }
+    if (!isLocalFunctionVariable) {
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    expression.callee.get()
+                )
+        ) {
+            if (binaryModuleGraph != nullptr) {
+                for (
+                    const auto& [modulePath, binaryModule] :
+                    *binaryModuleGraph
+                ) {
+                    (void)modulePath;
 
-                bool hasMatchingFunction = false;
-
-                for (const ::FunctionInfo& candidate : binaryModule.functions) {
-                    if (candidate.name != identifier->name ||
-                        candidate.parameterTypes.size() != arguments.size()) {
+                    if (
+                        !currentImports.contains(
+                            binaryModule.moduleName
+                        )
+                    ) {
                         continue;
                     }
 
-                    bool matches = true;
+                    bool hasMatchingFunction = false;
 
-                    for (std::size_t i = 0; i < arguments.size(); ++i) {
-                        if (!isAssignable(candidate.parameterTypes[i], arguments[i])) {
-                            matches = false;
+                    for (
+                        const ::FunctionInfo& candidate :
+                        binaryModule.functions
+                    ) {
+                        if (
+                            candidate.name != identifier->name ||
+                            candidate.parameterTypes.size() !=
+                                arguments.size()
+                        ) {
+                            continue;
+                        }
+
+                        bool matches = true;
+
+                        for (
+                            std::size_t i = 0;
+                            i < arguments.size();
+                            ++i
+                        ) {
+                            if (
+                                !isAssignable(
+                                    candidate.parameterTypes[i],
+                                    arguments[i]
+                                )
+                            ) {
+                                matches = false;
+                                break;
+                            }
+                        }
+
+                        if (matches) {
+                            hasMatchingFunction = true;
                             break;
                         }
                     }
 
-                    if (matches) {
-                        hasMatchingFunction = true;
-                        break;
+                    if (hasMatchingFunction) {
+                        if (
+                            !expression.typeArguments.empty()
+                        ) {
+                            throw CompilerError(
+                                DiagnosticKind::TypeMismatch,
+                                0,
+                                0,
+                                std::string("Type error: ") + (
+                                    "Generic calls to binary modules are not supported"
+                                )
+                            );
+                        }
+
+                        const ::FunctionInfo& binaryFunction =
+                            resolveBinaryFunction(
+                                identifier->name,
+                                arguments,
+                                binaryModule.moduleName
+                            );
+
+                        if (!binaryFunction.hasReturnType) {
+                            throw CompilerError(
+                                DiagnosticKind::TypeMismatch,
+                                0,
+                                0,
+                                std::string("Type error: ") + (
+                                    "Function '" +
+                                    binaryFunction.name +
+                                    "' has no return type and cannot be used as an expression"
+                                )
+                            );
+                        }
+
+                        return {
+                            binaryFunction.returnType,
+                            false,
+                            std::nullopt
+                        };
                     }
-                }
-
-                if (hasMatchingFunction) {
-                    if (!expression.typeArguments.empty()) {
-                        throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Generic calls to binary modules are not supported"
-            )
-        );
-                    }
-
-                    const ::FunctionInfo& binaryFunction =
-                        resolveBinaryFunction(
-                            identifier->name,
-                            arguments,
-                            binaryModule.moduleName
-                        );
-
-                    if (!binaryFunction.hasReturnType) {
-                        throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Function '" + binaryFunction.name +
-                            "' has no return type and cannot be used as an expression"
-            )
-        );
-                    }
-
-                    return {
-                        binaryFunction.returnType,
-                        false,
-                        std::nullopt
-                    };
                 }
             }
-        }
 
-        const FunctionDeclaration& function =
-            resolveFunction(
-                identifier->name,
-                arguments,
-                expression.typeArguments
-            );
+            const FunctionDeclaration& function =
+                resolveFunction(
+                    identifier->name,
+                    arguments,
+                    expression.typeArguments
+                );
 
-        if (
-            !expression.typeArguments.empty()
-        ) {
             if (
-                function.genericParameters.size() !=
-                expression.typeArguments.size()
+                !expression.typeArguments.empty()
+            ) {
+                if (
+                    function.genericParameters.size() !=
+                    expression.typeArguments.size()
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Wrong number of type arguments for function '" +
+                            function.name +
+                            "'"
+                        )
+                    );
+                }
+
+                for (
+                    const Type& typeArgument :
+                    expression.typeArguments
+                ) {
+                    validateType(
+                        typeArgument
+                    );
+                }
+            }
+            else if (
+                !function.genericParameters.empty()
             ) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Wrong number of type arguments for function '" +
-                    function.name +
-                    "'"
-            )
-        );
-            }
-
-            for (
-                const Type& typeArgument :
-                expression.typeArguments
-            ) {
-                validateType(
-                    typeArgument
-                );
-            }
-        }
-        else if (
-            !function.genericParameters.empty()
-        ) {
-            throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Generic function '" +
-                function.name +
-                "' requires explicit type arguments"
-            )
-        );
-        }
-
-        if (
-            !function.hasReturnType
-        ) {
-            throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Function '" +
-                function.name +
-                "' has no return type and cannot be used as an expression"
-            )
-        );
-        }
-
-        Type returnType =
-            function.returnType;
-
-        if (
-            !expression.typeArguments.empty()
-        ) {
-            std::unordered_map<
-                std::string,
-                Type
-            > substitutions;
-
-            for (
-                std::size_t i = 0;
-                i < function.genericParameters.size();
-                ++i
-            ) {
-                substitutions.emplace(
-                    function.genericParameters[i].name,
-                    resolveType(
-                        expression.typeArguments[i]
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Generic function '" +
+                        function.name +
+                        "' requires explicit type arguments"
                     )
                 );
             }
 
-            std::function<void(Type&)> substitute =
-                [&](Type& type) {
-                    std::string genericName;
+            if (
+                !function.hasReturnType
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Function '" +
+                        function.name +
+                        "' has no return type and cannot be used as an expression"
+                    )
+                );
+            }
 
-                    if (
-                        type.isGenericParameter
-                    ) {
-                        genericName =
-                            !type.genericParameterName.empty()
-                                ? type.genericParameterName
-                                : type.className;
-                    }
-                    else if (
-                        type.valueType ==
-                            ValueType::Object &&
-                        !type.isArray
-                    ) {
-                        genericName =
-                            type.className;
-                    }
+            Type returnType =
+                function.returnType;
 
-                    if (
-                        !genericName.empty()
-                    ) {
-                        const auto substitution =
-                            substitutions.find(
-                                genericName
-                            );
+            if (
+                !expression.typeArguments.empty()
+            ) {
+                std::unordered_map<
+                    std::string,
+                    Type
+                > substitutions;
+
+                for (
+                    std::size_t i = 0;
+                    i < function.genericParameters.size();
+                    ++i
+                ) {
+                    substitutions.emplace(
+                        function.genericParameters[i].name,
+                        resolveType(
+                            expression.typeArguments[i]
+                        )
+                    );
+                }
+
+                std::function<void(Type&)> substitute =
+                    [&](Type& type) {
+                        std::string genericName;
 
                         if (
-                            substitution !=
-                            substitutions.end()
+                            type.isGenericParameter
                         ) {
-                            Type replacement =
-                                substitution->second;
-
-                            replacement.nullable =
-                                replacement.nullable ||
-                                type.nullable;
-
-                            type =
-                                replacement;
-
-                            return;
+                            genericName =
+                                !type.genericParameterName.empty()
+                                    ? type.genericParameterName
+                                    : type.className;
                         }
-                    }
+                        else if (
+                            type.valueType ==
+                                ValueType::Object &&
+                            !type.isArray
+                        ) {
+                            genericName =
+                                type.className;
+                        }
 
-                    if (
-                        type.isArray &&
-                        type.elementType != nullptr
-                    ) {
-                        substitute(
-                            *type.elementType
-                        );
+                        if (
+                            !genericName.empty()
+                        ) {
+                            const auto substitution =
+                                substitutions.find(
+                                    genericName
+                                );
 
-                        type.valueType =
-                            type.elementType->valueType;
+                            if (
+                                substitution !=
+                                substitutions.end()
+                            ) {
+                                Type replacement =
+                                    substitution->second;
 
-                        type.className =
-                            type.elementType->className;
+                                replacement.nullable =
+                                    replacement.nullable ||
+                                    type.nullable;
 
-                        type.genericArguments =
-                            type.elementType->genericArguments;
-                    }
+                                type =
+                                    replacement;
 
-                    for (
-                        Type& genericArgument :
-                        type.genericArguments
-                    ) {
-                        substitute(
-                            genericArgument
-                        );
-                    }
-                };
+                                return;
+                            }
+                        }
 
-            substitute(
-                returnType
-            );
+                        if (
+                            type.isArray &&
+                            type.elementType != nullptr
+                        ) {
+                            substitute(
+                                *type.elementType
+                            );
+
+                            type.valueType =
+                                type.elementType->valueType;
+
+                            type.className =
+                                type.elementType->className;
+
+                            type.genericArguments =
+                                type.elementType->genericArguments;
+                        }
+
+                        for (
+                            Type& genericArgument :
+                            type.genericArguments
+                        ) {
+                            substitute(
+                                genericArgument
+                            );
+                        }
+                    };
+
+                substitute(
+                    returnType
+                );
+            }
+
+            return {
+                returnType,
+                false,
+                std::nullopt
+            };
         }
-
-        return {
-            returnType,
-            false,
-            std::nullopt
-        };
     }
 
     if (
@@ -7795,14 +7915,87 @@ TypeChecker::checkCallExpression(
         };
     }
 
-    throw CompilerError(
+    if (expression.callee == nullptr) {
+        throw CompilerError(
             DiagnosticKind::TypeMismatch,
             0,
             0,
-            std::string("Type error: ") + (
-                "Only named functions and methods can be called"
-            )
+            "Type error: Function call requires a callee"
         );
+    }
+
+    const ExpressionInfo callee =
+        checkExpression(
+            *expression.callee
+        );
+
+    if (!callee.type.isFunction) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Expression of type " +
+                typeName(callee.type) +
+                " is not callable"
+        );
+    }
+
+    if (
+        callee.type.parameterTypes.size() !=
+        arguments.size()
+    ) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Function expects " +
+                std::to_string(
+                    callee.type.parameterTypes.size()
+                ) +
+                " arguments, got " +
+                std::to_string(arguments.size())
+        );
+    }
+
+    for (
+        std::size_t i = 0;
+        i < arguments.size();
+        ++i
+    ) {
+        if (
+            !isAssignable(
+                callee.type.parameterTypes[i],
+                arguments[i]
+            )
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: Argument " +
+                    std::to_string(i + 1) +
+                    " has type " +
+                    typeName(arguments[i].type) +
+                    ", expected " +
+                    typeName(callee.type.parameterTypes[i])
+            );
+        }
+    }
+
+    if (callee.type.returnType == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Function has no return type and cannot be used as an expression"
+        );
+    }
+
+    return {
+        *callee.type.returnType,
+        false,
+        std::nullopt
+    };
 }
 
 TypeChecker::BinaryMethodResolution

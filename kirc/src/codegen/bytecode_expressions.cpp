@@ -681,6 +681,73 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
         return destination;
     }
 
+    const FunctionDeclaration* selectedFunction =
+        nullptr;
+
+    std::uint16_t selectedIndex = 0;
+
+    for (
+        const auto& [key, function] :
+        functionDeclarations
+    ) {
+        (void)key;
+
+        if (
+            function == nullptr ||
+            function->name != expression.name
+        ) {
+            continue;
+        }
+
+        const auto indexIt =
+            functionIndices.find(
+                function
+            );
+
+        if (
+            indexIt == functionIndices.end()
+        ) {
+            continue;
+        }
+
+        if (
+            selectedFunction != nullptr
+        ) {
+            BytecodeError::error(
+                DiagnosticKind::AmbiguousOverload,
+                "Ambiguous function reference '" +
+                expression.name +
+                "'"
+            );
+        }
+
+        selectedFunction =
+            function;
+
+        selectedIndex =
+            indexIt->second;
+    }
+
+    if (selectedFunction != nullptr) {
+        const std::uint8_t destination =
+            allocateRegister();
+
+        const std::uint16_t constant =
+            bytecode.constantPool.add(
+                selectedIndex
+            );
+
+        bytecode.instructions.push_back({
+            OpCode::LOAD_CONST,
+            destination,
+            0,
+            0,
+            constant
+        });
+
+        return destination;
+    }
+
     BytecodeError::error(
         DiagnosticKind::UndefinedVariable,
         "Undefined variable '" +
@@ -2337,6 +2404,129 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         >(
             expression.callee.get()
         );
+
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                expression.callee.get()
+            )
+    ) {
+        const auto variableIt =
+            variables.find(
+                identifier->name
+            );
+
+        if (
+            variableIt != variables.end() &&
+            variableIt->second.type.isFunction
+        ) {
+            const Type functionType =
+                expressionInfo(
+                    *expression.callee
+                ).type;
+
+            if (
+                functionType.parameterTypes.size() !=
+                expression.arguments.size()
+            ) {
+                BytecodeError::error(
+                    DiagnosticKind::WrongArgumentCount,
+                    "Function variable argument count mismatch"
+                );
+            }
+
+            if (
+                functionType.returnType == nullptr &&
+                !allowNoReturn
+            ) {
+                BytecodeError::error(
+                    DiagnosticKind::InvalidFunctionReturn,
+                    "Function variable has no return type"
+                );
+            }
+
+            const std::uint8_t functionRegister =
+                generateExpression(
+                    *expression.callee
+                );
+
+            std::vector<std::uint8_t> argumentRegisters;
+
+            argumentRegisters.reserve(
+                expression.arguments.size()
+            );
+
+            for (
+                std::size_t i = 0;
+                i < expression.arguments.size();
+                ++i
+            ) {
+                argumentRegisters.push_back(
+                    generateExpression(
+                        *expression.arguments[i],
+                        &functionType.parameterTypes[i]
+                    )
+                );
+            }
+
+            if (
+                argumentRegisters.size() >
+                std::numeric_limits<std::uint8_t>::max()
+            ) {
+                BytecodeError::error(
+                    DiagnosticKind::WrongArgumentCount,
+                    "Too many function arguments"
+                );
+            }
+
+            std::vector<std::uint8_t> callRegisters;
+
+            callRegisters.reserve(
+                argumentRegisters.size()
+            );
+
+            for (
+                const std::uint8_t sourceRegister :
+                argumentRegisters
+            ) {
+                const std::uint8_t destinationRegister =
+                    allocateRegister();
+
+                bytecode.instructions.push_back({
+                    OpCode::MOVE,
+                    destinationRegister,
+                    sourceRegister
+                });
+
+                callRegisters.push_back(
+                    destinationRegister
+                );
+            }
+
+            const std::uint8_t result =
+                allowNoReturn &&
+                functionType.returnType == nullptr
+                    ? 0
+                    : allocateRegister();
+
+            const std::uint8_t argumentBase =
+                callRegisters.empty()
+                    ? 0
+                    : callRegisters.front();
+
+            bytecode.instructions.push_back({
+                OpCode::CALL_INDIRECT,
+                result,
+                functionRegister,
+                argumentBase,
+                static_cast<std::uint16_t>(
+                    callRegisters.size()
+                )
+            });
+
+            return result;
+        }
+    }
 
     bool isImportedCall = false;
 

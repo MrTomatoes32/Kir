@@ -2783,6 +2783,117 @@ void VM::run(
             continue;
         }
 
+        if (
+            instruction.opcode ==
+            OpCode::CALL_INDIRECT
+        ) {
+            checkRegister(
+                frame,
+                instruction.src1,
+                "CALL_INDIRECT function"
+            );
+
+            const auto* functionIndex =
+                std::get_if<std::uint16_t>(
+                    &frame.registers[
+                        instruction.src1
+                    ]
+                );
+
+            if (functionIndex == nullptr) {
+                throw std::runtime_error(
+                    "CALL_INDIRECT requires a function reference"
+                );
+            }
+
+            const FunctionInfo& function =
+                getFunction(
+                    *functionIndex
+                );
+
+            if (
+                instruction.operand !=
+                function.parameterCount
+            ) {
+                throw std::runtime_error(
+                    "Function argument count mismatch"
+                );
+            }
+
+            if (
+                function.isExtern
+            ) {
+                throw std::runtime_error(
+                    "CALL_INDIRECT does not support extern functions"
+                );
+            }
+
+            if (
+                function.address >=
+                bytecode.instructions.size()
+            ) {
+                throw std::runtime_error(
+                    "Function address out of range"
+                );
+            }
+
+            if (
+                instruction.operand > 0 &&
+                static_cast<std::size_t>(
+                    instruction.src2
+                ) +
+                instruction.operand >
+                frame.registers.size()
+            ) {
+                throw std::runtime_error(
+                    "Function argument register out of range"
+                );
+            }
+
+            checkRegister(
+                frame,
+                instruction.dst,
+                "CALL_INDIRECT destination"
+            );
+
+            Frame newFrame;
+
+            newFrame.registers.resize(
+                function.registerCount
+            );
+
+            newFrame.instructionPointer =
+                function.address;
+
+            newFrame.returnInstructionPointer =
+                frame.instructionPointer + 1;
+
+            newFrame.returnRegister =
+                instruction.dst;
+
+            newFrame.hasCaller = true;
+
+            newFrame.returnsValue =
+                function.hasReturnType;
+
+            for (
+                std::size_t i = 0;
+                i < function.parameterCount;
+                ++i
+            ) {
+                newFrame.registers[i] =
+                    frame.registers[
+                        instruction.src2 + i
+                    ];
+            }
+
+            callStack.push_back(
+                std::move(newFrame)
+            );
+
+            continue;
+        }
+
         if (instruction.opcode == OpCode::RETURN) {
             checkRegister(
                 frame,
@@ -5071,6 +5182,7 @@ void VM::execute(
         case OpCode::JUMP:
         case OpCode::JUMP_IF_FALSE:
         case OpCode::CALL:
+        case OpCode::CALL_INDIRECT:
         case OpCode::HALT:
             break;
 
