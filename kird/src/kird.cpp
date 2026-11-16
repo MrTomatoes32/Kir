@@ -193,6 +193,7 @@ std::string opcodeName(OpCode opcode) {
         case OpCode::JUMP:           return "JUMP";
         case OpCode::JUMP_IF_FALSE:  return "JUMP_IF_FALSE";
         case OpCode::CALL:           return "CALL";
+        case OpCode::CALL_INDIRECT:  return "CALL_INDIRECT";
         case OpCode::HALT:           return "HALT";
         case OpCode::NEW_OBJECT:     return "NEW_OBJECT";
         case OpCode::GET_FIELD:      return "GET_FIELD";
@@ -786,6 +787,45 @@ void printInstructions(const Bytecode& bytecode) {
                         << " ; <invalid IS target kind>";
                 }
             } else if (
+                instruction.opcode == OpCode::CALL_INDIRECT
+            ) {
+                const unsigned int functionRegister =
+                    instruction.src1;
+
+                const unsigned int firstRegister =
+                    instruction.src2;
+
+                const unsigned int argumentCount =
+                    instruction.operand;
+
+                std::cout
+                    << " function=r" << functionRegister
+                    << '(';
+
+                for (
+                    unsigned int i = 0;
+                    i < argumentCount;
+                    ++i
+                ) {
+                    if (i != 0) {
+                        std::cout << ", ";
+                    }
+
+                    std::cout << 'r' << (firstRegister + i);
+                }
+
+                std::cout
+                    << ") -> r"
+                    << static_cast<unsigned int>(
+                        instruction.dst
+                    );
+
+                if (firstRegister + argumentCount > 256) {
+                    std::cout
+                        << " ; warning: argument register range "
+                        << "exceeds the byte-sized register index";
+                }
+            } else if (
                 instruction.opcode == OpCode::JUMP ||
                 instruction.opcode == OpCode::JUMP_IF_FALSE ||
                 instruction.opcode == OpCode::PUSH_HANDLER
@@ -966,6 +1006,23 @@ int checkFile(const std::string& filePath) {
                         std::to_string(target.parameterCount) +
                         " argument(s), got " +
                         std::to_string(argumentCount)
+                    );
+                }
+
+                break;
+            }
+
+            case OpCode::CALL_INDIRECT: {
+                const unsigned int firstRegister =
+                    instruction.src2;
+
+                const unsigned int argumentCount =
+                    instruction.operand;
+
+                if (firstRegister + argumentCount > 256) {
+                    errors.push_back(
+                        location +
+                        "indirect call argument register range exceeds r255"
                     );
                 }
 
