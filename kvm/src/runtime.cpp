@@ -20,6 +20,7 @@ void registerRuntimeObject(Runtime& runtime);
 void registerRuntimeRandom(Runtime& runtime);
 void registerRuntimeTime(Runtime& runtime);
 void registerRuntimeDate(Runtime& runtime);
+void registerRuntimeThread(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -39,6 +40,7 @@ Runtime::Runtime() {
     registerRuntimeRandom(*this);
     registerRuntimeTime(*this);
     registerRuntimeDate(*this);
+    registerRuntimeThread(*this);
 }
 
 RegisterValue Runtime::invoke(

@@ -1,0 +1,105 @@
+pkg kir.os
+
+pub extern fun kvmThreadStart(function: (): int): uint
+pub extern fun kvmThreadStartInt(function: (int): int, argument: int): uint
+pub extern fun kvmThreadStartLong(function: (long): int, argument: long): uint
+pub extern fun kvmThreadStartUInt(function: (uint): int, argument: uint): uint
+pub extern fun kvmThreadStartULong(function: (ulong): int, argument: ulong): uint
+pub extern fun kvmThreadStartFloat(function: (float): int, argument: float): uint
+pub extern fun kvmThreadStartBool(function: (bool): int, argument: bool): uint
+pub extern fun kvmThreadStartChar(function: (char): int, argument: char): uint
+pub extern fun kvmThreadStartString(function: (string): int, argument: string): uint
+
+pub extern fun kvmThreadStartInt2(function: (int, int): int, first: int, second: int): uint
+pub extern fun kvmThreadStartInt3(function: (int, int, int): int, first: int, second: int, third: int): uint
+pub extern fun kvmThreadStartInt4(function: (int, int, int, int): int, first: int, second: int, third: int, fourth: int): uint
+
+pub extern fun kvmThreadJoin(threadId: uint)
+pub extern fun kvmThreadDetach(threadId: uint)
+pub extern fun kvmThreadIsAlive(threadId: uint): bool
+pub extern fun kvmThreadIsFinished(threadId: uint): bool
+
+pub extern fun kvmThreadSleep(milliseconds: int)
+pub extern fun kvmThreadSleepMicros(microseconds: long)
+pub extern fun kvmThreadYield()
+pub extern fun kvmThreadHardwareConcurrency(): uint
+
+pub fun threadStart(function: (): int): uint {
+    return kvmThreadStart(function)
+}
+
+pub fun threadStartInt(function: (int): int, argument: int): uint {
+    return kvmThreadStartInt(function, argument)
+}
+
+pub fun threadStartLong(function: (long): int, argument: long): uint {
+    return kvmThreadStartLong(function, argument)
+}
+
+pub fun threadStartUInt(function: (uint): int, argument: uint): uint {
+    return kvmThreadStartUInt(function, argument)
+}
+
+pub fun threadStartULong(function: (ulong): int, argument: ulong): uint {
+    return kvmThreadStartULong(function, argument)
+}
+
+pub fun threadStartFloat(function: (float): int, argument: float): uint {
+    return kvmThreadStartFloat(function, argument)
+}
+
+pub fun threadStartBool(function: (bool): int, argument: bool): uint {
+    return kvmThreadStartBool(function, argument)
+}
+
+pub fun threadStartChar(function: (char): int, argument: char): uint {
+    return kvmThreadStartChar(function, argument)
+}
+
+pub fun threadStartString(function: (string): int, argument: string): uint {
+    return kvmThreadStartString(function, argument)
+}
+
+pub fun threadStartInt2(function: (int, int): int, first: int, second: int): uint {
+    return kvmThreadStartInt2(function, first, second)
+}
+
+pub fun threadStartInt3(function: (int, int, int): int, first: int, second: int, third: int): uint {
+    return kvmThreadStartInt3(function, first, second, third)
+}
+
+pub fun threadStartInt4(function: (int, int, int, int): int, first: int, second: int, third: int, fourth: int): uint {
+    return kvmThreadStartInt4(function, first, second, third, fourth)
+}
+
+pub fun threadJoin(threadId: uint) {
+    kvmThreadJoin(threadId)
+}
+
+pub fun threadDetach(threadId: uint) {
+    kvmThreadDetach(threadId)
+}
+
+pub fun threadIsAlive(threadId: uint): bool {
+    return kvmThreadIsAlive(threadId)
+}
+
+pub fun threadIsFinished(threadId: uint): bool {
+    return kvmThreadIsFinished(threadId)
+}
+
+pub fun threadSleep(milliseconds: int) {
+    kvmThreadSleep(milliseconds)
+}
+
+pub fun threadSleepMicros(microseconds: long) {
+    kvmThreadSleepMicros(microseconds)
+}
+
+pub fun threadYield() {
+    kvmThreadYield()
+}
+
+pub fun threadHardwareConcurrency(): uint {
+    return kvmThreadHardwareConcurrency()
+}
