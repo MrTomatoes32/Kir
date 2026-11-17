@@ -2,13 +2,20 @@
 
 #include <ffi.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cstdint>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -2403,10 +2410,367 @@ bool VM::executeExceptionInstruction(
     }
 }
 
+VM::~VM() {
+    std::vector<std::shared_ptr<ThreadState>> activeThreads;
+
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+
+        for (const auto& entry : threads) {
+            activeThreads.push_back(entry.second);
+        }
+
+        threads.clear();
+    }
+
+    for (const std::shared_ptr<ThreadState>& state : activeThreads) {
+        if (!state) {
+            continue;
+        }
+
+        std::lock_guard<std::mutex> lock(state->mutex);
+
+        if (state->worker.joinable()) {
+            try {
+                state->worker.join();
+            }
+            catch (...) {
+                try {
+                    state->worker.detach();
+                }
+                catch (...) {
+                }
+            }
+        }
+    }
+}
+
+std::uint32_t VM::startThread(
+    std::uint16_t functionIndex,
+    const std::vector<RegisterValue>& arguments
+) {
+    if (activeBytecode == nullptr) {
+        throw std::runtime_error(
+            "Cannot start a thread outside VM execution"
+        );
+    }
+
+    if (functionIndex >= activeBytecode->functions.size()) {
+        throw std::runtime_error(
+            "Thread function index out of range"
+        );
+    }
+
+    const FunctionInfo& function =
+        activeBytecode->functions[functionIndex];
+
+    if (function.isExtern) {
+        throw std::runtime_error(
+            "Cannot start an extern function as a thread"
+        );
+    }
+
+    if (arguments.size() != function.parameterCount) {
+        throw std::runtime_error(
+            "Thread function argument count mismatch"
+        );
+    }
+
+    if (function.registerCount == 0) {
+        throw std::runtime_error(
+            "Thread function has zero registers"
+        );
+    }
+
+    if (function.parameterCount > function.registerCount) {
+        throw std::runtime_error(
+            "Thread function parameter count exceeds register count"
+        );
+    }
+
+    if (function.address >= activeBytecode->instructions.size()) {
+        throw std::runtime_error(
+            "Thread function address out of range"
+        );
+    }
+
+    for (const RegisterValue& argument : arguments) {
+        if (
+            std::holds_alternative<ObjectReference>(argument) ||
+            std::holds_alternative<ArrayReference>(argument)
+        ) {
+            throw std::runtime_error(
+                "Thread arguments cannot contain object or array references"
+            );
+        }
+    }
+
+    auto bytecodeCopy =
+        std::make_shared<Bytecode>(*activeBytecode);
+
+    auto state =
+        std::make_shared<ThreadState>();
+
+    std::uint32_t threadId = 0;
+
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+
+        if (threads.size() >=
+            static_cast<std::size_t>(
+                std::numeric_limits<std::uint32_t>::max()
+            )) {
+            throw std::runtime_error(
+                "VM thread handle limit exceeded"
+            );
+        }
+
+        do {
+            threadId = nextThreadId++;
+
+            if (nextThreadId == 0) {
+                nextThreadId = 1;
+            }
+        } while (
+            threadId == 0 ||
+            threads.find(threadId) != threads.end()
+        );
+
+        threads.emplace(threadId, state);
+    }
+
+    try {
+        const unsigned int workerWordSizeBits = wordSizeBits;
+        const std::size_t workerGcThreshold = gcThreshold;
+        const bool workerGcStress = gcStress;
+
+        state->worker = std::thread(
+            [state,
+             bytecodeCopy,
+             functionIndex,
+             arguments,
+             workerWordSizeBits,
+             workerGcThreshold,
+             workerGcStress]() {
+                try {
+                    VM worker(
+                        workerWordSizeBits,
+                        workerGcThreshold,
+                        workerGcStress
+                    );
+
+                    worker.runFunction(
+                        *bytecodeCopy,
+                        functionIndex,
+                        arguments
+                    );
+                }
+                catch (...) {
+                    state->error = std::current_exception();
+                }
+
+                state->finished.store(
+                    true,
+                    std::memory_order_release
+                );
+            }
+        );
+    }
+    catch (...) {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+        threads.erase(threadId);
+        throw;
+    }
+
+    return threadId;
+}
+
+void VM::joinThread(
+    std::uint32_t threadId
+) {
+    std::shared_ptr<ThreadState> state;
+
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+
+        const auto iterator = threads.find(threadId);
+
+        if (iterator == threads.end()) {
+            throw std::runtime_error(
+                "Unknown VM thread handle"
+            );
+        }
+
+        state = iterator->second;
+    }
+
+    std::lock_guard<std::mutex> lock(state->mutex);
+
+    if (state->detached) {
+        throw std::runtime_error(
+            "Cannot join a detached VM thread"
+        );
+    }
+
+    if (!state->joined) {
+        if (state->worker.joinable()) {
+            state->worker.join();
+        }
+
+        state->joined = true;
+    }
+
+    if (state->error) {
+        std::rethrow_exception(state->error);
+    }
+}
+
+void VM::detachThread(
+    std::uint32_t threadId
+) {
+    std::shared_ptr<ThreadState> state;
+
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+
+        const auto iterator = threads.find(threadId);
+
+        if (iterator == threads.end()) {
+            throw std::runtime_error(
+                "Unknown VM thread handle"
+            );
+        }
+
+        state = iterator->second;
+
+        std::lock_guard<std::mutex> stateLock(state->mutex);
+
+        if (state->joined) {
+            throw std::runtime_error(
+                "Cannot detach an already joined VM thread"
+            );
+        }
+
+        if (state->detached) {
+            throw std::runtime_error(
+                "VM thread is already detached"
+            );
+        }
+
+        if (state->worker.joinable()) {
+            state->worker.detach();
+        }
+
+        state->detached = true;
+        threads.erase(iterator);
+    }
+}
+
+bool VM::isThreadAlive(
+    std::uint32_t threadId
+) const {
+    std::shared_ptr<ThreadState> state;
+
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+
+        const auto iterator = threads.find(threadId);
+
+        if (iterator == threads.end()) {
+            throw std::runtime_error(
+                "Unknown VM thread handle"
+            );
+        }
+
+        state = iterator->second;
+    }
+
+    return !state->finished.load(
+        std::memory_order_acquire
+    );
+}
+
+bool VM::isThreadFinished(
+    std::uint32_t threadId
+) const {
+    std::shared_ptr<ThreadState> state;
+
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+
+        const auto iterator = threads.find(threadId);
+
+        if (iterator == threads.end()) {
+            throw std::runtime_error(
+                "Unknown VM thread handle"
+            );
+        }
+
+        state = iterator->second;
+    }
+
+    return state->finished.load(
+        std::memory_order_acquire
+    );
+}
+
 void VM::run(
     const Bytecode& bytecode,
     const std::vector<std::string>& arguments
 ) {
+    runInternal(
+        bytecode,
+        arguments,
+        false,
+        0,
+        {}
+    );
+}
+
+void VM::runFunction(
+    const Bytecode& bytecode,
+    std::uint16_t functionIndex,
+    const std::vector<RegisterValue>& arguments
+) {
+    runInternal(
+        bytecode,
+        {},
+        true,
+        functionIndex,
+        arguments
+    );
+}
+
+void VM::runInternal(
+    const Bytecode& bytecode,
+    const std::vector<std::string>& arguments,
+    bool functionEntry,
+    std::uint16_t functionIndex,
+    const std::vector<RegisterValue>& functionArguments
+) {
+    struct ActiveBytecodeGuard {
+        VM& vm;
+        const Bytecode* previous;
+
+        ActiveBytecodeGuard(
+            VM& target,
+            const Bytecode* current
+        )
+            : vm(target),
+              previous(target.activeBytecode) {
+            vm.activeBytecode = current;
+        }
+
+        ~ActiveBytecodeGuard() {
+            vm.activeBytecode = previous;
+        }
+    };
+
+    ActiveBytecodeGuard activeBytecodeGuard(
+        *this,
+        &bytecode
+    );
+
     constantPool =
         bytecode.constantPool;
 
@@ -2441,38 +2805,61 @@ void VM::run(
     const FunctionInfo* mainFunction =
         nullptr;
 
-    for (
-        const FunctionInfo& function :
-        functions
-    ) {
-        if (
-            function.name == "main"
-        ) {
-            if (
-                mainFunction != nullptr
-            ) {
-                throw std::runtime_error(
-                    "Multiple entry points named 'main'"
-                );
-            }
+    if (functionEntry) {
+        if (functionIndex >= functions.size()) {
+            throw std::runtime_error(
+                "Thread function index out of range"
+            );
+        }
 
-            mainFunction =
-                &function;
+        mainFunction = &functions[functionIndex];
+
+        if (mainFunction->isExtern) {
+            throw std::runtime_error(
+                "Cannot execute an extern function as a VM entry point"
+            );
+        }
+
+        if (mainFunction->parameterCount != functionArguments.size()) {
+            throw std::runtime_error(
+                "Thread function argument count mismatch"
+            );
         }
     }
+    else {
+        for (
+            const FunctionInfo& function :
+            functions
+        ) {
+            if (
+                function.name == "main"
+            ) {
+                if (
+                    mainFunction != nullptr
+                ) {
+                    throw std::runtime_error(
+                        "Multiple entry points named 'main'"
+                    );
+                }
 
-    if (mainFunction == nullptr) {
-        throw std::runtime_error(
-            "RuntimeError: entry point 'main' not found"
-        );
-    }
+                mainFunction =
+                    &function;
+            }
+        }
 
-    if (
-        mainFunction->parameterCount > 1
-    ) {
-        throw std::runtime_error(
-            "RuntimeError: entry point 'main' accepts at most one parameter"
-        );
+        if (mainFunction == nullptr) {
+            throw std::runtime_error(
+                "RuntimeError: entry point 'main' not found"
+            );
+        }
+
+        if (
+            mainFunction->parameterCount > 1
+        ) {
+            throw std::runtime_error(
+                "RuntimeError: entry point 'main' accepts at most one parameter"
+            );
+        }
     }
 
     if (
@@ -2498,7 +2885,17 @@ void VM::run(
         mainFunction->registerCount
     );
 
-    if (
+    if (functionEntry) {
+        for (
+            std::size_t i = 0;
+            i < functionArguments.size();
+            ++i
+        ) {
+            mainFrame.registers[i] =
+                functionArguments[i];
+        }
+    }
+    else if (
         mainFunction->parameterCount == 1
     ) {
         if (

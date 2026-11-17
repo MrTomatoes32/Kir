@@ -5,9 +5,15 @@
 #include "kffi.hpp"
 #include "runtime.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <unordered_map>
 #include <vector>
 
 struct ObjectInstance {
@@ -30,36 +36,65 @@ public:
         bool gcStress = false
     )
         : wordSizeBits(wordSizeBits),
+          gcThreshold(gcThreshold),
+          gcStress(gcStress),
           gc(*this) {
         gc.setThreshold(gcThreshold);
         gc.setStressMode(gcStress);
     }
 
+    ~VM();
+
+    VM(const VM&) = delete;
+    VM& operator=(const VM&) = delete;
+
     void run(
         const Bytecode& bytecode,
         const std::vector<std::string>& arguments
     );
-    
+
+    void runFunction(
+        const Bytecode& bytecode,
+        std::uint16_t functionIndex,
+        const std::vector<RegisterValue>& arguments
+    );
+
+    std::uint32_t startThread(
+        std::uint16_t functionIndex,
+        const std::vector<RegisterValue>& arguments
+    );
+
+    void joinThread(
+        std::uint32_t threadId
+    );
+
+    void detachThread(
+        std::uint32_t threadId
+    );
+
+    bool isThreadAlive(
+        std::uint32_t threadId
+    ) const;
+
+    bool isThreadFinished(
+        std::uint32_t threadId
+    ) const;
+
     const std::vector<RegisterValue>& getArrayElements(
         const ArrayReference& reference
     ) const;
-    
+
     std::string getObjectClassName(
         const ObjectReference& reference
     ) const;
 
 private:
     friend class GC;
-    
+
     struct ExceptionHandler {
         std::size_t targetInstruction = 0;
         std::uint8_t exceptionRegister = 0;
     };
-    
-    bool executeExceptionInstruction(
-        const Bytecode& bytecode,
-        const Instruction& instruction
-    );
 
     struct Frame {
         std::vector<RegisterValue> registers;
@@ -74,6 +109,19 @@ private:
 
         bool hasCaller = false;
         bool returnsValue = false;
+    };
+
+    struct ThreadState {
+        std::thread worker;
+
+        std::atomic<bool> finished{false};
+
+        std::exception_ptr error;
+
+        std::mutex mutex;
+
+        bool joined = false;
+        bool detached = false;
     };
 
     ConstantPool constantPool;
@@ -93,15 +141,43 @@ private:
     KFFI kffi;
 
     Runtime runtime;
-    
+
     unsigned int wordSizeBits;
-    
+
+    std::size_t gcThreshold;
+
+    bool gcStress;
+
+    GC gc;
+
+    const Bytecode* activeBytecode = nullptr;
+
+    mutable std::mutex threadsMutex;
+
+    std::unordered_map<
+        std::uint32_t,
+        std::shared_ptr<ThreadState>
+    > threads;
+
+    std::uint32_t nextThreadId = 1;
+
+    void runInternal(
+        const Bytecode& bytecode,
+        const std::vector<std::string>& arguments,
+        bool functionEntry,
+        std::uint16_t functionIndex,
+        const std::vector<RegisterValue>& functionArguments
+    );
+
+    bool executeExceptionInstruction(
+        const Bytecode& bytecode,
+        const Instruction& instruction
+    );
+
     void checkWordSize(
         const RegisterValue& value,
         const char* operation
     ) const;
-
-    GC gc;
 
     void checkRegister(
         const Frame& frame,
