@@ -84,6 +84,8 @@ private:
 
     struct GlobalVariableInfo {
         const VariableDeclaration* declaration = nullptr;
+        Type type;
+        Visibility visibility = Visibility::Private;
         DeclarationLocation location;
     };
 
@@ -475,7 +477,7 @@ private:
         const std::string& name
     ) const;
 
-    const VariableDeclaration& lookupGlobalVariable(
+    Type lookupGlobalVariable(
         const std::string& name
     ) const;
 

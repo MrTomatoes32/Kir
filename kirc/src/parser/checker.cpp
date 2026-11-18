@@ -651,6 +651,78 @@ void TypeChecker::prepareModules(
             moduleName
         );
     }
+
+    if (binaryModuleGraph == nullptr) {
+        return;
+    }
+
+    for (
+        const auto& [modulePath, module] :
+        *binaryModuleGraph
+    ) {
+        if (
+            modules.find(modulePath) !=
+            modules.end()
+        ) {
+            continue;
+        }
+
+        for (
+            const ::GlobalVariableInfo& global :
+            module.globals
+        ) {
+            std::string packageName =
+                std::filesystem::path(
+                    global.moduleName
+                ).parent_path().generic_string();
+
+            for (
+                char& character :
+                packageName
+            ) {
+                if (character == '/') {
+                    character = '.';
+                }
+            }
+
+            const DeclarationLocation location{
+                packageName,
+                module.moduleName
+            };
+
+            std::vector<GlobalVariableInfo>& variables =
+                globalVariables[global.name];
+
+            for (
+                const GlobalVariableInfo& existing :
+                variables
+            ) {
+                if (
+                    existing.location.packageName ==
+                    location.packageName
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Duplicate global variable declaration: " +
+                            global.name
+                        )
+                    );
+                }
+            }
+
+            variables.push_back(
+                GlobalVariableInfo{
+                    nullptr,
+                    global.type,
+                    global.visibility,
+                    location
+                }
+            );
+        }
+    }
 }
 
 void TypeChecker::prepareClassHierarchy(
@@ -1296,20 +1368,22 @@ void TypeChecker::collectGlobalVariables(
                 location.packageName
             ) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Duplicate global variable declaration: " +
-                    variable->name
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Duplicate global variable declaration: " +
+                        variable->name
+                    )
+                );
             }
         }
 
         variables.push_back(
             GlobalVariableInfo{
                 variable,
+                variable->type,
+                variable->visibility,
                 location
             }
         );
@@ -4934,13 +5008,13 @@ TypeChecker::ExpressionInfo TypeChecker::checkIdentifier(
         }
     }
 
-    const VariableDeclaration& global =
+    const Type globalType =
         lookupGlobalVariable(
             expression.name
         );
 
     return {
-        global.type,
+        globalType,
         false,
         std::nullopt
     };
@@ -9927,8 +10001,7 @@ TypeChecker::lookupEnum(
     return *selected;
 }
 
-const VariableDeclaration&
-TypeChecker::lookupGlobalVariable(
+Type TypeChecker::lookupGlobalVariable(
     const std::string& name
 ) const {
     const auto it =
@@ -9941,25 +10014,21 @@ TypeChecker::lookupGlobalVariable(
             0,
             std::string("Type error: ") + (
                 "Unknown variable: " +
-            name
+                name
             )
         );
     }
 
-    const VariableDeclaration* selected =
+    const GlobalVariableInfo* selected =
         nullptr;
 
     for (
         const GlobalVariableInfo& info :
         it->second
     ) {
-        if (info.declaration == nullptr) {
-            continue;
-        }
-
         if (
             !canAccess(
-                info.declaration->visibility,
+                info.visibility,
                 info.location.packageName,
                 info.location.moduleName,
                 nullptr
@@ -9970,18 +10039,18 @@ TypeChecker::lookupGlobalVariable(
 
         if (selected != nullptr) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous global variable: " +
-                name
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous global variable: " +
+                    name
+                )
+            );
         }
 
         selected =
-            info.declaration;
+            &info;
     }
 
     if (selected == nullptr) {
@@ -9991,12 +10060,12 @@ TypeChecker::lookupGlobalVariable(
             0,
             std::string("Type error: ") + (
                 "No accessible global variable: " +
-            name
+                name
             )
         );
     }
 
-    return *selected;
+    return selected->type;
 }
 
 bool TypeChecker::canAccess(
