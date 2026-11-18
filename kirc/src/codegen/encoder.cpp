@@ -994,6 +994,30 @@ void Encoder::write(
             output,
             global.type
         );
+
+        std::uint8_t visibility;
+
+        switch (global.visibility) {
+            case Visibility::Private:
+                visibility = 0;
+                break;
+
+            case Visibility::Public:
+                visibility = 1;
+                break;
+
+            default:
+                throw std::runtime_error(
+                    "Invalid global variable visibility"
+                );
+        }
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &visibility
+            ),
+            sizeof(visibility)
+        );
     }
 
     if (!output) {

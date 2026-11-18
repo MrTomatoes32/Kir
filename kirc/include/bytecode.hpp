@@ -142,6 +142,7 @@ struct GlobalVariableInfo {
     std::string name;
     std::string moduleName;
     Type type;
+    Visibility visibility = Visibility::Private;
 };
 
 struct FunctionInfo {

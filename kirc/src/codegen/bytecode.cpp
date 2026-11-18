@@ -440,6 +440,66 @@ Bytecode BytecodeGenerator::generate(
                 continue;
             }
 
+    if (binaryModuleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            (void)modulePath;
+
+            if (
+                !currentImports.contains(
+                    module.moduleName
+                )
+            ) {
+                continue;
+            }
+
+            for (
+                const GlobalVariableInfo& global :
+                module.globals
+            ) {
+                const std::string key =
+                    globalVariableKey(
+                        global.moduleName,
+                        global.name
+                    );
+
+                if (
+                    globalVariables.contains(key)
+                ) {
+                    continue;
+                }
+
+                if (
+                    bytecode.globals.size() >=
+                    std::numeric_limits<
+                        std::uint16_t
+                    >::max()
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidBytecode,
+                        "Global variable limit exceeded"
+                    );
+                }
+
+                const std::uint16_t index =
+                    static_cast<std::uint16_t>(
+                        bytecode.globals.size()
+                    );
+
+                bytecode.globals.push_back(
+                    global
+                );
+
+                globalVariables.emplace(
+                    key,
+                    index
+                );
+            }
+        }
+    }
+
             collectGlobalVariables(
                 *module,
                 moduleName
@@ -2539,7 +2599,8 @@ std::uint16_t BytecodeGenerator::registerGlobalVariable(
     bytecode.globals.push_back({
         declaration.name,
         moduleName,
-        variableType
+        variableType,
+        declaration.visibility
     });
 
     globalVariables.emplace(key, index);
@@ -2608,6 +2669,64 @@ BytecodeGenerator::resolveGlobalVariableIndex(
         }
 
         selected = index;
+    }
+
+    if (binaryModuleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            (void)modulePath;
+
+            if (
+                !currentImports.contains(
+                    module.moduleName
+                )
+            ) {
+                continue;
+            }
+
+            for (
+                const GlobalVariableInfo& global :
+                module.globals
+            ) {
+                if (
+                    global.name != name ||
+                    global.visibility !=
+                        Visibility::Public
+                ) {
+                    continue;
+                }
+
+                const std::string key =
+                    globalVariableKey(
+                        global.moduleName,
+                        global.name
+                    );
+
+                const auto indexIt =
+                    globalVariables.find(key);
+
+                if (
+                    indexIt ==
+                    globalVariables.end()
+                ) {
+                    continue;
+                }
+
+                if (selected.has_value()) {
+                    BytecodeError::error(
+                        DiagnosticKind::TypeMismatch,
+                        "Ambiguous global variable '" +
+                        name +
+                        "'"
+                    );
+                }
+
+                selected =
+                    indexIt->second;
+            }
+        }
     }
 
     return selected;
