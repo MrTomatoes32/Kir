@@ -172,6 +172,9 @@ struct FunctionInfo {
     std::string specializationKey;
 };
 
+inline constexpr char moduleInitializerFunctionName[] =
+    "\x01kir.module.init";
+
 struct BytecodeImport {
     std::uint16_t functionIndex = 0;
 
@@ -639,11 +642,12 @@ private:
         const std::string& moduleName
     );
 
-    void generateModuleInitializers(
+    void generateModuleInitializer(
         const Program& program,
-        const FunctionDeclaration& mainDeclaration,
-        std::uint16_t mainIndex
+        const std::string& moduleName
     );
+
+    void registerModuleInitializerImports();
 
     void generateStatement(
         const Statement& statement

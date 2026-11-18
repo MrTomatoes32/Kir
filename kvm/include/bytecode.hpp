@@ -208,6 +208,9 @@ struct FunctionInfo {
     bool hasReturnType = false;
 };
 
+inline constexpr char moduleInitializerFunctionName[] =
+    "\x01kir.module.init";
+
 struct BytecodeImport {
     std::uint16_t functionIndex = 0;
 

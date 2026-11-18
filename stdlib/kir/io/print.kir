@@ -4,56 +4,70 @@ imp "kir/os/writeout"
 
 pub fun print(value: char) {
     writeChar(value)
+    writeFlush()
 }
 
 pub fun print(value: string) {
     writeString(value)
+    writeFlush()
 }
 
 pub fun print(value: int) {
     writeInt(value)
+    writeFlush()
 }
 
 pub fun print(value: uint) {
     writeUInt(value)
+    writeFlush()
 }
 
 pub fun print(value: long) {
     writeLong(value)
+    writeFlush()
 }
 
 pub fun print(value: ulong) {
     writeULong(value)
+    writeFlush()
 }
 
 pub fun print(value: float) {
     writeFloat(value)
+    writeFlush()
 }
 
 pub fun print(value: bool) {
     writeBool(value)
+    writeFlush()
 }
 
 pub fun print(value: byte) {
     writeByte(value)
+    writeFlush()
 }
 
 pub fun print(value: ubyte) {
     writeUByte(value)
+    writeFlush()
 }
 
 pub fun print(value: size) {
     writeSize(value)
+    writeFlush()
 }
 
 pub fun print(value: usize) {
     writeUSize(value)
+    writeFlush()
 }
 
 pub fun print(value: short) {
     writeShort(value)
+    writeFlush()
 }
 
 pub fun print(value: ushort) {
     writeUShort(value)
+    writeFlush()
 }

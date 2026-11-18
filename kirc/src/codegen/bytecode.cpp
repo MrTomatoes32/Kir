@@ -1,5 +1,6 @@
 #include "bytecode.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -1854,27 +1855,10 @@ Bytecode BytecodeGenerator::generate(
         }
     }
 
-    if (mainDeclaration != nullptr) {
-        const auto mainIt =
-            functionIndices.find(
-                mainDeclaration
-            );
-
-        if (
-            mainIt == functionIndices.end()
-        ) {
-            BytecodeError::error(
-                DiagnosticKind::CodegenError,
-                "Main function was not registered"
-            );
-        }
-
-        generateModuleInitializers(
-            program,
-            *mainDeclaration,
-            mainIt->second
-        );
-    }
+    generateModuleInitializer(
+        program,
+        moduleName
+    );
 
     while (
         !pendingFunctionSpecializations.empty()
@@ -1913,6 +1897,8 @@ Bytecode BytecodeGenerator::generate(
             &specialization.genericArguments
         );
     }
+
+    registerModuleInitializerImports();
 
     return std::move(
         bytecode
@@ -2990,33 +2976,44 @@ void BytecodeGenerator::generateModule(
     }
 }
 
-void BytecodeGenerator::generateModuleInitializers(
+void BytecodeGenerator::generateModuleInitializer(
     const Program& program,
-    const FunctionDeclaration& mainDeclaration,
-    std::uint16_t mainIndex
+    const std::string& moduleName
 ) {
     if (
-        mainIndex >= bytecode.functions.size()
+        bytecode.functions.size() >=
+        std::numeric_limits<
+            std::uint16_t
+        >::max()
     ) {
         BytecodeError::error(
-            DiagnosticKind::CodegenError,
-            "Invalid main function index"
+            DiagnosticKind::InvalidBytecode,
+            "Function count limit exceeded"
         );
     }
 
-    const std::uint16_t mainBodyAddress =
-        bytecode.functions[mainIndex].address;
+    FunctionInfo initializer;
 
-    const std::uint8_t mainRegisterCount =
-        bytecode.functions[mainIndex].registerCount;
+    initializer.name =
+        moduleInitializerFunctionName;
 
-    const std::size_t initializerAddress =
-        bytecode.instructions.size();
-
-    bytecode.functions[mainIndex].address =
+    initializer.address =
         instructionAddress(
-            initializerAddress
+            bytecode.instructions.size()
         );
+
+    initializer.parameterCount = 0;
+    initializer.registerCount = 0;
+    initializer.hasReturnType = false;
+
+    const std::uint16_t initializerIndex =
+        static_cast<std::uint16_t>(
+            bytecode.functions.size()
+        );
+
+    bytecode.functions.push_back(
+        std::move(initializer)
+    );
 
     auto previousVariables =
         std::move(variables);
@@ -3075,8 +3072,10 @@ void BytecodeGenerator::generateModuleInitializers(
 
     insideFunction = true;
 
-    currentFunctionIndex = mainIndex;
-    currentFunction = &mainDeclaration;
+    currentFunctionIndex =
+        initializerIndex;
+
+    currentFunction = nullptr;
 
     currentConstructor = nullptr;
     currentClass = nullptr;
@@ -3086,65 +3085,31 @@ void BytecodeGenerator::generateModuleInitializers(
 
     setModuleContext(
         program,
-        ""
+        moduleName
     );
-
-    const auto rootImports =
-        currentImports;
-
-    if (moduleGraph != nullptr) {
-        for (
-            const auto& [modulePath, module] :
-            *moduleGraph
-        ) {
-            if (
-                module == nullptr ||
-                module.get() == &program
-            ) {
-                continue;
-            }
-
-            const std::string moduleName =
-                graphModuleName(
-                    *module,
-                    modulePath
-                );
-
-            if (
-                !rootImports.contains(
-                    moduleName
-                )
-            ) {
-                continue;
-            }
-
-            generateModule(
-                *module,
-                moduleName
-            );
-        }
-    }
 
     generateModule(
         program,
-        ""
+        moduleName
     );
 
+    const std::uint8_t nullRegister =
+        generateNullLiteral(
+            NullLiteral{}
+        );
+
     bytecode.instructions.push_back({
-        OpCode::JUMP,
+        OpCode::RETURN,
         0,
+        nullRegister,
         0,
-        0,
-        mainBodyAddress
+        0
     });
 
-    const std::uint8_t initializerRegisterCount =
+    bytecode.functions[
+        initializerIndex
+    ].registerCount =
         nextRegister;
-
-    bytecode.functions[mainIndex].registerCount =
-        initializerRegisterCount > mainRegisterCount
-            ? initializerRegisterCount
-            : mainRegisterCount;
 
     variables =
         std::move(previousVariables);
@@ -3193,6 +3158,98 @@ void BytecodeGenerator::generateModuleInitializers(
 
     currentImportAliases =
         previousImportAliases;
+}
+
+void BytecodeGenerator::registerModuleInitializerImports() {
+    std::vector<std::string> dependencies(
+        currentImports.begin(),
+        currentImports.end()
+    );
+
+    std::sort(
+        dependencies.begin(),
+        dependencies.end()
+    );
+
+    for (
+        const std::string& dependencyName :
+        dependencies
+    ) {
+        if (
+            dependencyName.empty() ||
+            dependencyName == currentModuleName
+        ) {
+            continue;
+        }
+
+        bool alreadyRegistered = false;
+
+        for (
+            const BytecodeImport& import :
+            bytecode.imports
+        ) {
+            if (
+                import.moduleName == dependencyName &&
+                import.functionName ==
+                    moduleInitializerFunctionName
+            ) {
+                alreadyRegistered = true;
+                break;
+            }
+        }
+
+        if (alreadyRegistered) {
+            continue;
+        }
+
+        if (
+            bytecode.functions.size() >=
+            std::numeric_limits<
+                std::uint16_t
+            >::max()
+        ) {
+            BytecodeError::error(
+                DiagnosticKind::InvalidBytecode,
+                "Function count limit exceeded"
+            );
+        }
+
+        const std::uint16_t functionIndex =
+            static_cast<std::uint16_t>(
+                bytecode.functions.size()
+            );
+
+        FunctionInfo importedInitializer;
+
+        importedInitializer.name =
+            moduleInitializerFunctionName;
+
+        importedInitializer.parameterCount = 0;
+        importedInitializer.registerCount = 0;
+        importedInitializer.hasReturnType = false;
+
+        bytecode.functions.push_back(
+            std::move(importedInitializer)
+        );
+
+        BytecodeImport import;
+
+        import.functionIndex =
+            functionIndex;
+
+        import.moduleName =
+            dependencyName;
+
+        import.functionName =
+            moduleInitializerFunctionName;
+
+        import.ownerClass.clear();
+        import.isConstructor = false;
+
+        bytecode.imports.push_back(
+            std::move(import)
+        );
+    }
 }
 
 void BytecodeGenerator::generateFunction(

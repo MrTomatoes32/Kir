@@ -479,6 +479,19 @@ static std::size_t resolveFunctionGlobal(
         targetFunction ==
         noMapping
     ) {
+        if (
+            importInfo->functionName ==
+            moduleInitializerFunctionName
+        ) {
+            resolvingFunctions[
+                moduleIndex
+            ][
+                localFunctionIndex
+            ] = false;
+
+            return noMapping;
+        }
+
         throw std::runtime_error(
             "Imported function '" +
             importInfo->moduleName +
@@ -505,6 +518,345 @@ static std::size_t resolveFunctionGlobal(
     ] = false;
 
     return mapping;
+}
+
+static void appendModuleInitializers(
+    const std::vector<LoadedModule>& modules,
+    std::size_t rootModule,
+    const std::unordered_map<
+        std::string,
+        std::size_t
+    >& moduleIndices,
+    const std::vector<
+        std::vector<std::size_t>
+    >& functionMaps,
+    Bytecode& linked
+) {
+    const std::size_t noMapping =
+        std::numeric_limits<
+            std::size_t
+        >::max();
+
+    const std::size_t maxValue =
+        std::numeric_limits<
+            std::uint16_t
+        >::max();
+
+    if (
+        rootModule >= modules.size()
+    ) {
+        throw std::runtime_error(
+            "Invalid root module"
+        );
+    }
+
+    std::vector<std::uint8_t> visitState(
+        modules.size(),
+        0
+    );
+
+    std::vector<std::size_t> initializationOrder;
+
+    auto visitModule =
+        [&](
+            auto&& self,
+            std::size_t moduleIndex
+        ) -> void {
+            if (
+                moduleIndex >= modules.size()
+            ) {
+                throw std::runtime_error(
+                    "Invalid module dependency index"
+                );
+            }
+
+            if (
+                visitState[moduleIndex] == 2
+            ) {
+                return;
+            }
+
+            if (
+                visitState[moduleIndex] == 1
+            ) {
+                throw std::runtime_error(
+                    "Cyclic module initialization dependency"
+                );
+            }
+
+            visitState[moduleIndex] = 1;
+
+            const LoadedModule& module =
+                modules[moduleIndex];
+
+            for (
+                const BytecodeImport& import :
+                module.bytecode.imports
+            ) {
+                const std::size_t dependencyIndex =
+                    findImportedModule(
+                        module,
+                        import,
+                        moduleIndices
+                    );
+
+                self(
+                    self,
+                    dependencyIndex
+                );
+            }
+
+            visitState[moduleIndex] = 2;
+
+            initializationOrder.push_back(
+                moduleIndex
+            );
+        };
+
+    visitModule(
+        visitModule,
+        rootModule
+    );
+
+    const Bytecode& rootBytecode =
+        modules[rootModule].bytecode;
+
+    std::size_t rootMainLocalIndex =
+        noMapping;
+
+    for (
+        std::size_t i = 0;
+        i < rootBytecode.functions.size();
+        ++i
+    ) {
+        if (
+            isImportedFunction(
+                rootBytecode,
+                i
+            )
+        ) {
+            continue;
+        }
+
+        const FunctionInfo& function =
+            rootBytecode.functions[i];
+
+        if (
+            function.name != "main" ||
+            !function.ownerClass.empty() ||
+            function.isConstructor
+        ) {
+            continue;
+        }
+
+        if (
+            rootMainLocalIndex != noMapping
+        ) {
+            throw std::runtime_error(
+                "Multiple root entry points named 'main'"
+            );
+        }
+
+        rootMainLocalIndex = i;
+    }
+
+    if (
+        rootMainLocalIndex == noMapping
+    ) {
+        return;
+    }
+
+    if (
+        rootModule >= functionMaps.size() ||
+        rootMainLocalIndex >=
+            functionMaps[rootModule].size()
+    ) {
+        throw std::runtime_error(
+            "Invalid root main function mapping"
+        );
+    }
+
+    const std::size_t rootMainGlobalIndex =
+        functionMaps[
+            rootModule
+        ][
+            rootMainLocalIndex
+        ];
+
+    if (
+        rootMainGlobalIndex == noMapping ||
+        rootMainGlobalIndex >= linked.functions.size()
+    ) {
+        throw std::runtime_error(
+            "Invalid linked main function"
+        );
+    }
+
+    const std::uint16_t mainBodyAddress =
+        linked.functions[
+            rootMainGlobalIndex
+        ].address;
+
+    if (
+        linked.functions[
+            rootMainGlobalIndex
+        ].registerCount == 0
+    ) {
+        throw std::runtime_error(
+            "Root main function has zero registers"
+        );
+    }
+
+    std::vector<std::uint16_t> initializerFunctions;
+
+    for (
+        const std::size_t moduleIndex :
+        initializationOrder
+    ) {
+        const Bytecode& source =
+            modules[moduleIndex].bytecode;
+
+        std::size_t localInitializerIndex =
+            noMapping;
+
+        for (
+            std::size_t i = 0;
+            i < source.functions.size();
+            ++i
+        ) {
+            if (
+                isImportedFunction(
+                    source,
+                    i
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                source.functions[i].name !=
+                moduleInitializerFunctionName
+            ) {
+                continue;
+            }
+
+            if (
+                localInitializerIndex != noMapping
+            ) {
+                throw std::runtime_error(
+                    "Multiple module initializers found in '" +
+                    modules[moduleIndex].path.string() +
+                    "'"
+                );
+            }
+
+            localInitializerIndex = i;
+        }
+
+        if (
+            localInitializerIndex == noMapping
+        ) {
+            continue;
+        }
+
+        if (
+            moduleIndex >= functionMaps.size() ||
+            localInitializerIndex >=
+                functionMaps[moduleIndex].size()
+        ) {
+            throw std::runtime_error(
+                "Invalid module initializer mapping"
+            );
+        }
+
+        const std::size_t globalInitializerIndex =
+            functionMaps[
+                moduleIndex
+            ][
+                localInitializerIndex
+            ];
+
+        if (
+            globalInitializerIndex == noMapping ||
+            globalInitializerIndex >= linked.functions.size() ||
+            globalInitializerIndex > maxValue
+        ) {
+            throw std::runtime_error(
+                "Invalid linked module initializer"
+            );
+        }
+
+        const FunctionInfo& initializer =
+            linked.functions[
+                globalInitializerIndex
+            ];
+
+        if (
+            initializer.isExtern ||
+            initializer.parameterCount != 0 ||
+            initializer.registerCount == 0
+        ) {
+            throw std::runtime_error(
+                "Invalid module initializer function"
+            );
+        }
+
+        initializerFunctions.push_back(
+            static_cast<std::uint16_t>(
+                globalInitializerIndex
+            )
+        );
+    }
+
+    if (
+        initializerFunctions.empty()
+    ) {
+        return;
+    }
+
+    const std::size_t startupAddress =
+        linked.instructions.size();
+
+    const std::size_t additionalInstructions =
+        initializerFunctions.size() + 1;
+
+    if (
+        startupAddress > maxValue ||
+        additionalInstructions >
+            maxValue - startupAddress
+    ) {
+        throw std::runtime_error(
+            "Instruction address limit exceeded by module initializers"
+        );
+    }
+
+    for (
+        const std::uint16_t initializerIndex :
+        initializerFunctions
+    ) {
+        linked.instructions.push_back({
+            OpCode::CALL,
+            0,
+            0,
+            0,
+            initializerIndex
+        });
+    }
+
+    linked.instructions.push_back({
+        OpCode::JUMP,
+        0,
+        0,
+        0,
+        mainBodyAddress
+    });
+
+    linked.functions[
+        rootMainGlobalIndex
+    ].address =
+        static_cast<std::uint16_t>(
+            startupAddress
+        );
 }
 
 static Bytecode linkBytecode(
@@ -1473,6 +1825,14 @@ static Bytecode linkBytecode(
             );
         }
     }
+
+    appendModuleInitializers(
+        modules,
+        rootModule,
+        moduleIndices,
+        functionMaps,
+        linked
+    );
 
     return linked;
 }
