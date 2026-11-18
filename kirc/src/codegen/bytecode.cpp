@@ -3901,144 +3901,6 @@ BytecodeGenerator::expressionInfo(
     }
 
     if (
-        const auto* identifier =
-            dynamic_cast<
-                const Identifier*
-            >(
-                value->callee.get()
-            )
-    ) {
-        if (binaryModuleGraph != nullptr) {
-            const ::FunctionInfo* selected =
-                nullptr;
-
-            for (
-                const auto& [modulePath, module] :
-                *binaryModuleGraph
-            ) {
-                (void)modulePath;
-
-                if (
-                    !currentImports.contains(
-                        module.moduleName
-                    )
-                ) {
-                    continue;
-                }
-
-                for (
-                    const ::FunctionInfo& candidate :
-                    module.functions
-                ) {
-                    if (
-                        candidate.name !=
-                            identifier->name ||
-                        !candidate.ownerClass.empty() ||
-                        candidate.isConstructor
-                    ) {
-                        continue;
-                    }
-
-                    if (
-                        candidate.parameterTypes.size() !=
-                        arguments.size()
-                    ) {
-                        continue;
-                    }
-
-                    bool matches = true;
-
-                    for (
-                        std::size_t i = 0;
-                        i < arguments.size();
-                        ++i
-                    ) {
-                        if (
-                            !isAssignable(
-                                candidate.parameterTypes[i],
-                                arguments[i]
-                            )
-                        ) {
-                            matches = false;
-                            break;
-                        }
-                    }
-
-                    if (!matches) {
-                        continue;
-                    }
-
-                    if (selected != nullptr) {
-                        BytecodeError::error(
-                            DiagnosticKind::AmbiguousOverload,
-                            "Ambiguous call to overloaded function '" +
-                                identifier->name +
-                                "'"
-                        );
-                    }
-
-                    selected = &candidate;
-                }
-            }
-
-            if (selected != nullptr) {
-                if (!selected->hasReturnType) {
-                    BytecodeError::error(
-                        DiagnosticKind::InvalidFunctionReturn,
-                        "Function '" +
-                            selected->name +
-                            "' has no return type"
-                    );
-                }
-
-                return {
-                    selected->returnType,
-                    false,
-                    std::nullopt
-                };
-            }
-        }
-
-        const FunctionDeclaration& function =
-            resolveFunction(
-                identifier->name,
-                arguments,
-                value->typeArguments
-            );
-
-        if (
-            !function.hasReturnType
-        ) {
-            BytecodeError::error(
-                DiagnosticKind::CodegenError,
-                "Function '" +
-                    function.name +
-                    "' has no return type"
-            );
-        }
-
-        Type returnType =
-            function.returnType;
-
-        if (
-            !value->typeArguments.empty()
-        ) {
-            returnType =
-                substituteGenericType(
-                    returnType,
-                    function.genericParameters,
-                    value->typeArguments
-                );
-        }
-
-        return {
-            returnType,
-            false,
-            std::nullopt
-        };
-    }
-
-    if (
         const auto* value =
             dynamic_cast<
                 const MemberAccessExpression*
@@ -4704,6 +4566,97 @@ BytecodeGenerator::expressionInfo(
                     value->callee.get()
                 )
         ) {
+            if (binaryModuleGraph != nullptr) {
+                const ::FunctionInfo* selected =
+                    nullptr;
+
+                for (
+                    const auto& [modulePath, module] :
+                    *binaryModuleGraph
+                ) {
+                    (void)modulePath;
+
+                    if (
+                        !currentImports.contains(
+                            module.moduleName
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    for (
+                        const ::FunctionInfo& candidate :
+                        module.functions
+                    ) {
+                        if (
+                            candidate.name !=
+                                identifier->name ||
+                            !candidate.ownerClass.empty() ||
+                            candidate.isConstructor
+                        ) {
+                            continue;
+                        }
+
+                        if (
+                            candidate.parameterTypes.size() !=
+                            arguments.size()
+                        ) {
+                            continue;
+                        }
+
+                        bool matches = true;
+
+                        for (
+                            std::size_t i = 0;
+                            i < arguments.size();
+                            ++i
+                        ) {
+                            if (
+                                !isAssignable(
+                                    candidate.parameterTypes[i],
+                                    arguments[i]
+                                )
+                            ) {
+                                matches = false;
+                                break;
+                            }
+                        }
+
+                        if (!matches) {
+                            continue;
+                        }
+
+                        if (selected != nullptr) {
+                            BytecodeError::error(
+                                DiagnosticKind::AmbiguousOverload,
+                                "Ambiguous call to overloaded function '" +
+                                    identifier->name +
+                                    "'"
+                            );
+                        }
+
+                        selected = &candidate;
+                    }
+                }
+
+                if (selected != nullptr) {
+                    if (!selected->hasReturnType) {
+                        BytecodeError::error(
+                            DiagnosticKind::CodegenError,
+                            "Function '" +
+                                selected->name +
+                                "' has no return type"
+                        );
+                    }
+
+                    return {
+                        selected->returnType,
+                        false,
+                        std::nullopt
+                    };
+                }
+            }
+
             const FunctionDeclaration& function =
                 resolveFunction(
                     identifier->name,
@@ -4715,10 +4668,10 @@ BytecodeGenerator::expressionInfo(
                 !function.hasReturnType
             ) {
                 BytecodeError::error(
-            DiagnosticKind::CodegenError,
+                    DiagnosticKind::CodegenError,
                     "Function '" +
-                    function.name +
-                    "' has no return type"
+                        function.name +
+                        "' has no return type"
                 );
             }
 
