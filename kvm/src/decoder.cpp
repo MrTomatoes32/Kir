@@ -525,6 +525,15 @@ static GlobalVariableInfo readGlobal(
             readString(input);
     }
 
+    const std::uint8_t visibility =
+        readUInt8(input);
+
+    if (visibility > 1) {
+        throw std::runtime_error(
+            "Invalid global variable visibility"
+        );
+    }
+
     return global;
 }
 

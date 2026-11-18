@@ -482,6 +482,43 @@ FieldInfo readField(
     return field;
 }
 
+GlobalVariableInfo readGlobal(
+    std::ifstream& input
+) {
+    GlobalVariableInfo global;
+
+    global.name =
+        readString(input);
+
+    global.moduleName =
+        readString(input);
+
+    global.type =
+        readType(input);
+
+    const std::uint8_t visibility =
+        readUInt8(input);
+
+    switch (visibility) {
+        case 0:
+            global.visibility =
+                Visibility::Private;
+            break;
+
+        case 1:
+            global.visibility =
+                Visibility::Public;
+            break;
+
+        default:
+            throw std::runtime_error(
+                "Invalid global variable visibility"
+            );
+    }
+
+    return global;
+}
+
 FunctionInfo readFunction(
     std::ifstream& input
 ) {
@@ -1134,19 +1171,8 @@ ModuleInfo ModuleLoader::loadBinaryModule(
             i < globalCount;
             ++i
         ) {
-            GlobalVariableInfo global;
-
-            global.name =
-                readString(input);
-
-            global.moduleName =
-                readString(input);
-
-            global.type =
-                readType(input);
-
             module.globals.push_back(
-                std::move(global)
+                readGlobal(input)
             );
         }
     }

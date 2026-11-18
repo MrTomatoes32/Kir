@@ -422,7 +422,10 @@ Bytecode BytecodeGenerator::generate(
     );
 
     if (moduleGraph != nullptr) {
-        for (const auto& [modulePath, module] : *moduleGraph) {
+        for (
+            const auto& [modulePath, module] :
+            *moduleGraph
+        ) {
             if (
                 module == nullptr ||
                 module.get() == &program
@@ -430,15 +433,26 @@ Bytecode BytecodeGenerator::generate(
                 continue;
             }
 
-            const std::string moduleName =
+            const std::string importedModuleName =
                 graphModuleName(
                     *module,
                     modulePath
                 );
 
-            if (!currentImports.contains(moduleName)) {
+            if (
+                !currentImports.contains(
+                    importedModuleName
+                )
+            ) {
                 continue;
             }
+
+            collectGlobalVariables(
+                *module,
+                importedModuleName
+            );
+        }
+    }
 
     if (binaryModuleGraph != nullptr) {
         for (
@@ -497,13 +511,6 @@ Bytecode BytecodeGenerator::generate(
                     index
                 );
             }
-        }
-    }
-
-            collectGlobalVariables(
-                *module,
-                moduleName
-            );
         }
     }
 
