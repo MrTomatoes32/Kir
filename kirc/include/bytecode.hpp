@@ -246,6 +246,8 @@ struct ModuleInfo {
 
     std::vector<FunctionInfo> functions;
 
+    std::vector<GlobalVariableInfo> globals;
+
     std::vector<ClassInfo> classes;
 
     std::vector<EnumInfo> enums;

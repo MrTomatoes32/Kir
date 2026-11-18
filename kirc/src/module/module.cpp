@@ -880,6 +880,7 @@ ModuleLoader::parseFile(
     return program;
 }
 
+
 ModuleInfo ModuleLoader::loadBinaryModule(
     const std::filesystem::path& path,
     std::unique_ptr<Program>& genericProgram
@@ -1099,6 +1100,59 @@ ModuleInfo ModuleLoader::loadBinaryModule(
 
         module.classes.push_back(
             std::move(classInfo)
+        );
+    }
+
+    const std::uint32_t instructionCount =
+        readUInt32(input);
+
+    for (
+        std::uint32_t i = 0;
+        i < instructionCount;
+        ++i
+    ) {
+        readUInt8(input);
+        readUInt8(input);
+        readUInt8(input);
+        readUInt8(input);
+        readUInt16(input);
+    }
+
+    if (
+        input.peek() !=
+        std::char_traits<char>::eof()
+    ) {
+        const std::uint32_t globalCount =
+            readUInt32(input);
+
+        module.globals.reserve(
+            globalCount
+        );
+
+        for (
+            std::uint32_t i = 0;
+            i < globalCount;
+            ++i
+        ) {
+            GlobalVariableInfo global;
+
+            global.name =
+                readString(input);
+
+            global.moduleName =
+                readString(input);
+
+            global.type =
+                readType(input);
+
+            module.globals.push_back(
+                std::move(global)
+            );
+        }
+    }
+    else if (input.bad()) {
+        throw std::runtime_error(
+            "Failed while reading global variables"
         );
     }
 
