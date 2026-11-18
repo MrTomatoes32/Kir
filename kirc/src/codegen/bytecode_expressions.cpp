@@ -2531,6 +2531,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     bool isImportedCall = false;
 
     std::string importedModuleName;
+    std::string importedFunctionName;
 
     if (
         member != nullptr &&
@@ -2560,6 +2561,106 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
                 importedModuleName =
                     importIt->second;
+
+                importedFunctionName =
+                    member->member;
+            }
+        }
+    }
+    else if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                expression.callee.get()
+            )
+    ) {
+        if (binaryModuleGraph != nullptr) {
+            const ModuleInfo* selectedModule =
+                nullptr;
+
+            for (
+                const auto& [modulePath, module] :
+                *binaryModuleGraph
+            ) {
+                (void)modulePath;
+
+                if (
+                    !currentImports.contains(
+                        module.moduleName
+                    )
+                ) {
+                    continue;
+                }
+
+                bool hasMatchingFunction = false;
+
+                for (
+                    const ::FunctionInfo& candidate :
+                    module.functions
+                ) {
+                    if (
+                        candidate.name !=
+                            identifier->name ||
+                        !candidate.ownerClass.empty() ||
+                        candidate.isConstructor
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        candidate.parameterTypes.size() !=
+                        arguments.size()
+                    ) {
+                        continue;
+                    }
+
+                    bool matches = true;
+
+                    for (
+                        std::size_t i = 0;
+                        i < arguments.size();
+                        ++i
+                    ) {
+                        if (
+                            !isAssignable(
+                                candidate.parameterTypes[i],
+                                arguments[i]
+                            )
+                        ) {
+                            matches = false;
+                            break;
+                        }
+                    }
+
+                    if (matches) {
+                        hasMatchingFunction = true;
+                        break;
+                    }
+                }
+
+                if (!hasMatchingFunction) {
+                    continue;
+                }
+
+                if (selectedModule != nullptr) {
+                    BytecodeError::error(
+                        DiagnosticKind::AmbiguousOverload,
+                        "Ambiguous imported function '" +
+                            identifier->name +
+                            "'"
+                    );
+                }
+
+                selectedModule = &module;
+            }
+
+            if (selectedModule != nullptr) {
+                isImportedCall = true;
+
+                importedModuleName =
+                    selectedModule->moduleName;
+
+                importedFunctionName =
+                    identifier->name;
             }
         }
     }
@@ -2609,7 +2710,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             ) {
                 if (
                     candidate.name !=
-                    member->member
+                    importedFunctionName
                 ) {
                     continue;
                 }
@@ -2658,7 +2759,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     BytecodeError::error(
                         DiagnosticKind::AmbiguousOverload,
                         "Ambiguous call to overloaded function '" +
-                            member->member +
+                            importedFunctionName +
                             "' in module '" +
                             importedModuleName +
                             "'"
@@ -2675,7 +2776,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 BytecodeError::error(
                     DiagnosticKind::UndefinedFunction,
                     "No matching function '" +
-                        member->member +
+                        importedFunctionName +
                         "' in module '" +
                         importedModuleName +
                         "'"

@@ -3901,117 +3901,138 @@ BytecodeGenerator::expressionInfo(
     }
 
     if (
-        const auto* value =
+        const auto* identifier =
             dynamic_cast<
                 const Identifier*
-            >(&expression)
+            >(
+                value->callee.get()
+            )
     ) {
-        const auto it =
-            variables.find(
-                value->name
-            );
-
-        if (it == variables.end()) {
-            const auto globalIndex =
-                resolveGlobalVariableIndex(
-                    value->name
-                );
-
-            const FunctionDeclaration*                   selectedFunction =
-                    nullptr;
+        if (binaryModuleGraph != nullptr) {
+            const ::FunctionInfo* selected =
+                nullptr;
 
             for (
-                const auto& [key, function] :
-                functionDeclarations
+                const auto& [modulePath, module] :
+                *binaryModuleGraph
             ) {
-                (void)key;
+                (void)modulePath;
 
                 if (
-                    function == nullptr ||
-                    function->name != value->name
+                    !currentImports.contains(
+                        module.moduleName
+                    )
                 ) {
                     continue;
                 }
 
-                if (
-                    selectedFunction != nullptr
+                for (
+                    const ::FunctionInfo& candidate :
+                    module.functions
                 ) {
-                    BytecodeError::error(
-                        DiagnosticKind::AmbiguousOverload,
-                        "Ambiguous function reference '" +
-                        value->name +
-                        "'"
-                    );
-                }
+                    if (
+                        candidate.name !=
+                            identifier->name ||
+                        !candidate.ownerClass.empty() ||
+                        candidate.isConstructor
+                    ) {
+                        continue;
+                    }
 
-                selectedFunction =
-                    function;
+                    if (
+                        candidate.parameterTypes.size() !=
+                        arguments.size()
+                    ) {
+                        continue;
+                    }
+
+                    bool matches = true;
+
+                    for (
+                        std::size_t i = 0;
+                        i < arguments.size();
+                        ++i
+                    ) {
+                        if (
+                            !isAssignable(
+                                candidate.parameterTypes[i],
+                                arguments[i]
+                            )
+                        ) {
+                            matches = false;
+                            break;
+                        }
+                    }
+
+                    if (!matches) {
+                        continue;
+                    }
+
+                    if (selected != nullptr) {
+                        BytecodeError::error(
+                            DiagnosticKind::AmbiguousOverload,
+                            "Ambiguous call to overloaded function '" +
+                                identifier->name +
+                                "'"
+                        );
+                    }
+
+                    selected = &candidate;
+                }
             }
 
-            if (selectedFunction != nullptr) {
-                Type functionType;
-
-                functionType.isFunction = true;
-
-                for (
-                    const auto& parameter :
-                    selectedFunction->parameters
-                ) {
-                    functionType.parameterTypes.push_back(
-                        parameter.type
+            if (selected != nullptr) {
+                if (!selected->hasReturnType) {
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidFunctionReturn,
+                        "Function '" +
+                            selected->name +
+                            "' has no return type"
                     );
-                }
-
-                if (
-                    selectedFunction->hasReturnType
-                ) {
-                    functionType.returnType =
-                        std::make_shared<Type>(
-                            selectedFunction->returnType
-                        );
                 }
 
                 return {
-                    functionType,
+                    selected->returnType,
                     false,
                     std::nullopt
                 };
             }
-
-            if (!globalIndex.has_value()) {
-                BytecodeError::error(
-                    DiagnosticKind::UndefinedVariable,
-                    "Undefined variable '" +
-                    value->name +
-                    "'"
-                );
-            }
-
-            return {
-                bytecode.globals[*globalIndex].type,
-                false,
-                std::nullopt
-            };
         }
 
-        Type effectiveType =
-            it->second.type;
+        const FunctionDeclaration& function =
+            resolveFunction(
+                identifier->name,
+                arguments,
+                value->typeArguments
+            );
 
-        for (
-            auto scope = smartCastScopes.rbegin();
-            scope != smartCastScopes.rend();
-            ++scope
+        if (
+            !function.hasReturnType
         ) {
-            const auto smartCast = scope->find(value->name);
+            BytecodeError::error(
+                DiagnosticKind::CodegenError,
+                "Function '" +
+                    function.name +
+                    "' has no return type"
+            );
+        }
 
-            if (smartCast != scope->end()) {
-                effectiveType = smartCast->second;
-                break;
-            }
+        Type returnType =
+            function.returnType;
+
+        if (
+            !value->typeArguments.empty()
+        ) {
+            returnType =
+                substituteGenericType(
+                    returnType,
+                    function.genericParameters,
+                    value->typeArguments
+                );
         }
 
         return {
-            effectiveType,
+            returnType,
             false,
             std::nullopt
         };
