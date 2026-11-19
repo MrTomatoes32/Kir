@@ -5,6 +5,7 @@
 
 void registerRuntimeWriteOut(Runtime& runtime);
 void registerRuntimeString(Runtime& runtime);
+void registerRuntimeHash(Runtime& runtime);
 void registerRuntimeInt(Runtime& runtime);
 void registerRuntimeLong(Runtime& runtime);
 void registerRuntimeByte(Runtime& runtime);
@@ -25,6 +26,7 @@ void registerRuntimeThread(Runtime& runtime);
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
     registerRuntimeString(*this);
+    registerRuntimeHash(*this);
     registerRuntimeInt(*this);
     registerRuntimeLong(*this);
     registerRuntimeByte(*this);

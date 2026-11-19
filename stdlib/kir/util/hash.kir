@@ -1,0 +1,9 @@
+pkg kir.util
+
+pub extern fun sha256(value: string): string
+pub extern fun sha512(value: string): string
+
+pub extern fun hmacSha256(key: string, message: string): string
+pub extern fun hmacSha512(key: string, message: string): string
+
+pub extern fun hashEquals(left: string, right: string): bool

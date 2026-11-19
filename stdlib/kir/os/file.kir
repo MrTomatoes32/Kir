@@ -199,10 +199,6 @@ pub class File {
         return fileSize(this.location)
     }
 
-    pub fun size(): size {
-        return fileSize(this.location)
-    }
-
     pub fun lastModified(): long {
         return fileLastModified(this.location)
     }
