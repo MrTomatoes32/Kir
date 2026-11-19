@@ -1624,16 +1624,6 @@ void registerRuntimeSystem(Runtime& runtime) {
 #endif
     });
 
-    runtime.registerFunction("systemIsAndroid", [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
-        checkArgumentCount(arguments, 0, "systemIsAndroid");
-
-#ifdef __ANDROID__
-        return true;
-#else
-        return false;
-#endif
-    });
-
     runtime.registerFunction("systemRunProcess", [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
         checkArgumentCount(arguments, 2, "systemRunProcess");
 

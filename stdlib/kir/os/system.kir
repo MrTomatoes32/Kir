@@ -9,7 +9,6 @@ pub extern fun systemTempDirectory(): string
 pub extern fun systemCpuCount(): int
 
 pub extern fun systemIsWindows(): bool
-pub extern fun systemIsLinux(): bool
 pub extern fun systemIsAndroid(): bool
 
 pub extern fun systemRunProcess(program: string, args: string[]): int
@@ -61,10 +60,6 @@ pub fun isWindows(): bool {
 
 pub fun isLinux(): bool {
     return systemIsLinux()
-}
-
-pub fun isAndroid(): bool {
-    return systemIsAndroid()
 }
 
 pub fun runProcess(program: string, args: string[]): int {

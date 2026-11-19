@@ -6,20 +6,29 @@ pub extern fun fileIsDirectory(path: string): bool
 
 pub extern fun fileIsReadable(path: string): bool
 pub extern fun fileIsWritable(path: string): bool
+pub extern fun fileIsEmpty(path: string): bool
+pub extern fun fileIsHidden(path: string): bool
+pub extern fun fileIsSymbolicLink(path: string): bool
 
 pub extern fun fileSize(path: string): size
+pub extern fun fileLastModified(path: string): long
 
 pub extern fun fileReadText(path: string): string
 pub extern fun fileWriteText(path: string, content: string): bool
 pub extern fun fileAppendText(path: string, content: string): bool
 
+pub extern fun fileCreateNewFile(path: string): bool
 pub extern fun fileCreateFile(path: string): bool
 pub extern fun fileCreateDirectory(path: string): bool
 pub extern fun fileCreateDirectories(path: string): bool
+
 pub extern fun fileDelete(path: string): bool
+pub extern fun fileDeleteIfExists(path: string): bool
+pub extern fun fileDeleteRecursively(path: string): bool
 
 pub extern fun fileCopy(source: string, destination: string): bool
 pub extern fun fileMove(source: string, destination: string): bool
+pub extern fun fileRename(source: string, destination: string): bool
 
 pub extern fun fileAbsolutePath(path: string): string
 pub extern fun fileParentPath(path: string): string
@@ -58,8 +67,24 @@ pub fun isWritable(path: string): bool {
     return fileIsWritable(path)
 }
 
+pub fun isEmpty(path: string): bool {
+    return fileIsEmpty(path)
+}
+
+pub fun isHidden(path: string): bool {
+    return fileIsHidden(path)
+}
+
+pub fun isSymbolicLink(path: string): bool {
+    return fileIsSymbolicLink(path)
+}
+
 pub fun sizeOf(path: string): size {
     return fileSize(path)
+}
+
+pub fun lastModified(path: string): long {
+    return fileLastModified(path)
 }
 
 pub fun readText(path: string): string {
@@ -72,6 +97,10 @@ pub fun writeText(path: string, content: string): bool {
 
 pub fun appendText(path: string, content: string): bool {
     return fileAppendText(path, content)
+}
+
+pub fun createNewFile(path: string): bool {
+    return fileCreateNewFile(path)
 }
 
 pub fun createFile(path: string): bool {
@@ -90,12 +119,24 @@ pub fun delete(path: string): bool {
     return fileDelete(path)
 }
 
+pub fun deleteIfExists(path: string): bool {
+    return fileDeleteIfExists(path)
+}
+
+pub fun deleteRecursively(path: string): bool {
+    return fileDeleteRecursively(path)
+}
+
 pub fun copy(source: string, destination: string): bool {
     return fileCopy(source, destination)
 }
 
 pub fun move(source: string, destination: string): bool {
     return fileMove(source, destination)
+}
+
+pub fun rename(source: string, destination: string): bool {
+    return fileRename(source, destination)
 }
 
 pub fun absolutePath(path: string): string {
@@ -142,8 +183,28 @@ pub class File {
         return fileIsWritable(this.location)
     }
 
+    pub fun isEmpty(): bool {
+        return fileIsEmpty(this.location)
+    }
+
+    pub fun isHidden(): bool {
+        return fileIsHidden(this.location)
+    }
+
+    pub fun isSymbolicLink(): bool {
+        return fileIsSymbolicLink(this.location)
+    }
+
     pub fun Size(): size {
         return fileSize(this.location)
+    }
+
+    pub fun size(): size {
+        return fileSize(this.location)
+    }
+
+    pub fun lastModified(): long {
+        return fileLastModified(this.location)
     }
 
     pub fun readText(): string {
@@ -156,6 +217,10 @@ pub class File {
 
     pub fun appendText(content: string): bool {
         return fileAppendText(this.location, content)
+    }
+
+    pub fun createNewFile(): bool {
+        return fileCreateNewFile(this.location)
     }
 
     pub fun create(): bool {
@@ -174,12 +239,24 @@ pub class File {
         return fileDelete(this.location)
     }
 
+    pub fun deleteIfExists(): bool {
+        return fileDeleteIfExists(this.location)
+    }
+
+    pub fun deleteRecursively(): bool {
+        return fileDeleteRecursively(this.location)
+    }
+
     pub fun copyTo(destination: string): bool {
         return fileCopy(this.location, destination)
     }
 
     pub fun moveTo(destination: string): bool {
         return fileMove(this.location, destination)
+    }
+
+    pub fun renameTo(destination: string): bool {
+        return fileRename(this.location, destination)
     }
 
     pub fun absolutePath(): string {
