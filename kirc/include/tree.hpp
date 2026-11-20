@@ -107,6 +107,9 @@ struct ExpressionStatement : Statement {
 
 struct IntegerLiteral : Expression {
     long long value;
+
+    bool hasTypeSuffix = false;
+    ValueType suffixType = ValueType::Int;
 };
 
 struct FloatLiteral : Expression {

@@ -4689,26 +4689,60 @@ TypeChecker::checkIntegerLiteral(
     const IntegerLiteral& expression,
     const Type* expectedType
 ) {
-    if (
+    ValueType literalType = ValueType::Int;
+
+    if (expression.hasTypeSuffix) {
+        literalType = expression.suffixType;
+    }
+    else if (
         expectedType != nullptr &&
         !expectedType->isArray &&
-        isIntegerValueType(
-            expectedType->valueType
+        isIntegerValueType(expectedType->valueType)
+    ) {
+        literalType = expectedType->valueType;
+    }
+
+    if (
+        !isIntegerLiteralInRange(
+            literalType,
+            expression.value
         )
     ) {
-        return {
-            Type{
-                expectedType->valueType,
-                false
-            },
-            false,
-            expression.value
-        };
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") +
+            "Integer literal is outside the range of " +
+            (
+                literalType == ValueType::Byte
+                    ? "byte"
+                : literalType == ValueType::UByte
+                    ? "ubyte"
+                : literalType == ValueType::Short
+                    ? "short"
+                : literalType == ValueType::UShort
+                    ? "ushort"
+                : literalType == ValueType::Int
+                    ? "int"
+                : literalType == ValueType::UInt
+                    ? "uint"
+                : literalType == ValueType::Long
+                    ? "long"
+                : literalType == ValueType::ULong
+                    ? "ulong"
+                : literalType == ValueType::Size
+                    ? "size"
+                : literalType == ValueType::USize
+                    ? "usize"
+                : "unknown integer type"
+            )
+        );
     }
 
     return {
         Type{
-            ValueType::Int,
+            literalType,
             false
         },
         false,
