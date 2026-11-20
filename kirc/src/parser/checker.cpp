@@ -4697,6 +4697,20 @@ TypeChecker::checkIntegerLiteral(
     else if (
         expectedType != nullptr &&
         !expectedType->isArray &&
+        expectedType->valueType == ValueType::Float
+    ) {
+        return {
+            Type{
+                ValueType::Float,
+                false
+            },
+            false,
+            expression.value
+        };
+    }
+    else if (
+        expectedType != nullptr &&
+        !expectedType->isArray &&
         isIntegerValueType(expectedType->valueType)
     ) {
         literalType = expectedType->valueType;

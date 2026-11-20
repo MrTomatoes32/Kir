@@ -515,6 +515,13 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
                 };
             break;
 
+        case ValueType::Float:
+            constant =
+                static_cast<double>(
+                    expression.value
+                );
+            break;
+
         default:
             constant =
                 static_cast<std::int32_t>(
