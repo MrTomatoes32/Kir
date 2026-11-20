@@ -94,13 +94,48 @@ std::vector<Token> Lexer::tokenize() {
         if (std::isdigit(
                 static_cast<unsigned char>(current))) {
 
-            std::size_t start = position;
-            int startColumn = column;
+            const std::size_t start = position;
+            const int startColumn = column;
+
             bool isFloat = false;
             int base = 10;
-            bool prefixed = false;
 
-            if (
+            const auto consumeIntegerSuffix = [this]() -> bool {
+                static constexpr const char* suffixes[] = {
+                    "usi",
+                    "si",
+                    "ul",
+                    "us",
+                    "ub",
+                    "s",
+                    "u",
+                    "l",
+                    "b"
+                };
+
+                for (const char* suffix : suffixes) {
+                    const std::string value = suffix;
+
+                    if (
+                        source.compare(
+                            position,
+                            value.size(),
+                            value
+                        ) == 0
+                    ) {
+                        position += value.size();
+                        column += static_cast<int>(
+                            value.size()
+                        );
+
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+
+            const bool prefixed =
                 current == '0' &&
                 position + 1 < source.size() &&
                 (
@@ -110,10 +145,9 @@ std::vector<Token> Lexer::tokenize() {
                     source[position + 1] == 'B' ||
                     source[position + 1] == 'o' ||
                     source[position + 1] == 'O'
-                )
-            ) {
-                prefixed = true;
+                );
 
+            if (prefixed) {
                 const char prefix =
                     source[position + 1];
 
@@ -136,12 +170,11 @@ std::vector<Token> Lexer::tokenize() {
                 position += 2;
                 column += 2;
 
-                std::size_t digitStart = position;
-                bool previousWasDigit = false;
                 bool hasDigit = false;
+                bool previousWasDigit = false;
 
                 while (position < source.size()) {
-                    char character =
+                    const char character =
                         source[position];
 
                     bool validDigit = false;
@@ -154,20 +187,12 @@ std::vector<Token> Lexer::tokenize() {
                                 )
                             );
                     }
-                    else if (base == 10) {
-                        validDigit =
-                            std::isdigit(
-                                static_cast<unsigned char>(
-                                    character
-                                )
-                            );
-                    }
                     else if (base == 8) {
                         validDigit =
                             character >= '0' &&
                             character <= '7';
                     }
-                    else if (base == 2) {
+                    else {
                         validDigit =
                             character == '0' ||
                             character == '1';
@@ -176,8 +201,10 @@ std::vector<Token> Lexer::tokenize() {
                     if (validDigit) {
                         hasDigit = true;
                         previousWasDigit = true;
+
                         ++position;
                         ++column;
+
                         continue;
                     }
 
@@ -194,7 +221,7 @@ std::vector<Token> Lexer::tokenize() {
                             );
                         }
 
-                        char next =
+                        const char next =
                             source[position + 1];
 
                         bool nextIsDigit = false;
@@ -212,7 +239,7 @@ std::vector<Token> Lexer::tokenize() {
                                 next >= '0' &&
                                 next <= '7';
                         }
-                        else if (base == 2) {
+                        else {
                             nextIsDigit =
                                 next == '0' ||
                                 next == '1';
@@ -228,8 +255,10 @@ std::vector<Token> Lexer::tokenize() {
                         }
 
                         previousWasDigit = false;
+
                         ++position;
                         ++column;
+
                         continue;
                     }
 
@@ -244,6 +273,8 @@ std::vector<Token> Lexer::tokenize() {
                         std::to_string(startColumn)
                     );
                 }
+
+                consumeIntegerSuffix();
 
                 if (
                     position < source.size() &&
@@ -280,7 +311,7 @@ std::vector<Token> Lexer::tokenize() {
             bool previousWasDigit = false;
 
             while (position < source.size()) {
-                char character =
+                const char character =
                     source[position];
 
                 if (
@@ -291,8 +322,10 @@ std::vector<Token> Lexer::tokenize() {
                     )
                 ) {
                     previousWasDigit = true;
+
                     ++position;
                     ++column;
+
                     continue;
                 }
 
@@ -315,8 +348,10 @@ std::vector<Token> Lexer::tokenize() {
                     }
 
                     previousWasDigit = false;
+
                     ++position;
                     ++column;
+
                     continue;
                 }
 
@@ -337,9 +372,7 @@ std::vector<Token> Lexer::tokenize() {
                     source[position + 1] == '_'
                 )
             ) {
-                if (
-                    source[position + 1] == '_'
-                ) {
+                if (source[position + 1] == '_') {
                     throw std::runtime_error(
                         "Invalid numeric literal at line " +
                         std::to_string(line) +
@@ -356,7 +389,7 @@ std::vector<Token> Lexer::tokenize() {
                 previousWasDigit = false;
 
                 while (position < source.size()) {
-                    char character =
+                    const char character =
                         source[position];
 
                     if (
@@ -367,8 +400,10 @@ std::vector<Token> Lexer::tokenize() {
                         )
                     ) {
                         previousWasDigit = true;
+
                         ++position;
                         ++column;
+
                         continue;
                     }
 
@@ -378,7 +413,7 @@ std::vector<Token> Lexer::tokenize() {
                             position + 1 >= source.size() ||
                             !std::isdigit(
                                 static_cast<unsigned char>(
-                                    source[position + 1]
+                            source[position + 1]
                                 )
                             )
                         ) {
@@ -391,8 +426,10 @@ std::vector<Token> Lexer::tokenize() {
                         }
 
                         previousWasDigit = false;
+
                         ++position;
                         ++column;
+
                         continue;
                     }
 
@@ -401,12 +438,16 @@ std::vector<Token> Lexer::tokenize() {
             }
 
             if (
-                isFloat &&
                 position < source.size() &&
                 source[position] == 'f'
             ) {
+                isFloat = true;
+
                 ++position;
                 ++column;
+            }
+            else if (!isFloat) {
+                consumeIntegerSuffix();
             }
 
             if (

@@ -1481,6 +1481,46 @@ Parser::parsePrimary() {
         std::string value =
             advance().text;
 
+        struct NumericSuffix {
+            const char* text;
+            ValueType type;
+        };
+
+        static constexpr NumericSuffix suffixes[] = {
+            {"usi", ValueType::USize},
+            {"si", ValueType::Size},
+            {"ul", ValueType::ULong},
+            {"us", ValueType::UShort},
+            {"ub", ValueType::UByte},
+            {"s", ValueType::Short},
+            {"u", ValueType::UInt},
+            {"l", ValueType::Long},
+            {"b", ValueType::Byte}
+        };
+
+        for (const NumericSuffix& suffix : suffixes) {
+            const std::string suffixText =
+                suffix.text;
+
+            if (
+                value.size() >= suffixText.size() &&
+                value.compare(
+                    value.size() - suffixText.size(),
+                    suffixText.size(),
+                    suffixText
+                ) == 0
+            ) {
+                integer->hasTypeSuffix = true;
+                integer->suffixType = suffix.type;
+
+                value.erase(
+                    value.size() - suffixText.size()
+                );
+
+                break;
+            }
+        }
+
         value.erase(
             std::remove(
                 value.begin(),
@@ -1496,38 +1536,26 @@ Parser::parsePrimary() {
             value.size() >= 2 &&
             value[0] == '0'
         ) {
-
             if (
                 value[1] == 'x' ||
                 value[1] == 'X'
             ) {
-
                 base = 16;
-
-                value =
-                    value.substr(2);
-
+                value = value.substr(2);
             }
             else if (
                 value[1] == 'b' ||
                 value[1] == 'B'
             ) {
-
                 base = 2;
-
-                value =
-                    value.substr(2);
-
+                value = value.substr(2);
             }
             else if (
                 value[1] == 'o' ||
                 value[1] == 'O'
             ) {
-
                 base = 8;
-
-                value =
-                    value.substr(2);
+                value = value.substr(2);
             }
         }
 

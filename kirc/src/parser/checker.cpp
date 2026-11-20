@@ -6697,6 +6697,128 @@ TypeChecker::checkUnaryExpression(
         );
     }
 
+    if (
+        expression.operatorType ==
+        UnaryOperator::Minus
+    ) {
+        const auto* integer =
+            dynamic_cast<const IntegerLiteral*>(
+                expression.operand.get()
+            );
+
+        if (integer != nullptr) {
+            const ValueType literalType =
+                integer->hasTypeSuffix
+                    ? integer->suffixType
+                    : ValueType::Int;
+
+            if (
+                isSignedIntegerValueType(
+                    literalType
+                )
+            ) {
+                std::int64_t minimum = 0;
+
+                switch (literalType) {
+                    case ValueType::Byte:
+                        minimum =
+                            std::numeric_limits<
+                                std::int8_t
+                            >::min();
+                        break;
+
+                    case ValueType::Short:
+                        minimum =
+                            std::numeric_limits<
+                                std::int16_t
+                            >::min();
+                        break;
+
+                    case ValueType::Int:
+                        minimum =
+                            std::numeric_limits<
+                                std::int32_t
+                            >::min();
+                        break;
+
+                    case ValueType::Long:
+                        minimum =
+                            std::numeric_limits<
+                                std::int64_t
+                            >::min();
+                        break;
+
+                    case ValueType::Size:
+                        minimum =
+                            sizeof(void*) == 4
+                                ? std::numeric_limits<
+                                    std::int32_t
+                                >::min()
+                                : std::numeric_limits<
+                                    std::int64_t
+                                >::min();
+                        break;
+
+                    default:
+                        break;
+                }
+
+                if (integer->value < 0) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Invalid negative integer literal"
+                    );
+                }
+
+                const std::uint64_t magnitude =
+                    static_cast<std::uint64_t>(
+                        integer->value
+                    );
+
+                const std::uint64_t maximumMagnitude =
+                    static_cast<std::uint64_t>(
+                        -(minimum + 1)
+                    ) + 1;
+
+                if (
+                    magnitude >
+                    maximumMagnitude
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Integer literal is outside the range of " +
+                        typeName(
+                            Type{
+                                literalType,
+                                false
+                            }
+                        )
+                    );
+                }
+
+                const std::int64_t negativeValue =
+                    magnitude == maximumMagnitude
+                        ? minimum
+                        : -static_cast<std::int64_t>(
+                            magnitude
+                        );
+
+                return {
+                    Type{
+                        literalType,
+                        false
+                    },
+                    false,
+                    negativeValue
+                };
+            }
+        }
+    }
+
     const ExpressionInfo operand =
         checkExpression(
             *expression.operand
