@@ -209,7 +209,10 @@ struct CallExpression : Expression {
 struct VariableDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
+
     bool hasExplicitType = false;
+    bool isMutable = true;
+
     Type type;
     std::unique_ptr<Expression> initializer;
 };

@@ -513,6 +513,9 @@ std::vector<Token> Lexer::tokenize() {
             if (text == "let") {
                 kind = TokenKind::Let;
             }
+            else if (text == "const") {
+                kind = TokenKind::Const;
+            }
             else if (text == "pkg") {
                 kind = TokenKind::Pkg;
             }

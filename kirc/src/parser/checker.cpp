@@ -2674,7 +2674,8 @@ void TypeChecker::checkVariableDeclaration(
 
     declareVariable(
         statement.name,
-        variableType
+        variableType,
+        statement.isMutable
     );
 }
 
@@ -2727,8 +2728,20 @@ void TypeChecker::checkAssignment(
             if (
                 variable != it->end()
             ) {
+                if (!variable->second.isMutable) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") +
+                            "Cannot reassign immutable variable '" +
+                            identifier->name +
+                            "'"
+                    );
+                }
+
                 targetType =
-                    variable->second;
+                    variable->second.type;
 
                 foundVariable = true;
                 break;
@@ -4883,7 +4896,7 @@ TypeChecker::ExpressionInfo TypeChecker::checkIdentifier(
             }
 
             return {
-                variable->second,
+                variable->second.type,
                 false,
                 std::nullopt
             };
@@ -6874,13 +6887,13 @@ TypeChecker::checkUnaryExpression(
             ) == nullptr
         ) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "++ and -- require a modifiable variable, field, or array element"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "++ and -- require a modifiable variable, field, or array element"
+                )
+            );
         }
 
         if (
@@ -6889,6 +6902,31 @@ TypeChecker::checkUnaryExpression(
                     expression.operand.get()
                 )
         ) {
+            for (
+                auto scope = scopes.rbegin();
+                scope != scopes.rend();
+                ++scope
+            ) {
+                const auto variable =
+                    scope->find(identifier->name);
+
+                if (variable != scope->end()) {
+                    if (!variable->second.isMutable) {
+                        throw CompilerError(
+                            DiagnosticKind::TypeMismatch,
+                            0,
+                            0,
+                            std::string("Type error: ") +
+                                "Cannot modify immutable variable '" +
+                                identifier->name +
+                                "'"
+                        );
+                    }
+
+                    break;
+                }
+            }
+
             invalidateSmartCast(
                 identifier->name
             );
@@ -10322,7 +10360,8 @@ bool TypeChecker::canAccessEnum(
 
 void TypeChecker::declareVariable(
     const std::string& name,
-    const Type& type
+    const Type& type,
+    bool isMutable
 ) {
     if (scopes.empty()) {
         throw CompilerError(
@@ -10348,14 +10387,17 @@ void TypeChecker::declareVariable(
             0,
             std::string("Type error: ") + (
                 "Variable already declared in this scope: " +
-            name
+                name
             )
         );
     }
 
     currentScope.emplace(
         name,
-        type
+        VariableInfo{
+            type,
+            isMutable
+        }
     );
 }
 
@@ -10373,7 +10415,7 @@ Type TypeChecker::lookupVariable(
         if (
             variable != it->end()
         ) {
-            return variable->second;
+            return variable->second.type;
         }
     }
 
@@ -10981,7 +11023,7 @@ TypeChecker::collectConditionFacts(
                 variable != scopes[i - 1].end()
             ) {
                 return SmartCastInfo{
-                    variable->second,
+                    variable->second.type,
                     i - 1
                 };
             }

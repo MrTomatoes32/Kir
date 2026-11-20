@@ -2,6 +2,7 @@
 
 enum class TokenKind {
     Let,              // let
+    Const,            // const
 
     Pkg,              // pkg
     Imp,              // imp
@@ -108,8 +109,8 @@ enum class TokenKind {
     AndAnd,               // &&
     OrOr,                 // ||
 
-    IntegerLiteral,      // integer value: 123
-    FloatLiteral,        // float value: 5.0f
+    IntegerLiteral,      // integer value: 123(int)
+    FloatLiteral,        // float value: 5.0f or 5.0
     StringLiteral,       // string value: "Hello"
     CharLiteral           // char value: 'A'
 };

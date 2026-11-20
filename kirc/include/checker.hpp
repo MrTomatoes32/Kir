@@ -89,8 +89,13 @@ private:
         DeclarationLocation location;
     };
 
+    struct VariableInfo {
+        Type type;
+        bool isMutable = true;
+    };
+
     using VariableTable =
-        std::unordered_map<std::string, Type>;
+        std::unordered_map<std::string, VariableInfo>;
 
     using GenericParameterTable =
         std::unordered_set<std::string>;
@@ -483,7 +488,8 @@ private:
 
     void declareVariable(
         const std::string& name,
-        const Type& type
+        const Type& type,
+        bool isMutable = true
     );
 
     Type lookupVariable(

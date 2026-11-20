@@ -180,7 +180,10 @@ Parser::parseStatement() {
             );
         }
 
-        if (check(TokenKind::Let)) {
+        if (
+            check(TokenKind::Let) ||
+            check(TokenKind::Const)
+        ) {
             return parseVariableDeclaration(
                 Visibility::Public
             );
@@ -212,7 +215,10 @@ Parser::parseStatement() {
         );
     }
 
-    if (check(TokenKind::Let)) {
+    if (
+        check(TokenKind::Let) ||
+        check(TokenKind::Const)
+    ) {
         return parseVariableDeclaration();
     }
     
@@ -2451,8 +2457,15 @@ std::unique_ptr<Statement>
 Parser::parseVariableDeclaration(
     Visibility visibility
 ) {
+    const bool isMutable =
+        check(TokenKind::Let);
 
-    expect(TokenKind::Let);
+    if (isMutable) {
+        advance();
+    }
+    else {
+        expect(TokenKind::Const);
+    }
 
     const Token& name =
         expect(TokenKind::Identifier);
@@ -2466,8 +2479,10 @@ Parser::parseVariableDeclaration(
     statement->name =
         name.text;
 
-    if (check(TokenKind::Colon)) {
+    statement->isMutable =
+        isMutable;
 
+    if (check(TokenKind::Colon)) {
         advance();
 
         statement->hasExplicitType = true;
