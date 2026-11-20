@@ -1,5 +1,7 @@
 pkg kir.util
 
+imp "kir/util/exception"
+
 pub class Deque<T> {
     let items: T[]
     let head: int
@@ -43,6 +45,10 @@ pub class Deque<T> {
     }
 
     pub fun removeFirst(): T {
+        if this.count == 0 {
+            throw new IllegalStateException("Deque is empty")
+        }
+
         let value: T = this.items[this.head]
 
         this.head = (this.head + 1) % this.capacity
@@ -56,6 +62,10 @@ pub class Deque<T> {
     }
 
     pub fun removeLast(): T {
+        if this.count == 0 {
+            throw new IllegalStateException("Deque is empty")
+        }
+
         let index: int = (this.head + this.count - 1) % this.capacity
         let value: T = this.items[index]
 
@@ -69,10 +79,18 @@ pub class Deque<T> {
     }
 
     pub fun peekFirst(): T {
+        if this.count == 0 {
+            throw new IllegalStateException("Deque is empty")
+        }
+
         return this.items[this.head]
     }
 
     pub fun peekLast(): T {
+        if this.count == 0 {
+            throw new IllegalStateException("Deque is empty")
+        }
+
         let index: int = (this.head + this.count - 1) % this.capacity
 
         return this.items[index]

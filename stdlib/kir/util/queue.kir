@@ -1,5 +1,7 @@
 pkg kir.util
 
+imp "kir/util/exception"
+
 pub class Queue<T> {
     let items: T[]
     let head: int
@@ -33,6 +35,10 @@ pub class Queue<T> {
     }
 
     pub fun dequeue(): T {
+        if this.count == 0 {
+            throw new IllegalStateException("Queue is empty")
+        }
+
         let value: T = this.items[this.head]
 
         this.head = (this.head + 1) % this.capacity
@@ -46,6 +52,10 @@ pub class Queue<T> {
     }
 
     pub fun peek(): T {
+        if this.count == 0 {
+            throw new IllegalStateException("Queue is empty")
+        }
+
         return this.items[this.head]
     }
 
