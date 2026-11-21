@@ -1,0 +1,112 @@
+pkg kir.os
+
+imp "kir/lang/string"
+
+pub fun argumentCount(args: string[]): int {
+    return args.length
+}
+
+pub fun argumentAt(
+    args: string[],
+    index: int,
+    defaultValue: string
+): string {
+    if index < 0 || index >= args.length {
+        return defaultValue
+    }
+
+    return args[index]
+}
+
+pub fun hasArgument(
+    args: string[],
+    value: string
+): bool {
+    let i: int = 0
+
+    while i < args.length {
+        if stringEquals(args[i], value) {
+            return true
+        }
+
+        i += 1
+    }
+
+    return false
+}
+
+pub fun hasOption(
+    args: string[],
+    option: string
+): bool {
+    let i: int = 0
+
+    while i < args.length {
+        let current: string = args[i]
+
+        if stringEquals(current, option) {
+            return true
+        }
+
+        let prefix: string = stringConcat(option, "=")
+
+        if stringStartsWith(current, prefix) {
+            return true
+        }
+
+        i += 1
+    }
+
+    return false
+}
+
+pub fun optionValue(
+    args: string[],
+    option: string,
+    defaultValue: string
+): string {
+    let prefix: string = stringConcat(option, "=")
+    let prefixLength: size = stringLength(prefix)
+
+    let i: int = 0
+
+    while i < args.length {
+        let current: string = args[i]
+
+        if stringEquals(current, option) {
+            if i + 1 < args.length {
+                return args[i + 1]
+            }
+
+            return defaultValue
+        }
+
+        if stringStartsWith(current, prefix) {
+            let currentLength: size = stringLength(current)
+
+            return stringSubstring(
+                current,
+                prefixLength,
+                currentLength - prefixLength
+            )
+        }
+
+        i += 1
+    }
+
+    return defaultValue
+}
+
+pub fun hasFlag(
+    args: string[],
+    flag: string
+): bool {
+    return hasArgument(args, flag)
+}
+
+pub fun optionExists(
+    args: string[],
+    option: string
+): bool {
+    return hasOption(args, option)
+}

@@ -1,0 +1,122 @@
+pkg kir.util
+
+pub extern fun zipCreateFromFile(
+    sourcePath: string,
+    archivePath: string,
+    entryName: string
+): bool
+
+pub extern fun zipCreateFromDirectory(
+    sourceDirectory: string,
+    archivePath: string
+): bool
+
+pub extern fun zipExtractAll(
+    archivePath: string,
+    destinationDirectory: string
+): bool
+
+pub extern fun zipExtractFile(
+    archivePath: string,
+    entryName: string,
+    destinationPath: string
+): bool
+
+pub extern fun zipIsValid(archivePath: string): bool
+
+pub extern fun zipEntryCount(archivePath: string): size
+
+pub extern fun zipEntryName(
+    archivePath: string,
+    index: size
+): string
+
+pub extern fun zipEntrySize(
+    archivePath: string,
+    index: size
+): size
+
+pub extern fun zipContains(
+    archivePath: string,
+    entryName: string
+): bool
+
+pub extern fun zipLastError(): string
+
+
+pub fun createFromFile(
+    sourcePath: string,
+    archivePath: string,
+    entryName: string
+): bool {
+    return zipCreateFromFile(
+        sourcePath,
+        archivePath,
+        entryName
+    )
+}
+
+pub fun createFromDirectory(
+    sourceDirectory: string,
+    archivePath: string
+): bool {
+    return zipCreateFromDirectory(
+        sourceDirectory,
+        archivePath
+    )
+}
+
+pub fun extractAll(
+    archivePath: string,
+    destinationDirectory: string
+): bool {
+    return zipExtractAll(
+        archivePath,
+        destinationDirectory
+    )
+}
+
+pub fun extractFile(
+    archivePath: string,
+    entryName: string,
+    destinationPath: string
+): bool {
+    return zipExtractFile(
+        archivePath,
+        entryName,
+        destinationPath
+    )
+}
+
+pub fun isValid(archivePath: string): bool {
+    return zipIsValid(archivePath)
+}
+
+pub fun entryCount(archivePath: string): size {
+    return zipEntryCount(archivePath)
+}
+
+pub fun entryName(
+    archivePath: string,
+    index: size
+): string {
+    return zipEntryName(archivePath, index)
+}
+
+pub fun entrySize(
+    archivePath: string,
+    index: size
+): size {
+    return zipEntrySize(archivePath, index)
+}
+
+pub fun contains(
+    archivePath: string,
+    entryName: string
+): bool {
+    return zipContains(archivePath, entryName)
+}
+
+pub fun lastError(): string {
+    return zipLastError()
+}

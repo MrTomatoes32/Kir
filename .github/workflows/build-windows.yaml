@@ -24,23 +24,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install libffi
+      - name: Install dependencies
         shell: pwsh
         run: |
           $maxAttempts = 3
 
           for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-            Write-Host "Installing libffi (attempt $attempt/$maxAttempts)..."
+            Write-Host "Installing libffi and libarchive (attempt $attempt/$maxAttempts)..."
 
-            & vcpkg install libffi:x64-windows
+            & vcpkg install libffi:x64-windows libarchive:x64-windows
 
             if ($LASTEXITCODE -eq 0) {
-              Write-Host "libffi installed successfully."
+              Write-Host "Dependencies installed successfully."
               break
             }
 
             if ($attempt -eq $maxAttempts) {
-              throw "Failed to install libffi after $maxAttempts attempts."
+              throw "Failed to install dependencies after $maxAttempts attempts."
             }
 
             $delay = 15 * $attempt

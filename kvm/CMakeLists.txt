@@ -7,6 +7,7 @@ else()
 endif()
 
 find_package(Threads REQUIRED)
+find_package(LibArchive REQUIRED)
 
 file(GLOB_RECURSE KVM_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
@@ -34,6 +35,7 @@ endif()
 target_link_libraries(kvm PRIVATE
     ${LIBFFI_LIBRARIES}
     Threads::Threads
+    LibArchive::LibArchive
 )
 
 if(WIN32)

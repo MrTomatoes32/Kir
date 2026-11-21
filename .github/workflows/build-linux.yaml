@@ -41,7 +41,8 @@ jobs:
             g++ \
             make \
             pkg-config \
-            libffi-dev
+            libffi-dev \
+            libarchive-dev
 
       - name: Configure CMake
         run: |

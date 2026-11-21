@@ -24,6 +24,7 @@ void registerRuntimeDate(Runtime& runtime);
 void registerRuntimeThread(Runtime& runtime);
 void registerRuntimeUUID(Runtime& runtime);
 void registerRuntimeRegex(Runtime& runtime);
+void registerRuntimeZip(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -47,6 +48,7 @@ Runtime::Runtime() {
     registerRuntimeThread(*this);
     registerRuntimeUUID(*this);
     registerRuntimeRegex(*this);
+    registerRuntimeZip(*this);
 }
 
 RegisterValue Runtime::invoke(
