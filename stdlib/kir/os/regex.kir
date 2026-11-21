@@ -1,0 +1,33 @@
+pkg kir.os
+
+pub extern fun regexIsMatch(pattern: string, input: string): bool
+pub extern fun regexIsMatchIgnoreCase(pattern: string, input: string): bool
+
+pub extern fun regexFind(pattern: string, input: string): string
+pub extern fun regexFindIgnoreCase(pattern: string, input: string): string
+pub extern fun regexFindGroup(pattern: string, input: string, groupIndex: int): string
+
+pub extern fun regexFindStart(pattern: string, input: string): long
+pub extern fun regexFindEnd(pattern: string, input: string): long
+
+pub extern fun regexCount(pattern: string, input: string): size
+
+pub extern fun regexReplace(
+    pattern: string,
+    input: string,
+    replacement: string
+): string
+
+pub extern fun regexReplaceAll(
+    pattern: string,
+    input: string,
+    replacement: string
+): string
+
+pub extern fun regexReplaceAllIgnoreCase(
+    pattern: string,
+    input: string,
+    replacement: string
+): string
+
+pub extern fun regexEscape(value: string): string

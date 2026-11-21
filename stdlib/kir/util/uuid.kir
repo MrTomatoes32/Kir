@@ -1,0 +1,16 @@
+pkg kir.util
+
+pub extern fun uuidGenerate(): string
+pub extern fun uuidIsValid(value: string): bool
+
+pub fun generate(): string {
+    return uuidGenerate()
+}
+
+pub fun randomUUID(): string {
+    return uuidGenerate()
+}
+
+pub fun isValid(value: string): bool {
+    return uuidIsValid(value)
+}

@@ -1,4 +1,4 @@
-pkg kir.list
+pkg kir.util
 
 pub class ArrayList<T> {
     let items: T[]
