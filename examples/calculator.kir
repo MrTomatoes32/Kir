@@ -1,6 +1,6 @@
 imp "kir/os/input"
 imp "kir/io/println"
-imp "kir/lang/int"
+imp "kir/lang/types"
 
 fun main() {
     let first = parseInt(input("Enter the first number: "))

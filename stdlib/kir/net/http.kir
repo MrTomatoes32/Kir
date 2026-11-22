@@ -1,0 +1,52 @@
+pkg kir.net
+
+pub extern fun httpGet(url: string): size
+pub extern fun httpPost(url: string, body: string): size
+pub extern fun httpPut(url: string, body: string): size
+pub extern fun httpPatch(url: string, body: string): size
+pub extern fun httpDelete(url: string): size
+pub extern fun httpHead(url: string): size
+pub extern fun httpOptions(url: string): size
+pub extern fun httpRequest(method: string, url: string): size
+
+pub extern fun httpCreateRequest(method: string, url: string): size
+pub extern fun httpSetHeader(request: size, name: string, value: string): bool
+pub extern fun httpSetBody(request: size, body: string): bool
+pub extern fun httpSetTimeout(request: size, milliseconds: long): bool
+pub extern fun httpSetUserAgent(request: size, userAgent: string): bool
+pub extern fun httpSetFollowRedirects(request: size, enabled: bool): bool
+pub extern fun httpSetCookie(request: size, name: string, value: string): bool
+pub extern fun httpSend(request: size): size
+
+pub extern fun httpStatus(response: size): int
+pub extern fun httpBody(response: size): string
+pub extern fun httpHeaders(response: size): string
+pub extern fun httpHeader(response: size, name: string): string
+pub extern fun httpIsSuccess(response: size): bool
+pub extern fun httpIsRedirect(response: size): bool
+pub extern fun httpIsError(response: size): bool
+
+pub extern fun httpGetCookies(response: size): string
+pub extern fun httpGetContentType(response: size): string
+pub extern fun httpGetContentLength(response: size): long
+pub extern fun httpGetLocation(response: size): string
+
+pub extern fun httpClose(response: size)
+
+pub extern fun httpGetBytes(response: size): string
+pub extern fun httpGetText(response: size): string
+pub extern fun httpGetJson(response: size): string
+pub extern fun httpGetStatusText(response: size): string
+pub extern fun httpHasHeader(response: size, name: string): bool
+
+pub extern fun httpRemoveHeader(request: size, name: string): bool
+pub extern fun httpSetHeaders(request: size, headers: string): bool
+pub extern fun httpSetCookies(request: size, cookies: string): bool
+
+pub extern fun httpGetRedirectUrl(response: size): string
+pub extern fun httpGetError(response: size): string
+
+pub extern fun httpDownload(url: string, path: string): bool
+pub extern fun httpUpload(url: string, path: string): bool
+
+pub extern fun httpCancel(request: size): bool

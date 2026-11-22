@@ -1,0 +1,63 @@
+pkg kir.net
+
+pub extern fun urlParse(value: string): size
+pub extern fun urlIsValid(value: string): bool
+pub extern fun urlClose(handle: size)
+
+pub extern fun urlScheme(handle: size): string
+pub extern fun urlUsername(handle: size): string
+pub extern fun urlPassword(handle: size): string
+pub extern fun urlHost(handle: size): string
+pub extern fun urlPort(handle: size): int
+pub extern fun urlPath(handle: size): string
+pub extern fun urlQuery(handle: size): string
+pub extern fun urlFragment(handle: size): string
+
+pub extern fun urlHasAuthority(handle: size): bool
+pub extern fun urlHasUsername(handle: size): bool
+pub extern fun urlHasPassword(handle: size): bool
+pub extern fun urlHasPort(handle: size): bool
+pub extern fun urlHasQuery(handle: size): bool
+pub extern fun urlHasFragment(handle: size): bool
+
+pub extern fun urlSetScheme(handle: size, value: string): bool
+pub extern fun urlSetUsername(handle: size, value: string): bool
+pub extern fun urlSetPassword(handle: size, value: string): bool
+pub extern fun urlSetHost(handle: size, value: string): bool
+pub extern fun urlSetPort(handle: size, value: int): bool
+pub extern fun urlSetPath(handle: size, value: string): bool
+pub extern fun urlSetQuery(handle: size, value: string): bool
+pub extern fun urlSetFragment(handle: size, value: string): bool
+
+pub extern fun urlBuild(handle: size): string
+
+pub extern fun urlQueryCount(handle: size): size
+pub extern fun urlQueryName(handle: size, index: size): string
+pub extern fun urlQueryValueAt(handle: size, index: size): string
+pub extern fun urlQueryHas(handle: size, name: string): bool
+pub extern fun urlQueryGet(handle: size, name: string): string
+
+pub extern fun urlQueryAdd(handle: size, name: string, value: string): bool
+pub extern fun urlQuerySet(handle: size, name: string, value: string): bool
+pub extern fun urlQueryRemove(handle: size, name: string): bool
+
+pub extern fun urlEncode(value: string): string
+pub extern fun urlDecode(value: string): string
+pub extern fun urlEncodeQuery(value: string): string
+pub extern fun urlDecodeQuery(value: string): string
+
+pub fun parse(value: string): size {
+    return urlParse(value)
+}
+
+pub fun isValid(value: string): bool {
+    return urlIsValid(value)
+}
+
+pub fun encode(value: string): string {
+    return urlEncode(value)
+}
+
+pub fun decode(value: string): string {
+    return urlDecode(value)
+}
