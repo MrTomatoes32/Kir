@@ -25,6 +25,8 @@ void registerRuntimeThread(Runtime& runtime);
 void registerRuntimeUUID(Runtime& runtime);
 void registerRuntimeRegex(Runtime& runtime);
 void registerRuntimeZip(Runtime& runtime);
+void registerRuntimeHttp(Runtime& runtime);
+void registerRuntimeURL(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -49,6 +51,8 @@ Runtime::Runtime() {
     registerRuntimeUUID(*this);
     registerRuntimeRegex(*this);
     registerRuntimeZip(*this);
+    registerRuntimeHttp(*this);
+    registerRuntimeURL(*this);
 }
 
 RegisterValue Runtime::invoke(

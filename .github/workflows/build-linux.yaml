@@ -42,7 +42,8 @@ jobs:
             make \
             pkg-config \
             libffi-dev \
-            libarchive-dev
+            libarchive-dev \
+            libcurl4-openssl-dev
 
       - name: Configure CMake
         run: |

@@ -30,9 +30,9 @@ jobs:
           $maxAttempts = 3
 
           for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-            Write-Host "Installing libffi and libarchive (attempt $attempt/$maxAttempts)..."
+            Write-Host "Installing libffi, libarchive and curl (attempt $attempt/$maxAttempts)..."
 
-            & vcpkg install libffi:x64-windows libarchive:x64-windows
+            & vcpkg install libffi:x64-windows libarchive:x64-windows curl:x64-windows
 
             if ($LASTEXITCODE -eq 0) {
               Write-Host "Dependencies installed successfully."
