@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -873,11 +874,21 @@ void registerRuntimeString(Runtime& runtime) {
                     )
                 );
 
-            return static_cast<std::int64_t>(
-                index == std::string::npos
-                    ? -1
-                    : static_cast<std::int64_t>(index)
-            );
+            if (index == std::string::npos) {
+                return std::int32_t{-1};
+            }
+
+            if (
+                index > static_cast<std::size_t>(
+                    std::numeric_limits<std::int32_t>::max()
+                )
+            ) {
+                throw std::runtime_error(
+                    "stringIndexOf result exceeds int range"
+                );
+            }
+
+            return static_cast<std::int32_t>(index);
         }
     );
 
@@ -1069,13 +1080,21 @@ void registerRuntimeString(Runtime& runtime) {
                     )
                 );
 
-            return static_cast<std::int64_t>(
-                index == std::string::npos
-                    ? -1
-                    : static_cast<std::int64_t>(index)
-            );
+            if (index == std::string::npos) {
+                return std::int32_t{-1};
+            }
+
+            if (
+                index > static_cast<std::size_t>(
+                    std::numeric_limits<std::int32_t>::max()
+                )
+            ) {
+                throw std::runtime_error(
+                    "stringGraphemeIndexOf result exceeds int range"
+                );
+            }
+
+            return static_cast<std::int32_t>(index);
         }
     );
 }
-
-void registerRuntimeString(Runtime& runtime);

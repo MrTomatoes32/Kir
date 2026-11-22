@@ -1,0 +1,791 @@
+pkg kir.util
+
+imp "kir/lang/string"
+imp "kir/lang/types"
+imp "kir/util/exception"
+
+pub class SemVer {
+    pub let major: long
+    pub let minor: long
+    pub let patch: long
+    pub let prerelease: string
+    pub let build: string
+
+    SemVer(
+        major: long,
+        minor: long,
+        patch: long,
+        prerelease: string,
+        build: string
+    ) {
+        this.major = major
+        this.minor = minor
+        this.patch = patch
+        this.prerelease = prerelease
+        this.build = build
+    }
+
+    pub fun toString(): string {
+        let result: string = longToString(this.major)
+        result = stringConcat(result, ".")
+        result = stringConcat(result, longToString(this.minor))
+        result = stringConcat(result, ".")
+        result = stringConcat(result, longToString(this.patch))
+
+        if this.prerelease != "" {
+            result = stringConcat(result, "-")
+            result = stringConcat(result, this.prerelease)
+        }
+
+        if this.build != "" {
+            result = stringConcat(result, "+")
+            result = stringConcat(result, this.build)
+        }
+
+        return result
+    }
+}
+
+fun semverFind(value: string, search: string): size {
+    let length: size = stringLength(value)
+    let searchLength: size = stringLength(search)
+
+    if searchLength == 0si || searchLength > length {
+        return length + 1si
+    }
+
+    let i: size = 0si
+
+    while i <= length - searchLength {
+        if stringSubstring(value, i, searchLength) == search {
+            return i
+        }
+
+        i += 1si
+    }
+
+    return length + 1si
+}
+
+fun semverCompareNumericStrings(left: string, right: string): int {
+    let leftLength: size = stringLength(left)
+    let rightLength: size = stringLength(right)
+
+    if leftLength < rightLength {
+        return -1
+    }
+
+    if leftLength > rightLength {
+        return 1
+    }
+
+    let i: size = 0si
+
+    while i < leftLength {
+        let leftDigit: int = stringIndexOf(
+            "0123456789",
+            stringSubstring(left, i, 1si)
+        )
+
+        let rightDigit: int = stringIndexOf(
+            "0123456789",
+            stringSubstring(right, i, 1si)
+        )
+
+        if leftDigit < rightDigit {
+            return -1
+        }
+
+        if leftDigit > rightDigit {
+            return 1
+        }
+
+        i += 1si
+    }
+
+    return 0
+}
+
+fun semverIsNumeric(value: string): bool {
+    if value == "" {
+        return false
+    }
+
+    let i: size = 0si
+    let length: size = stringLength(value)
+
+    while i < length {
+        let character: string = stringSubstring(value, i, 1si)
+
+        if stringIndexOf("0123456789", character) < 0 {
+            return false
+        }
+
+        i += 1si
+    }
+
+    return true
+}
+
+fun semverValidNumber(value: string): bool {
+    if !semverIsNumeric(value) {
+        return false
+    }
+
+    if stringLength(value) > 1si && stringStartsWith(value, "0") {
+        return false
+    }
+
+    if semverCompareNumericStrings(
+        value,
+        "9223372036854775807"
+    ) > 0 {
+        return false
+    }
+
+    return true
+}
+
+fun semverValidIdentifier(
+    value: string,
+    prerelease: bool
+): bool {
+    if value == "" {
+        return false
+    }
+
+    let numeric: bool = semverIsNumeric(value)
+
+    if prerelease && numeric {
+        if stringLength(value) > 1si && stringStartsWith(value, "0") {
+            return false
+        }
+    }
+
+    let i: size = 0si
+    let length: size = stringLength(value)
+
+    while i < length {
+        let character: string = stringSubstring(value, i, 1si)
+
+        if stringIndexOf(
+            "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-",
+            character
+        ) < 0 {
+            return false
+        }
+
+        i += 1si
+    }
+
+    return true
+}
+
+fun semverValidIdentifiers(
+    value: string,
+    prerelease: bool
+): bool {
+    if value == "" {
+        return false
+    }
+
+    let start: size = 0si
+    let i: size = 0si
+    let length: size = stringLength(value)
+
+    while i <= length {
+        if i == length ||
+            stringSubstring(value, i, 1si) == "." {
+
+            let identifier: string = stringSubstring(
+                value,
+                start,
+                i - start
+            )
+
+            if !semverValidIdentifier(identifier, prerelease) {
+                return false
+            }
+
+            start = i + 1si
+        }
+
+        i += 1si
+    }
+
+    return true
+}
+
+fun semverIdentifierCount(value: string): size {
+    if value == "" {
+        return 0si
+    }
+
+    let count: size = 1si
+    let i: size = 0si
+    let length: size = stringLength(value)
+
+    while i < length {
+        if stringSubstring(value, i, 1si) == "." {
+            count += 1si
+        }
+
+        i += 1si
+    }
+
+    return count
+}
+
+fun semverIdentifierAt(value: string, index: size): string {
+    let current: size = 0si
+    let start: size = 0si
+    let i: size = 0si
+    let length: size = stringLength(value)
+
+    while i <= length {
+        if i == length ||
+            stringSubstring(value, i, 1si) == "." {
+
+            if current == index {
+                return stringSubstring(value, start, i - start)
+            }
+
+            current += 1si
+            start = i + 1si
+        }
+
+        i += 1si
+    }
+
+    return ""
+}
+
+fun semverCompareIdentifiers(left: string, right: string): int {
+    let leftNumeric: bool = semverIsNumeric(left)
+    let rightNumeric: bool = semverIsNumeric(right)
+
+    if leftNumeric && rightNumeric {
+        return semverCompareNumericStrings(left, right)
+    }
+
+    if leftNumeric {
+        return -1
+    }
+
+    if rightNumeric {
+        return 1
+    }
+
+    let leftLength: size = stringLength(left)
+    let rightLength: size = stringLength(right)
+    let length: size = leftLength
+
+    if rightLength < length {
+        length = rightLength
+    }
+
+    let i: size = 0si
+
+    while i < length {
+        let leftCharacter: string = stringSubstring(left, i, 1si)
+        let rightCharacter: string = stringSubstring(right, i, 1si)
+
+        let leftRank: int = stringIndexOf(
+            "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+            leftCharacter
+        )
+
+        let rightRank: int = stringIndexOf(
+            "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+            rightCharacter
+        )
+
+        if leftRank < rightRank {
+            return -1
+        }
+
+        if leftRank > rightRank {
+            return 1
+        }
+
+        i += 1si
+    }
+
+    if leftLength < rightLength {
+        return -1
+    }
+
+    if leftLength > rightLength {
+        return 1
+    }
+
+    return 0
+}
+
+fun semverComparePrerelease(left: string, right: string): int {
+    if left == "" && right == "" {
+        return 0
+    }
+
+    if left == "" {
+        return 1
+    }
+
+    if right == "" {
+        return -1
+    }
+
+    let leftCount: size = semverIdentifierCount(left)
+    let rightCount: size = semverIdentifierCount(right)
+    let count: size = leftCount
+
+    if rightCount < count {
+        count = rightCount
+    }
+
+    let i: size = 0si
+
+    while i < count {
+        let leftIdentifier: string = semverIdentifierAt(left, i)
+        let rightIdentifier: string = semverIdentifierAt(right, i)
+
+        let comparison: int = semverCompareIdentifiers(
+            leftIdentifier,
+            rightIdentifier
+        )
+
+        if comparison != 0 {
+            return comparison
+        }
+
+        i += 1si
+    }
+
+    if leftCount < rightCount {
+        return -1
+    }
+
+    if leftCount > rightCount {
+        return 1
+    }
+
+    return 0
+}
+
+pub fun semverIsValid(value: string): bool {
+    if value == "" {
+        return false
+    }
+
+    let versionPart: string = value
+    let build: string = ""
+
+    let plusIndex: size = semverFind(versionPart, "+")
+
+    if plusIndex < stringLength(versionPart) {
+        build = stringSubstring(
+            versionPart,
+            plusIndex + 1si,
+            stringLength(versionPart) - plusIndex - 1si
+        )
+
+        versionPart = stringSubstring(versionPart, 0si, plusIndex)
+
+        if stringContains(build, "+") {
+            return false
+        }
+
+        if !semverValidIdentifiers(build, false) {
+            return false
+        }
+    }
+
+    let prerelease: string = ""
+    let dashIndex: size = semverFind(versionPart, "-")
+
+    if dashIndex < stringLength(versionPart) {
+        prerelease = stringSubstring(
+            versionPart,
+            dashIndex + 1si,
+            stringLength(versionPart) - dashIndex - 1si
+        )
+
+        versionPart = stringSubstring(versionPart, 0si, dashIndex)
+
+        if !semverValidIdentifiers(prerelease, true) {
+            return false
+        }
+    }
+
+    let firstDot: size = semverFind(versionPart, ".")
+
+    if firstDot >= stringLength(versionPart) {
+        return false
+    }
+
+    let secondPart: string = stringSubstring(
+        versionPart,
+        firstDot + 1si,
+        stringLength(versionPart) - firstDot - 1si
+    )
+
+    let secondDot: size = semverFind(secondPart, ".")
+
+    if secondDot >= stringLength(secondPart) {
+        return false
+    }
+
+    let major: string = stringSubstring(versionPart, 0si, firstDot)
+    let minor: string = stringSubstring(secondPart, 0si, secondDot)
+
+    let patch: string = stringSubstring(
+        secondPart,
+        secondDot + 1si,
+        stringLength(secondPart) - secondDot - 1si
+    )
+
+    if stringContains(patch, ".") {
+        return false
+    }
+
+    if !semverValidNumber(major) {
+        return false
+    }
+
+    if !semverValidNumber(minor) {
+        return false
+    }
+
+    if !semverValidNumber(patch) {
+        return false
+    }
+
+    return true
+}
+
+pub fun semverParse(value: string): SemVer {
+    if !semverIsValid(value) {
+        throw new IllegalArgumentException("Invalid SemVer version: " + value)
+    }
+
+    let versionPart: string = value
+    let build: string = ""
+    let prerelease: string = ""
+
+    let plusIndex: size = semverFind(versionPart, "+")
+
+    if plusIndex < stringLength(versionPart) {
+        build = stringSubstring(
+            versionPart,
+            plusIndex + 1si,
+            stringLength(versionPart) - plusIndex - 1si
+        )
+
+        versionPart = stringSubstring(versionPart, 0si, plusIndex)
+    }
+
+    let dashIndex: size = semverFind(versionPart, "-")
+
+    if dashIndex < stringLength(versionPart) {
+        prerelease = stringSubstring(
+            versionPart,
+            dashIndex + 1si,
+            stringLength(versionPart) - dashIndex - 1si
+        )
+
+        versionPart = stringSubstring(versionPart, 0si, dashIndex)
+    }
+
+    let firstDot: size = semverFind(versionPart, ".")
+    let secondPart: string = stringSubstring(
+        versionPart,
+        firstDot + 1si,
+        stringLength(versionPart) - firstDot - 1si
+    )
+
+    let secondDot: size = semverFind(secondPart, ".")
+
+    let major: long = longParse(
+        stringSubstring(versionPart, 0si, firstDot)
+    )
+
+    let minor: long = longParse(
+        stringSubstring(secondPart, 0si, secondDot)
+    )
+
+    let patch: long = longParse(
+        stringSubstring(
+            secondPart,
+            secondDot + 1si,
+            stringLength(secondPart) - secondDot - 1si
+        )
+    )
+
+    return new SemVer(major, minor, patch, prerelease, build)
+}
+
+pub fun semverCompare(left: SemVer, right: SemVer): int {
+    if left.major < right.major {
+        return -1
+    }
+
+    if left.major > right.major {
+        return 1
+    }
+
+    if left.minor < right.minor {
+        return -1
+    }
+
+    if left.minor > right.minor {
+        return 1
+    }
+
+    if left.patch < right.patch {
+        return -1
+    }
+
+    if left.patch > right.patch {
+        return 1
+    }
+
+    return semverComparePrerelease(
+        left.prerelease,
+        right.prerelease
+    )
+}
+
+pub fun semverCompareStrings(left: string, right: string): int {
+    return semverCompare(
+        semverParse(left),
+        semverParse(right)
+    )
+}
+
+pub fun semverEquals(left: SemVer, right: SemVer): bool {
+    return semverCompare(left, right) == 0
+}
+
+pub fun semverIsGreater(left: SemVer, right: SemVer): bool {
+    return semverCompare(left, right) > 0
+}
+
+pub fun semverIsLess(left: SemVer, right: SemVer): bool {
+    return semverCompare(left, right) < 0
+}
+
+pub fun semverMajor(value: SemVer): long {
+    return value.major
+}
+
+pub fun semverMinor(value: SemVer): long {
+    return value.minor
+}
+
+pub fun semverPatch(value: SemVer): long {
+    return value.patch
+}
+
+pub fun semverPrerelease(value: SemVer): string {
+    return value.prerelease
+}
+
+pub fun semverBuild(value: SemVer): string {
+    return value.build
+}
+
+pub fun semverToString(value: SemVer): string {
+    return value.toString()
+}
+
+fun semverMatchesCaret(version: SemVer, target: SemVer): bool {
+    if target.major > 0l {
+        if target.major == 9223372036854775807l {
+            throw new IllegalArgumentException(
+                "Caret range exceeds supported version limit"
+            )
+        }
+
+        let upper: SemVer = new SemVer(
+            target.major + 1l,
+            0l,
+            0l,
+            "",
+            ""
+        )
+
+        return semverCompare(version, target) >= 0 &&
+            semverCompare(version, upper) < 0
+    }
+
+    if target.minor > 0l {
+        if target.minor == 9223372036854775807l {
+            throw new IllegalArgumentException(
+                "Caret range exceeds supported version limit"
+            )
+        }
+
+        let upper: SemVer = new SemVer(
+            0l,
+            target.minor + 1l,
+            0l,
+            "",
+            ""
+        )
+
+        return semverCompare(version, target) >= 0 &&
+            semverCompare(version, upper) < 0
+    }
+
+    if target.patch == 9223372036854775807l {
+        throw new IllegalArgumentException(
+            "Caret range exceeds supported version limit"
+        )
+    }
+
+    let upper: SemVer = new SemVer(
+        0l,
+        0l,
+        target.patch + 1l,
+        "",
+        ""
+    )
+
+    return semverCompare(version, target) >= 0 &&
+        semverCompare(version, upper) < 0
+}
+
+fun semverMatchesTilde(version: SemVer, target: SemVer): bool {
+    if target.minor == 9223372036854775807l {
+        throw new IllegalArgumentException(
+            "Tilde range exceeds supported version limit"
+        )
+    }
+
+    let upper: SemVer = new SemVer(
+        target.major,
+        target.minor + 1l,
+        0l,
+        "",
+        ""
+    )
+
+    return semverCompare(version, target) >= 0 &&
+        semverCompare(version, upper) < 0
+}
+
+fun semverMatchesClause(version: SemVer, clause: string): bool {
+    let expression: string = stringTrim(clause)
+    let length: size = stringLength(expression)
+
+    if expression == "" {
+        return false
+    }
+
+    if stringStartsWith(expression, ">=") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 2si, length - 2si)
+        )
+
+        return semverCompare(version, target) >= 0
+    }
+
+    if stringStartsWith(expression, "<=") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 2si, length - 2si)
+        )
+
+        return semverCompare(version, target) <= 0
+    }
+
+    if stringStartsWith(expression, "!=") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 2si, length - 2si)
+        )
+
+        return !semverEquals(version, target)
+    }
+
+    if stringStartsWith(expression, "^") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 1si, length - 1si)
+        )
+
+        return semverMatchesCaret(version, target)
+    }
+
+    if stringStartsWith(expression, "~") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 1si, length - 1si)
+        )
+
+        return semverMatchesTilde(version, target)
+    }
+
+    if stringStartsWith(expression, ">") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 1si, length - 1si)
+        )
+
+        return semverCompare(version, target) > 0
+    }
+
+    if stringStartsWith(expression, "<") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 1si, length - 1si)
+        )
+
+        return semverCompare(version, target) < 0
+    }
+
+    if stringStartsWith(expression, "=") {
+        let target: SemVer = semverParse(
+            stringSubstring(expression, 1si, length - 1si)
+        )
+
+        return semverEquals(version, target)
+    }
+
+    return semverEquals(version, semverParse(expression))
+}
+
+pub fun semverSatisfies(version: SemVer, range: string): bool {
+    if stringTrim(range) == "" {
+        return false
+    }
+
+    let start: size = 0si
+    let i: size = 0si
+    let length: size = stringLength(range)
+
+    while i <= length {
+        if i == length ||
+            stringSubstring(range, i, 1si) == "," {
+
+            let clause: string = stringTrim(
+                stringSubstring(range, start, i - start)
+            )
+
+            if clause == "" {
+                return false
+            }
+
+            if !semverMatchesClause(version, clause) {
+                return false
+            }
+
+            start = i + 1si
+        }
+
+        i += 1si
+    }
+
+    return true
+}
+
+pub fun semverSatisfiesString(version: string, range: string): bool {
+    return semverSatisfies(
+        semverParse(version),
+        range
+    )
+}

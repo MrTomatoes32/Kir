@@ -1723,14 +1723,45 @@ std::uint8_t BytecodeGenerator::generateBinaryExpression(
         );
     }
 
+    const ExpressionInfo leftInfo =
+        expressionInfo(
+            *expression.left
+        );
+
+    const ExpressionInfo rightInfo =
+        expressionInfo(
+            *expression.right
+        );
+
+    const Type* leftExpectedType = nullptr;
+    const Type* rightExpectedType = nullptr;
+
+    if (
+        leftInfo.integerLiteral.has_value() &&
+        !rightInfo.integerLiteral.has_value()
+    ) {
+        leftExpectedType =
+            &rightInfo.type;
+    }
+
+    if (
+        rightInfo.integerLiteral.has_value() &&
+        !leftInfo.integerLiteral.has_value()
+    ) {
+        rightExpectedType =
+            &leftInfo.type;
+    }
+
     const std::uint8_t left =
         generateExpression(
-            *expression.left
+            *expression.left,
+            leftExpectedType
         );
 
     const std::uint8_t right =
         generateExpression(
-            *expression.right
+            *expression.right,
+            rightExpectedType
         );
 
     const std::uint8_t result =
