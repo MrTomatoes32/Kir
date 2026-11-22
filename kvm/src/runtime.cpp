@@ -28,6 +28,8 @@ void registerRuntimeZip(Runtime& runtime);
 void registerRuntimeHttp(Runtime& runtime);
 void registerRuntimeURL(Runtime& runtime);
 void registerRuntimeTCP(Runtime& runtime);
+void registerRuntimeUDP(Runtime& runtime);
+void registerRuntimeDNS(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -55,6 +57,8 @@ Runtime::Runtime() {
     registerRuntimeHttp(*this);
     registerRuntimeURL(*this);
     registerRuntimeTCP(*this);
+    registerRuntimeUDP(*this);
+    registerRuntimeDNS(*this);
 }
 
 RegisterValue Runtime::invoke(

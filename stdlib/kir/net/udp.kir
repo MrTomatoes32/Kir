@@ -1,0 +1,15 @@
+pkg kir.net
+
+pub extern fun udpOpen(host: string, port: int): size
+pub extern fun udpSend(socket: size, host: string, port: int, data: string): long
+pub extern fun udpReceive(socket: size, maxBytes: size): string
+pub extern fun udpClose(socket: size)
+pub extern fun udpIsOpen(socket: size): bool
+
+pub extern fun udpSetTimeout(socket: size, milliseconds: long): bool
+
+pub extern fun udpLocalAddress(socket: size): string
+pub extern fun udpLocalPort(socket: size): int
+
+pub extern fun udpLastSenderAddress(socket: size): string
+pub extern fun udpLastSenderPort(socket: size): int

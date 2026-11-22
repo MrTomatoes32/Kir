@@ -1,0 +1,10 @@
+pkg kir.net
+
+pub extern fun dnsResolve(host: string): string
+pub extern fun dnsResolveIPv4(host: string): string
+pub extern fun dnsResolveIPv6(host: string): string
+
+pub extern fun dnsReverseLookup(address: string): string
+
+pub extern fun dnsIsValidName(host: string): bool
+pub extern fun dnsIsResolvable(host: string): bool

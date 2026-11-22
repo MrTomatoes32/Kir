@@ -3,17 +3,17 @@ pkg kir.util
 imp "kir/lang/types"
 imp "kir/util/exception"
 
-pub let PI: float = 3.141592653589793
-pub let E: float = 2.718281828459045
-pub let TAU: float = 6.283185307179586
-pub let HALF_PI: float = 1.5707963267948966
-pub let QUARTER_PI: float = 0.7853981633974483
-pub let SQRT2: float = 1.4142135623730951
-pub let SQRT3: float = 1.7320508075688772
-pub let LN2: float = 0.6931471805599453
-pub let LN10: float = 2.302585092994046
-pub let DEG_TO_RAD: float = 0.017453292519943295
-pub let RAD_TO_DEG: float = 57.29577951308232
+pub const PI: float = 3.141592653589793
+pub const E: float = 2.718281828459045
+pub const TAU: float = 6.283185307179586
+pub const HALF_PI: float = 1.5707963267948966
+pub const QUARTER_PI: float = 0.7853981633974483
+pub const SQRT2: float = 1.4142135623730951
+pub const SQRT3: float = 1.7320508075688772
+pub const LN2: float = 0.6931471805599453
+pub const LN10: float = 2.302585092994046
+pub const DEG_TO_RAD: float = 0.017453292519943295
+pub const RAD_TO_DEG: float = 57.29577951308232
 
 pub fun abs(value: float): float {
     if value < 0.0 {
