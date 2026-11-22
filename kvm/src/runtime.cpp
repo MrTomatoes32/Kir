@@ -27,6 +27,7 @@ void registerRuntimeRegex(Runtime& runtime);
 void registerRuntimeZip(Runtime& runtime);
 void registerRuntimeHttp(Runtime& runtime);
 void registerRuntimeURL(Runtime& runtime);
+void registerRuntimeTCP(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -53,6 +54,7 @@ Runtime::Runtime() {
     registerRuntimeZip(*this);
     registerRuntimeHttp(*this);
     registerRuntimeURL(*this);
+    registerRuntimeTCP(*this);
 }
 
 RegisterValue Runtime::invoke(

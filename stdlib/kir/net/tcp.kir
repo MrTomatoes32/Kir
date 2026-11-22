@@ -1,0 +1,23 @@
+pkg kir.net
+
+pub extern fun tcpConnect(host: string, port: int, timeout: long): size
+pub extern fun tcpRead(socket: size, maxBytes: size): string
+pub extern fun tcpWrite(socket: size, data: string): long
+pub extern fun tcpClose(socket: size)
+pub extern fun tcpIsConnected(socket: size): bool
+
+pub extern fun tcpSetTimeout(socket: size, milliseconds: long): bool
+
+pub extern fun tcpLocalAddress(socket: size): string
+pub extern fun tcpLocalPort(socket: size): int
+
+pub extern fun tcpRemoteAddress(socket: size): string
+pub extern fun tcpRemotePort(socket: size): int
+
+pub extern fun tcpListen(host: string, port: int, backlog: int): size
+pub extern fun tcpAccept(server: size): size
+pub extern fun tcpServerClose(server: size)
+pub extern fun tcpServerIsOpen(server: size): bool
+
+pub extern fun tcpServerLocalAddress(server: size): string
+pub extern fun tcpServerLocalPort(server: size): int
