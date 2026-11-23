@@ -8,7 +8,7 @@ endif()
 
 find_package(Threads REQUIRED)
 find_package(LibArchive REQUIRED)
-find_package(CURL REQUIRED)
+find_package(CURL 7.75.0 REQUIRED)
 
 file(GLOB_RECURSE KVM_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"

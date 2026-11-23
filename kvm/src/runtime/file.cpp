@@ -1,10 +1,12 @@
 #include "runtime.hpp"
 
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -12,7 +14,6 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include <chrono>
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -29,6 +30,7 @@ namespace {
 namespace fs = std::filesystem;
 
 std::string lastFileError;
+std::mutex fileStateMutex;
 
 struct DirectoryState {
     fs::directory_iterator iterator;
@@ -113,11 +115,17 @@ T safeFileOperation(
     const T& fallback,
     Action&& action
 ) {
-    clearFileError();
-
     try {
-        return action();
+        T result = action();
+
+        {
+            std::lock_guard<std::mutex> lock(fileStateMutex);
+            clearFileError();
+        }
+
+        return result;
     } catch (const std::exception& error) {
+        std::lock_guard<std::mutex> lock(fileStateMutex);
         setFileError(functionName, error.what());
         return fallback;
     }
@@ -968,6 +976,8 @@ void registerRuntimeFile(Runtime& runtime) {
         [](VM&, const std::vector<RegisterValue>& arguments)
             -> RegisterValue {
             checkArgumentCount(arguments, 0, "fileLastError");
+
+            std::lock_guard<std::mutex> lock(fileStateMutex);
             return lastFileError;
         }
     );
@@ -985,6 +995,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileOpenDirectory",
                 KirSize{0},
                 [&]() {
+                    std::lock_guard<std::mutex> lock(fileStateMutex);
+
                     if (
                         nextDirectoryHandle <= 0 ||
                         nextDirectoryHandle ==
@@ -1037,6 +1049,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileDirectoryNext",
                 false,
                 [&]() {
+                    std::lock_guard<std::mutex> lock(fileStateMutex);
+
                     DirectoryState& directory =
                         getDirectory(handle, "fileDirectoryNext");
 
@@ -1086,6 +1100,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileDirectoryEntryName",
                 std::string{},
                 [&]() {
+                    std::lock_guard<std::mutex> lock(fileStateMutex);
+
                     DirectoryState& directory =
                         getDirectory(
                             handle,
@@ -1129,6 +1145,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileDirectoryEntryIsFile",
                 false,
                 [&]() {
+                    std::lock_guard<std::mutex> lock(fileStateMutex);
+
                     DirectoryState& directory =
                         getDirectory(
                             handle,
@@ -1171,6 +1189,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileDirectoryEntryIsDirectory",
                 false,
                 [&]() {
+                    std::lock_guard<std::mutex> lock(fileStateMutex);
+
                     DirectoryState& directory =
                         getDirectory(
                             handle,
@@ -1204,6 +1224,8 @@ void registerRuntimeFile(Runtime& runtime) {
                     0,
                     "fileCloseDirectory"
                 );
+
+            std::lock_guard<std::mutex> lock(fileStateMutex);
 
             const auto iterator = directories.find(handle);
 
