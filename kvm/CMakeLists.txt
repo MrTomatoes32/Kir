@@ -8,7 +8,7 @@ endif()
 
 find_package(Threads REQUIRED)
 find_package(LibArchive REQUIRED)
-find_package(CURL 7.75.0 REQUIRED)
+find_package(CURL REQUIRED)
 
 file(GLOB_RECURSE KVM_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
@@ -41,6 +41,7 @@ target_link_libraries(kvm PRIVATE
 )
 
 if(WIN32)
+    target_compile_definitions(kvm PRIVATE NOMINMAX)
     target_link_libraries(kvm PRIVATE kernel32)
 else()
     target_link_libraries(kvm PRIVATE dl)

@@ -76,40 +76,6 @@ Kir is a statically typed programming language currently under active developmen
 
 ### Installation
 
-There are two ways to install Kir.
-
-#### 1. Build from Source
-
-#### Build Requirements
-
-To build KIR from source, you need the following tools and libraries:
-
-| Dependency | Requirement | Purpose |
-|---|---|---|
-| CMake | 3.20 or newer | Configures the build |
-| C++ compiler | C++20 support | Compiles Kir projects |
-| Visual Studio 2022 Build Tools | Required on Windows when using MSVC | Provides the MSVC C++ compiler and build tools |
-| Clang / LLVM | Recommended | Alternative C++ compiler toolchain |
-| pkg-config | Required on non-Windows platforms | Detects libffi |
-| libffi | Required on all platforms | Provides the Foreign Function Interface (FFI) for native function calls |
-| CMake generator | Make, Ninja, or Visual Studio | Generates build files and runs the build process |
-
-Clone the repository:
-
-```bash
-git clone https://github.com/MrTomatoes32/Kir.git
-cd Kir
-```
-
-Build the compiler (`kirc`) and virtual machine (`kvm`) using CMake:
-
-```bash
-cmake -S . -B build
-cmake --build build
-```
-
-#### 2. GitHub Releases
-
 Download a prebuilt version of Kir from [GitHub Releases](https://github.com/MrTomatoes32/Kir/releases).
 
 Choose the archive for your platform and extract it.

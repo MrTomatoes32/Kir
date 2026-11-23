@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 
+#include <memory>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
@@ -41,6 +42,26 @@ struct DirectoryState {
 
 std::unordered_map<std::int64_t, DirectoryState> directories;
 std::int64_t nextDirectoryHandle = 1;
+
+struct FileStreamState {
+    fs::path path;
+    std::fstream stream;
+    std::mutex mutex;
+    bool readable = false;
+    bool writable = false;
+    bool eof = false;
+    bool lastRead = false;
+    bool lastWrite = false;
+};
+
+std::mutex fileStreamMutex;
+
+std::unordered_map<
+    std::int64_t,
+    std::shared_ptr<FileStreamState>
+> fileStreams;
+
+std::int64_t nextFileStreamHandle = 1;
 
 void clearFileError() {
     lastFileError.clear();
@@ -152,6 +173,121 @@ DirectoryState& getDirectory(
     }
 
     return iterator->second;
+}
+
+std::shared_ptr<FileStreamState> getFileStream(
+    std::int64_t handle,
+    const char* functionName
+) {
+    if (handle <= 0) {
+        throw std::runtime_error(
+            std::string(functionName) +
+            " received an invalid file stream handle"
+        );
+    }
+
+    std::lock_guard<std::mutex> lock(fileStreamMutex);
+
+    const auto iterator = fileStreams.find(handle);
+
+    if (iterator == fileStreams.end()) {
+        throw std::runtime_error(
+            std::string(functionName) +
+            " received an unknown or closed file stream handle"
+        );
+    }
+
+    return iterator->second;
+}
+
+void prepareFileStreamRead(
+    FileStreamState& state,
+    const char* functionName
+) {
+    if (!state.stream.is_open()) {
+        throw std::runtime_error(
+            std::string(functionName) +
+            " received a closed file stream"
+        );
+    }
+
+    if (!state.readable) {
+        throw std::runtime_error(
+            std::string(functionName) +
+            " file stream is not readable"
+        );
+    }
+
+    if (state.lastWrite) {
+        state.stream.flush();
+
+        if (!state.stream) {
+            throw std::runtime_error(
+                "cannot flush file stream before reading"
+            );
+        }
+
+        const std::streampos position =
+            state.stream.tellp();
+
+        if (position == std::streampos(-1)) {
+            throw std::runtime_error(
+                "cannot determine file stream position"
+            );
+        }
+
+        state.stream.seekg(position);
+
+        if (!state.stream) {
+            throw std::runtime_error(
+                "cannot synchronize file stream before reading"
+            );
+        }
+    } else {
+        state.stream.clear();
+    }
+}
+
+void prepareFileStreamWrite(
+    FileStreamState& state,
+    const char* functionName
+) {
+    if (!state.stream.is_open()) {
+        throw std::runtime_error(
+            std::string(functionName) +
+            " received a closed file stream"
+        );
+    }
+
+    if (!state.writable) {
+        throw std::runtime_error(
+            std::string(functionName) +
+            " file stream is not writable"
+        );
+    }
+
+    if (state.lastRead) {
+        state.stream.clear();
+
+        const std::streampos position =
+            state.stream.tellg();
+
+        if (position == std::streampos(-1)) {
+            throw std::runtime_error(
+                "cannot determine file stream position"
+            );
+        }
+
+        state.stream.seekp(position);
+
+        if (!state.stream) {
+            throw std::runtime_error(
+                "cannot synchronize file stream before writing"
+            );
+        }
+    } else {
+        state.stream.clear();
+    }
 }
 
 bool hasPermission(
@@ -1239,6 +1375,681 @@ void registerRuntimeFile(Runtime& runtime) {
             clearFileError();
 
             return NullValue{};
+        }
+    );
+    runtime.registerFunction(
+        "fileStreamOpen",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 2, "fileStreamOpen");
+
+            const auto& path =
+                getStringArgument(arguments, 0, "fileStreamOpen");
+
+            const auto& mode =
+                getStringArgument(arguments, 1, "fileStreamOpen");
+
+            return safeFileOperation<KirSize>(
+                "fileStreamOpen",
+                KirSize{0},
+                [&]() {
+                    auto state =
+                        std::make_shared<FileStreamState>();
+
+                    state->path = fs::path(path);
+
+                    std::ios::openmode flags =
+                        std::ios::binary;
+
+                    if (mode == "r") {
+                        flags |= std::ios::in;
+                        state->readable = true;
+                    } else if (mode == "w") {
+                        flags |= std::ios::out | std::ios::trunc;
+                        state->writable = true;
+                    } else if (mode == "a") {
+                        flags |= std::ios::out | std::ios::app;
+                        state->writable = true;
+                    } else if (mode == "rw") {
+                        flags |= std::ios::in | std::ios::out;
+                        state->readable = true;
+                        state->writable = true;
+                    } else if (mode == "w+") {
+                        flags |= std::ios::in |
+                                 std::ios::out |
+                                 std::ios::trunc;
+
+                        state->readable = true;
+                        state->writable = true;
+                    } else if (mode == "a+") {
+                        flags |= std::ios::in |
+                                 std::ios::out |
+                                 std::ios::app;
+
+                        state->readable = true;
+                        state->writable = true;
+                    } else {
+                        throw std::runtime_error(
+                            "unsupported file stream mode: " + mode
+                        );
+                    }
+
+                    state->stream.open(
+                        state->path,
+                        flags
+                    );
+
+                    if (!state->stream.is_open()) {
+                        throw std::runtime_error(
+                            "cannot open file stream"
+                        );
+                    }
+
+                    std::lock_guard<std::mutex> lock(
+                        fileStreamMutex
+                    );
+
+                    if (
+                        nextFileStreamHandle <= 0 ||
+                        nextFileStreamHandle ==
+                            std::numeric_limits<std::int64_t>::max()
+                    ) {
+                        throw std::runtime_error(
+                            "file stream handle limit exceeded"
+                        );
+                    }
+
+                    const std::int64_t handle =
+                        nextFileStreamHandle++;
+
+                    const auto [iterator, inserted] =
+                        fileStreams.emplace(
+                            handle,
+                            std::move(state)
+                        );
+
+                    if (!inserted) {
+                        throw std::runtime_error(
+                            "failed to allocate file stream handle"
+                        );
+                    }
+
+                    return KirSize{handle};
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamIsOpen",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamIsOpen");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamIsOpen");
+
+            return safeFileOperation<bool>(
+                "fileStreamIsOpen",
+                false,
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamIsOpen");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    return state->stream.is_open();
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamRead",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 2, "fileStreamRead");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamRead");
+
+            const std::int64_t count =
+                getSizeArgument(arguments, 1, "fileStreamRead");
+
+            return safeFileOperation<std::string>(
+                "fileStreamRead",
+                std::string{},
+                [&]() {
+                    if (
+                        count >
+                        static_cast<std::int64_t>(
+                            std::numeric_limits<std::streamsize>::max()
+                        )
+                    ) {
+                        throw std::runtime_error(
+                            "read size exceeds stream limit"
+                        );
+                    }
+
+                    const auto state =
+                        getFileStream(handle, "fileStreamRead");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    prepareFileStreamRead(
+                        *state,
+                        "fileStreamRead"
+                    );
+
+                    std::string result(
+                        static_cast<std::size_t>(count),
+                        '\0'
+                    );
+
+                    if (count == 0) {
+                        return result;
+                    }
+
+                    state->stream.read(
+                        result.data(),
+                        static_cast<std::streamsize>(count)
+                    );
+
+                    const std::streamsize readCount =
+                        state->stream.gcount();
+
+                    if (state->stream.bad()) {
+                        throw std::runtime_error(
+                            "error while reading file stream"
+                        );
+                    }
+
+                    state->eof = state->stream.eof();
+                    state->lastRead = true;
+                    state->lastWrite = false;
+
+                    result.resize(
+                        static_cast<std::size_t>(readCount)
+                    );
+
+                    return result;
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamReadLine",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamReadLine");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamReadLine");
+
+            return safeFileOperation<std::string>(
+                "fileStreamReadLine",
+                std::string{},
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamReadLine");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    prepareFileStreamRead(
+                        *state,
+                        "fileStreamReadLine"
+                    );
+
+                    std::string result;
+
+                    std::getline(
+                        state->stream,
+                        result
+                    );
+
+                    if (state->stream.bad()) {
+                        throw std::runtime_error(
+                            "error while reading file stream line"
+                        );
+                    }
+
+                    if (
+                        state->stream.fail() &&
+                        !state->stream.eof()
+                    ) {
+                        throw std::runtime_error(
+                            "failed to read file stream line"
+                        );
+                    }
+
+                    state->eof = state->stream.eof();
+                    state->lastRead = true;
+                    state->lastWrite = false;
+
+                    return result;
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamReadAll",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamReadAll");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamReadAll");
+
+            return safeFileOperation<std::string>(
+                "fileStreamReadAll",
+                std::string{},
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamReadAll");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    prepareFileStreamRead(
+                        *state,
+                        "fileStreamReadAll"
+                    );
+
+                    std::ostringstream contents;
+
+                    contents << state->stream.rdbuf();
+
+                    if (contents.bad()) {
+                        throw std::runtime_error(
+                            "error while reading file stream"
+                        );
+                    }
+
+                    state->eof = true;
+                    state->lastRead = true;
+                    state->lastWrite = false;
+
+                    return contents.str();
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamWrite",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 2, "fileStreamWrite");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamWrite");
+
+            const auto& content =
+                getStringArgument(arguments, 1, "fileStreamWrite");
+
+            return safeFileOperation<bool>(
+                "fileStreamWrite",
+                false,
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamWrite");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    prepareFileStreamWrite(
+                        *state,
+                        "fileStreamWrite"
+                    );
+
+                    state->stream.write(
+                        content.data(),
+                        static_cast<std::streamsize>(
+                            content.size()
+                        )
+                    );
+
+                    if (!state->stream) {
+                        throw std::runtime_error(
+                            "error while writing file stream"
+                        );
+                    }
+
+                    state->eof = false;
+                    state->lastRead = false;
+                    state->lastWrite = true;
+
+                    return true;
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamSeek",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 2, "fileStreamSeek");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamSeek");
+
+            const std::int64_t position =
+                getSizeArgument(arguments, 1, "fileStreamSeek");
+
+            return safeFileOperation<bool>(
+                "fileStreamSeek",
+                false,
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamSeek");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    if (!state->stream.is_open()) {
+                        throw std::runtime_error(
+                            "file stream is closed"
+                        );
+                    }
+
+                    const auto offset =
+                        static_cast<std::streamoff>(position);
+
+                    state->stream.clear();
+
+                    if (state->readable) {
+                        state->stream.seekg(
+                            offset,
+                            std::ios::beg
+                        );
+
+                        if (!state->stream) {
+                            throw std::runtime_error(
+                                "cannot seek file stream for reading"
+                            );
+                        }
+                    }
+
+                    if (state->writable) {
+                        state->stream.seekp(
+                            offset,
+                            std::ios::beg
+                        );
+
+                        if (!state->stream) {
+                            throw std::runtime_error(
+                                "cannot seek file stream for writing"
+                            );
+                        }
+                    }
+
+                    state->eof = false;
+                    state->lastRead = false;
+                    state->lastWrite = false;
+
+                    return true;
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamTell",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamTell");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamTell");
+
+            return safeFileOperation<KirSize>(
+                "fileStreamTell",
+                KirSize{0},
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamTell");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    if (!state->stream.is_open()) {
+                        throw std::runtime_error(
+                            "file stream is closed"
+                        );
+                    }
+
+                    state->stream.clear();
+
+                    const std::streampos position =
+                        state->lastWrite
+                            ? state->stream.tellp()
+                            : state->stream.tellg();
+
+                    if (position == std::streampos(-1)) {
+                        throw std::runtime_error(
+                            "cannot determine file stream position"
+                        );
+                    }
+
+                    const std::streamoff offset = position;
+
+                    if (
+                        offset < 0 ||
+                        offset >
+                            std::numeric_limits<std::int64_t>::max()
+                    ) {
+                        throw std::runtime_error(
+                            "file stream position exceeds Kir size range"
+                        );
+                    }
+
+                    return KirSize{
+                        static_cast<std::int64_t>(offset)
+                    };
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamSize",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamSize");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamSize");
+
+            return safeFileOperation<KirSize>(
+                "fileStreamSize",
+                KirSize{0},
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamSize");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    if (!state->stream.is_open()) {
+                        throw std::runtime_error(
+                            "file stream is closed"
+                        );
+                    }
+
+                    if (state->lastWrite) {
+                        state->stream.flush();
+
+                        if (!state->stream) {
+                            throw std::runtime_error(
+                                "cannot flush file stream"
+                            );
+                        }
+                    }
+
+                    const std::uintmax_t value =
+                        fs::file_size(state->path);
+
+                    if (
+                        value >
+                        static_cast<std::uintmax_t>(
+                            std::numeric_limits<std::int64_t>::max()
+                        )
+                    ) {
+                        throw std::runtime_error(
+                            "file size exceeds Kir size range"
+                        );
+                    }
+
+                    return KirSize{
+                        static_cast<std::int64_t>(value)
+                    };
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamEof",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamEof");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamEof");
+
+            return safeFileOperation<bool>(
+                "fileStreamEof",
+                false,
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamEof");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    if (!state->stream.is_open()) {
+                        throw std::runtime_error(
+                            "file stream is closed"
+                        );
+                    }
+
+                    return state->eof;
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamFlush",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamFlush");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamFlush");
+
+            return safeFileOperation<bool>(
+                "fileStreamFlush",
+                false,
+                [&]() {
+                    const auto state =
+                        getFileStream(handle, "fileStreamFlush");
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    if (!state->stream.is_open()) {
+                        throw std::runtime_error(
+                            "file stream is closed"
+                        );
+                    }
+
+                    if (!state->writable) {
+                        throw std::runtime_error(
+                            "file stream is not writable"
+                        );
+                    }
+
+                    state->stream.flush();
+
+                    if (!state->stream) {
+                        throw std::runtime_error(
+                            "cannot flush file stream"
+                        );
+                    }
+
+                    return true;
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileStreamClose",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileStreamClose");
+
+            const std::int64_t handle =
+                getSizeArgument(arguments, 0, "fileStreamClose");
+
+            return safeFileOperation<NullValue>(
+                "fileStreamClose",
+                NullValue{},
+                [&]() {
+                    std::shared_ptr<FileStreamState> state;
+
+                    {
+                        std::lock_guard<std::mutex> lock(
+                            fileStreamMutex
+                        );
+
+                        const auto iterator =
+                            fileStreams.find(handle);
+
+                        if (iterator == fileStreams.end()) {
+                            throw std::runtime_error(
+                                "fileStreamClose received an unknown or closed handle"
+                            );
+                        }
+
+                        state = iterator->second;
+                        fileStreams.erase(iterator);
+                    }
+
+                    std::lock_guard<std::mutex> lock(
+                        state->mutex
+                    );
+
+                    if (state->stream.is_open()) {
+                        state->stream.close();
+                    }
+
+                    if (state->stream.fail()) {
+                        throw std::runtime_error(
+                            "error while closing file stream"
+                        );
+                    }
+
+                    return NullValue{};
+                }
+            );
         }
     );
 }

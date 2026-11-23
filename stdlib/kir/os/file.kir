@@ -46,6 +46,18 @@ pub extern fun fileDirectoryEntryIsFile(handle: size): bool
 pub extern fun fileDirectoryEntryIsDirectory(handle: size): bool
 pub extern fun fileCloseDirectory(handle: size)
 
+pub extern fun fileStreamOpen(path: string, mode: string): size
+pub extern fun fileStreamIsOpen(handle: size): bool
+pub extern fun fileStreamRead(handle: size, count: size): string
+pub extern fun fileStreamReadLine(handle: size): string
+pub extern fun fileStreamReadAll(handle: size): string
+pub extern fun fileStreamWrite(handle: size, content: string): bool
+pub extern fun fileStreamSeek(handle: size, position: size): bool
+pub extern fun fileStreamTell(handle: size): size
+pub extern fun fileStreamSize(handle: size): size
+pub extern fun fileStreamEof(handle: size): bool
+pub extern fun fileStreamFlush(handle: size): bool
+pub extern fun fileStreamClose(handle: size)
 
 pub fun exists(path: string): bool {
     return fileExists(path)
@@ -311,6 +323,61 @@ pub class DirectoryIterator {
     pub fun close() {
         if (this.handle != 0) {
             fileCloseDirectory(this.handle)
+            this.handle = 0
+        }
+    }
+}
+
+pub class FileStream {
+    let handle: size
+
+    FileStream(path: string, mode: string) {
+        this.handle = fileStreamOpen(path, mode)
+    }
+
+    pub fun isOpen(): bool {
+        return this.handle != 0 && fileStreamIsOpen(this.handle)
+    }
+
+    pub fun read(count: size): string {
+        return fileStreamRead(this.handle, count)
+    }
+
+    pub fun readLine(): string {
+        return fileStreamReadLine(this.handle)
+    }
+
+    pub fun readAll(): string {
+        return fileStreamReadAll(this.handle)
+    }
+
+    pub fun write(content: string): bool {
+        return fileStreamWrite(this.handle, content)
+    }
+
+    pub fun seek(position: size): bool {
+        return fileStreamSeek(this.handle, position)
+    }
+
+    pub fun tell(): size {
+        return fileStreamTell(this.handle)
+    }
+
+    pub fun Size(): size {
+        return fileStreamSize(this.handle)
+    }
+
+    pub fun eof(): bool {
+        return fileStreamEof(this.handle)
+    }
+
+    pub fun flush(): bool {
+        return fileStreamFlush(this.handle)
+    }
+
+    pub fun close() {
+        if (this.handle != 0) {
+            fileStreamClose(this.handle)
             this.handle = 0
         }
     }

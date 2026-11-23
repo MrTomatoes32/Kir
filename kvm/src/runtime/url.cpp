@@ -15,6 +15,12 @@
 
 namespace {
 
+#if LIBCURL_VERSION_NUM >= 0x080800
+constexpr unsigned int URL_GET_FLAGS = CURLU_GET_EMPTY;
+#else
+constexpr unsigned int URL_GET_FLAGS = 0;
+#endif
+
 struct UrlEntry {
     CURLU* url = nullptr;
     std::mutex mutex;
@@ -169,7 +175,7 @@ std::string getPart(
 ) {
     char* raw = nullptr;
     const CURLUcode result =
-        curl_url_get(url, part, &raw, CURLU_GET_EMPTY);
+        curl_url_get(url, part, &raw, URL_GET_FLAGS);
 
     if (result != CURLUE_OK || raw == nullptr) {
         return {};
@@ -186,7 +192,7 @@ bool hasPart(
 ) {
     char* raw = nullptr;
     const CURLUcode result =
-        curl_url_get(url, part, &raw, CURLU_GET_EMPTY);
+        curl_url_get(url, part, &raw, URL_GET_FLAGS);
 
     if (raw != nullptr) {
         curl_free(raw);
