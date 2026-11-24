@@ -16,6 +16,19 @@ pub extern fun bufferGet(handle: size): byte
 pub extern fun bufferPutAt(handle: size, index: size, value: byte)
 pub extern fun bufferGetAt(handle: size, index: size): byte
 
+pub extern fun bufferedStreamOpen(path: string, mode: string, bufferSize: size): size
+pub extern fun bufferedStreamIsOpen(handle: size): bool
+pub extern fun bufferedStreamRead(handle: size, count: size): string
+pub extern fun bufferedStreamReadLine(handle: size): string
+pub extern fun bufferedStreamReadAll(handle: size): string
+pub extern fun bufferedStreamWrite(handle: size, content: string): bool
+pub extern fun bufferedStreamSeek(handle: size, position: size): bool
+pub extern fun bufferedStreamTell(handle: size): size
+pub extern fun bufferedStreamSize(handle: size): size
+pub extern fun bufferedStreamEof(handle: size): bool
+pub extern fun bufferedStreamFlush(handle: size): bool
+pub extern fun bufferedStreamClose(handle: size)
+
 pub class Buffer {
     let handle: size
 
@@ -88,5 +101,60 @@ pub class Buffer {
 
     pub fun dispose() {
         bufferDispose(this.handle)
+    }
+}
+
+pub class BufferedStream {
+    let handle: size
+
+    BufferedStream(path: string, mode: string, bufferSize: size) {
+        this.handle = bufferedStreamOpen(path, mode, bufferSize)
+    }
+
+    pub fun isOpen(): bool {
+        return this.handle != 0 && bufferedStreamIsOpen(this.handle)
+    }
+
+    pub fun read(count: size): string {
+        return bufferedStreamRead(this.handle, count)
+    }
+
+    pub fun readLine(): string {
+        return bufferedStreamReadLine(this.handle)
+    }
+
+    pub fun readAll(): string {
+        return bufferedStreamReadAll(this.handle)
+    }
+
+    pub fun write(content: string): bool {
+        return bufferedStreamWrite(this.handle, content)
+    }
+
+    pub fun seek(position: size): bool {
+        return bufferedStreamSeek(this.handle, position)
+    }
+
+    pub fun tell(): size {
+        return bufferedStreamTell(this.handle)
+    }
+
+    pub fun Size(): size {
+        return bufferedStreamSize(this.handle)
+    }
+
+    pub fun eof(): bool {
+        return bufferedStreamEof(this.handle)
+    }
+
+    pub fun flush(): bool {
+        return bufferedStreamFlush(this.handle)
+    }
+
+    pub fun close() {
+        if (this.handle != 0) {
+            bufferedStreamClose(this.handle)
+            this.handle = 0
+        }
     }
 }

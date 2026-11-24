@@ -1,0 +1,97 @@
+pkg kir.io
+
+imp "kir/os/file"
+
+pub class Reader {
+    let stream: FileStream
+
+    Reader(path: string) {
+        this.stream = new FileStream(path, "r")
+    }
+
+    pub fun isOpen(): bool {
+        return this.stream.isOpen()
+    }
+
+    pub fun read(count: size): string {
+        if (!this.isOpen()) {
+            return ""
+        }
+
+        return this.stream.read(count)
+    }
+
+    pub fun readChar(): string {
+        if (!this.isOpen() || this.stream.eof()) {
+            return ""
+        }
+
+        return this.stream.read(1si)
+    }
+
+    pub fun readLine(): string {
+        if (!this.isOpen() || this.stream.eof()) {
+            return ""
+        }
+
+        return this.stream.readLine()
+    }
+
+    pub fun readAll(): string {
+        if (!this.isOpen()) {
+            return ""
+        }
+
+        return this.stream.readAll()
+    }
+
+    pub fun eof(): bool {
+        if (!this.isOpen()) {
+            return true
+        }
+
+        return this.stream.eof()
+    }
+
+    pub fun position(): size {
+        if (!this.isOpen()) {
+            return 0si
+        }
+
+        return this.stream.tell()
+    }
+
+    pub fun size(): size {
+        if (!this.isOpen()) {
+            return 0si
+        }
+
+        return this.stream.Size()
+    }
+
+    pub fun seek(position: size): bool {
+        if (!this.isOpen()) {
+            return false
+        }
+
+        return this.stream.seek(position)
+    }
+
+    pub fun skip(count: size): bool {
+        if (!this.isOpen()) {
+            return false
+        }
+
+        let target: size = this.stream.tell() + count
+
+        if (target > this.stream.Size()) {
+            return false
+        }
+
+        return this.stream.seek(target)
+    }
+
+    pub fun close() {
+        this.stream.close()
+    }
+}
