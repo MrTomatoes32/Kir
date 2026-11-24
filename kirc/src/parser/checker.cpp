@@ -5090,10 +5090,110 @@ TypeChecker::checkMemberAccessExpression(
             DiagnosticKind::TypeMismatch,
             0,
             0,
-            std::string("Type error: ") + (
-                "Member access requires an object"
-            )
+            "Type error: Member access requires an object"
         );
+    }
+
+    if (
+        const auto* identifier =
+            dynamic_cast<const Identifier*>(
+                expression.object.get()
+            )
+    ) {
+        bool identifierIsValue = false;
+
+        for (
+            auto scope = scopes.rbegin();
+            scope != scopes.rend();
+            ++scope
+        ) {
+            if (
+                scope->find(identifier->name) !=
+                scope->end()
+            ) {
+                identifierIsValue = true;
+                break;
+            }
+        }
+
+        if (
+            !identifierIsValue &&
+            currentClass != nullptr
+        ) {
+            for (
+                const std::unique_ptr<VariableDeclaration>& field :
+                currentClass->fields
+            ) {
+                if (
+                    field != nullptr &&
+                    field->name == identifier->name
+                ) {
+                    identifierIsValue = true;
+                    break;
+                }
+            }
+        }
+
+        if (
+            !identifierIsValue &&
+            currentEnum != nullptr
+        ) {
+            for (
+                const EnumConstant& constant :
+                currentEnum->constants
+            ) {
+                if (
+                    constant.name == identifier->name
+                ) {
+                    identifierIsValue = true;
+                    break;
+                }
+            }
+        }
+
+        if (
+            !identifierIsValue &&
+            globalVariables.find(identifier->name) !=
+                globalVariables.end()
+        ) {
+            identifierIsValue = true;
+        }
+
+        if (
+            !identifierIsValue &&
+            functions.find(identifier->name) !=
+                functions.end()
+        ) {
+            identifierIsValue = true;
+        }
+
+        if (!identifierIsValue) {
+            const auto enumIt =
+                enums.find(identifier->name);
+
+            if (enumIt != enums.end()) {
+                const EnumDeclaration& enumDeclaration =
+                    lookupEnum(identifier->name);
+
+                lookupEnumConstant(
+                    enumDeclaration,
+                    expression.member
+                );
+
+                Type enumType;
+                enumType.valueType = ValueType::Object;
+                enumType.nullable = false;
+                enumType.isArray = false;
+                enumType.className =
+                    enumDeclaration.name;
+
+                return {
+                    enumType,
+                    false,
+                    std::nullopt
+                };
+            }
+        }
     }
 
     const ExpressionInfo object =
@@ -5106,27 +5206,25 @@ TypeChecker::checkMemberAccessExpression(
             DiagnosticKind::TypeMismatch,
             0,
             0,
-            std::string("Type error: ") + (
+            std::string("Type error: ") +
                 "Cannot access member '" +
-            expression.member +
-            "' on null"
-            )
+                expression.member +
+                "' on null"
         );
     }
 
     if (object.type.isArray) {
         if (object.type.nullable) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Cannot access member '" +
-                expression.member +
-                "' on nullable array type " +
-                typeName(object.type)
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") +
+                    "Cannot access member '" +
+                    expression.member +
+                    "' on nullable array type " +
+                    typeName(object.type)
+            );
         }
 
         if (expression.member == "length") {
@@ -5144,11 +5242,10 @@ TypeChecker::checkMemberAccessExpression(
             DiagnosticKind::TypeMismatch,
             0,
             0,
-            std::string("Type error: ") + (
+            std::string("Type error: ") +
                 "Unknown array member '" +
-            expression.member +
-            "'"
-            )
+                expression.member +
+                "'"
         );
     }
 
@@ -5160,10 +5257,9 @@ TypeChecker::checkMemberAccessExpression(
             DiagnosticKind::TypeMismatch,
             0,
             0,
-            std::string("Type error: ") + (
+            std::string("Type error: ") +
                 "Member access requires an object or array, got " +
-            typeName(object.type)
-            )
+                typeName(object.type)
         );
     }
 
@@ -5172,12 +5268,11 @@ TypeChecker::checkMemberAccessExpression(
             DiagnosticKind::TypeMismatch,
             0,
             0,
-            std::string("Type error: ") + (
+            std::string("Type error: ") +
                 "Cannot access member '" +
-            expression.member +
-            "' on nullable object type " +
-            typeName(object.type)
-            )
+                expression.member +
+                "' on nullable object type " +
+                typeName(object.type)
         );
     }
 
@@ -5189,13 +5284,12 @@ TypeChecker::checkMemberAccessExpression(
             DiagnosticKind::TypeMismatch,
             0,
             0,
-            std::string("Type error: ") + (
+            std::string("Type error: ") +
                 "Cannot access field '" +
-            expression.member +
-            "' on generic type '" +
-            resolvedObjectType.genericParameterName +
-            "'"
-            )
+                expression.member +
+                "' on generic type '" +
+                resolvedObjectType.genericParameterName +
+                "'"
         );
     }
 
