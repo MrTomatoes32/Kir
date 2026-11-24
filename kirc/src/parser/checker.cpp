@@ -2589,8 +2589,8 @@ void TypeChecker::checkVariableDeclaration(
             0,
             std::string("Type error: ") + (
                 "Variable '" +
-            statement.name +
-            "' requires an initializer"
+                statement.name +
+                "' requires an initializer"
             )
         );
     }
@@ -2614,26 +2614,27 @@ void TypeChecker::checkVariableDeclaration(
         while (currentType.isArray) {
             if (currentType.elementType == nullptr) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Invalid array type for variable '" +
-                    statement.name +
-                    "'"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Invalid array type for variable '" +
+                        statement.name +
+                        "'"
+                    )
+                );
             }
 
             currentType =
                 *currentType.elementType;
         }
 
-        currentType = resolveType(currentType);
+        currentType =
+            resolveType(currentType);
 
         if (
             currentType.valueType ==
-            ValueType::Object &&
+                ValueType::Object &&
             !currentType.isGenericParameter
         ) {
             if (
@@ -2647,6 +2648,7 @@ void TypeChecker::checkVariableDeclaration(
             }
             else {
                 bool binaryClassFound = false;
+                bool binaryEnumFound = false;
 
                 if (binaryModuleGraph != nullptr) {
                     for (
@@ -2671,10 +2673,55 @@ void TypeChecker::checkVariableDeclaration(
                         if (binaryClassFound) {
                             break;
                         }
+
+                        for (
+                            const ::EnumInfo& enumInfo :
+                            binaryModule.enums
+                        ) {
+                            if (
+                                enumInfo.name !=
+                                currentType.className
+                            ) {
+                                continue;
+                            }
+
+                            std::string packageName =
+                                std::filesystem::path(
+                                    binaryModule.moduleName
+                                ).parent_path().generic_string();
+
+                            for (
+                                char& character :
+                                packageName
+                            ) {
+                                if (character == '/') {
+                                    character = '.';
+                                }
+                            }
+
+                            if (
+                                canAccessEnum(
+                                    enumInfo.visibility,
+                                    packageName,
+                                    binaryModule.moduleName,
+                                    nullptr
+                                )
+                            ) {
+                                binaryEnumFound = true;
+                                break;
+                            }
+                        }
+
+                        if (binaryEnumFound) {
+                            break;
+                        }
                     }
                 }
 
-                if (!binaryClassFound) {
+                if (
+                    !binaryClassFound &&
+                    !binaryEnumFound
+                ) {
                     lookupEnum(
                         currentType.className
                     );
@@ -2689,22 +2736,22 @@ void TypeChecker::checkVariableDeclaration(
             )
         ) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Cannot initialize variable '" +
-                statement.name +
-                "' of type " +
-                typeName(variableType) +
-                " with " +
-                (
-                    value.isNullLiteral
-                        ? std::string("null")
-                        : typeName(value.type)
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Cannot initialize variable '" +
+                    statement.name +
+                    "' of type " +
+                    typeName(variableType) +
+                    " with " +
+                    (
+                        value.isNullLiteral
+                            ? std::string("null")
+                            : typeName(value.type)
+                    )
                 )
-            )
-        );
+            );
         }
     }
     else {
@@ -2715,15 +2762,15 @@ void TypeChecker::checkVariableDeclaration(
 
         if (value.isNullLiteral) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Cannot infer a type for variable '" +
-                statement.name +
-                "' from null"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Cannot infer a type for variable '" +
+                    statement.name +
+                    "' from null"
+                )
+            );
         }
 
         variableType =
