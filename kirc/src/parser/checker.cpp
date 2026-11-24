@@ -717,7 +717,7 @@ void TypeChecker::prepareModules(
                 EnumInfo{
                     nullptr,
                     &binaryEnum,
-                    Visibility::Private,
+                    binaryEnum.visibility,
                     location
                 }
             );

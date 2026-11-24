@@ -1182,6 +1182,199 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         );
     }
 
+    if (
+        input.peek() !=
+        std::char_traits<char>::eof()
+    ) {
+        char enumMetadataMagic[4];
+
+        input.read(
+            enumMetadataMagic,
+            sizeof(enumMetadataMagic)
+        );
+
+        if (
+            !input ||
+            enumMetadataMagic[0] != 'K' ||
+            enumMetadataMagic[1] != 'I' ||
+            enumMetadataMagic[2] != 'R' ||
+            enumMetadataMagic[3] != 'E'
+        ) {
+            throw std::runtime_error(
+                "Invalid BKIR enum metadata section: " +
+                path.string()
+            );
+        }
+
+        const std::uint32_t enumCount =
+            readUInt32(input);
+
+        module.enums.reserve(
+            enumCount
+        );
+
+        for (
+            std::uint32_t i = 0;
+            i < enumCount;
+            ++i
+        ) {
+            EnumInfo enumInfo;
+
+            enumInfo.name =
+                readString(input);
+
+            enumInfo.id =
+                readUInt16(input);
+
+            if (
+                enumInfo.id >=
+                module.classes.size()
+            ) {
+                throw std::runtime_error(
+                    "Invalid enum class id for '" +
+                    enumInfo.name +
+                    "'"
+                );
+            }
+
+            if (
+                module.classes[enumInfo.id].name !=
+                enumInfo.name
+            ) {
+                throw std::runtime_error(
+                    "Enum/class metadata mismatch for '" +
+                    enumInfo.name +
+                    "'"
+                );
+            }
+
+            const std::uint8_t visibility =
+                readUInt8(input);
+
+            switch (visibility) {
+                case 0:
+                    enumInfo.visibility =
+                        Visibility::Private;
+                    break;
+
+                case 1:
+                    enumInfo.visibility =
+                        Visibility::Public;
+                    break;
+
+                default:
+                    throw std::runtime_error(
+                        "Invalid enum visibility"
+                    );
+            }
+
+            enumInfo.constructorFunctionIndex =
+                readUInt16(input);
+
+            const std::uint32_t fieldCount =
+                readUInt32(input);
+
+            enumInfo.fields.reserve(
+                fieldCount
+            );
+
+            for (
+                std::uint32_t j = 0;
+                j < fieldCount;
+                ++j
+            ) {
+                FieldInfo field =
+                    readField(input);
+
+                if (
+                    field.index >= fieldCount
+                ) {
+                    throw std::runtime_error(
+                        "Invalid field index in enum '" +
+                        enumInfo.name +
+                        "'"
+                    );
+                }
+
+                const bool inserted =
+                    enumInfo.fieldIndices.emplace(
+                        field.name,
+                        field.index
+                    ).second;
+
+                if (!inserted) {
+                    throw std::runtime_error(
+                        "Duplicate field in enum '" +
+                        enumInfo.name +
+                        "'"
+                    );
+                }
+
+                enumInfo.fields.push_back(
+                    std::move(field)
+                );
+            }
+
+            const std::uint32_t constantCount =
+                readUInt32(input);
+
+            enumInfo.constants.reserve(
+                constantCount
+            );
+
+            for (
+                std::uint32_t j = 0;
+                j < constantCount;
+                ++j
+            ) {
+                EnumConstantInfo constant;
+
+                constant.name =
+                    readString(input);
+
+                constant.index =
+                    readUInt16(input);
+
+                if (
+                    constant.index >= constantCount
+                ) {
+                    throw std::runtime_error(
+                        "Invalid constant index in enum '" +
+                        enumInfo.name +
+                        "'"
+                    );
+                }
+
+                const bool inserted =
+                    enumInfo.constantIndices.emplace(
+                        constant.name,
+                        constant.index
+                    ).second;
+
+                if (!inserted) {
+                    throw std::runtime_error(
+                        "Duplicate constant in enum '" +
+                        enumInfo.name +
+                        "'"
+                    );
+                }
+
+                enumInfo.constants.push_back(
+                    std::move(constant)
+                );
+            }
+
+            module.enums.push_back(
+                std::move(enumInfo)
+            );
+        }
+    }
+    else if (input.bad()) {
+        throw std::runtime_error(
+            "Failed while reading enum metadata"
+        );
+    }
+
     if (genericSourceFound) {
         Lexer lexer(genericSource);
 

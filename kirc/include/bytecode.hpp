@@ -224,6 +224,8 @@ struct EnumInfo {
 
     std::uint16_t id = 0;
 
+    Visibility visibility = Visibility::Private;
+
     std::vector<FieldInfo> fields;
 
     std::unordered_map<
@@ -508,6 +510,11 @@ private:
         std::string,
         std::uint16_t
     > enums;
+
+    std::unordered_map<
+        std::string,
+        EnumInfo
+    > importedEnums;
 
     std::unordered_map<
         std::string,

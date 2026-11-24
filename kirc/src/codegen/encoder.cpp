@@ -1020,6 +1020,183 @@ void Encoder::write(
         );
     }
 
+    const char enumMetadataMagic[4] = {
+        'K',
+        'I',
+        'R',
+        'E'
+    };
+
+    output.write(
+        enumMetadataMagic,
+        sizeof(enumMetadataMagic)
+    );
+
+    if (
+        bytecode.enums.size() >
+        std::numeric_limits<std::uint32_t    >::max()
+    ) {
+        throw std::runtime_error(
+            "Too many enums"
+        );
+    }
+
+    const std::uint32_t enumCount =
+        static_cast<std::uint32_t>(
+            bytecode.enums.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(
+            &enumCount
+        ),
+        sizeof(enumCount)
+    );
+
+    for (
+        const EnumInfo& enumInfo :
+        bytecode.enums
+    ) {
+        if (
+            enumInfo.id >=
+            bytecode.classes.size()
+        ) {
+            throw std::runtime_error(
+                "Invalid class id for enum '" +
+                enumInfo.name +
+                "'"
+            );
+        }
+
+        writeString(
+            output,
+            enumInfo.name
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &enumInfo.id
+            ),
+            sizeof(enumInfo.id)
+        );
+
+        std::uint8_t visibility;
+
+        switch (enumInfo.visibility) {
+            case Visibility::Private:
+                visibility = 0;
+                break;
+
+            case Visibility::Public:
+                visibility = 1;
+                break;
+
+            default:
+                throw std::runtime_error(
+                    "Invalid enum visibility"
+                );
+        }
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &visibility
+            ),
+            sizeof(visibility)
+        );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &enumInfo.constructorFunctionIndex
+            ),
+            sizeof(enumInfo.constructorFunctionIndex)
+        );
+
+        if (
+            enumInfo.fields.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                "Too many fields in enum '" +
+                enumInfo.name +
+                "'"
+            );
+        }
+
+        const std::uint32_t fieldCount =
+            static_cast<std::uint32_t>(
+                enumInfo.fields.size()
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &fieldCount
+            ),
+            sizeof(fieldCount)
+        );
+
+        for (
+            const FieldInfo& field :
+            enumInfo.fields
+        ) {
+            writeString(
+                output,
+                field.name
+            );
+
+            output.write(
+                reinterpret_cast<const char*>(
+                    &field.index
+                ),
+                sizeof(field.index)
+            );
+
+            writeType(
+                output,
+                field.type
+            );
+        }
+
+        if (
+            enumInfo.constants.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                "Too many constants in enum '" +
+                enumInfo.name +
+                "'"
+            );
+        }
+
+        const std::uint32_t constantCount =
+            static_cast<std::uint32_t>(
+                enumInfo.constants.size()
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &constantCount
+            ),
+            sizeof(constantCount)
+        );
+
+        for (
+            const EnumConstantInfo& constant :
+            enumInfo.constants
+        ) {
+            writeString(
+                output,
+                constant.name
+            );
+
+            output.write(
+                reinterpret_cast<const char*>(
+                    &constant.index
+                ),
+                sizeof(constant.index)
+            );
+        }
+    }
+
     if (!output) {
         throw std::runtime_error(
             "failed while writing bytecode"

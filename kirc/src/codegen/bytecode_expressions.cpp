@@ -820,20 +820,47 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
                 expression.object.get()
             )
     ) {
-        if (
-            enums.contains(
+        const EnumInfo* enumInfo = nullptr;
+
+        const auto enumIt =
+            enums.find(
                 identifier->name
-            )
+            );
+
+        if (
+            enumIt != enums.end()
         ) {
-            const EnumInfo& enumInfo =
-                getEnumInfo(
+            enumInfo =
+                &getEnumInfo(
+                    identifier->name
+                );
+        }
+        else {
+            const auto importedEnumIt =
+                importedEnums.find(
                     identifier->name
                 );
 
             if (
-                enumInfo.constantIndices.contains(
+                importedEnumIt !=
+                importedEnums.end()
+            ) {
+                enumInfo =
+                    &importedEnumIt->second;
+            }
+        }
+
+        if (
+            enumInfo != nullptr
+        ) {
+            const auto constantIt =
+                enumInfo->constantIndices.find(
                     expression.member
-                )
+                );
+
+            if (
+                constantIt !=
+                enumInfo->constantIndices.end()
             ) {
                 const std::uint8_t result =
                     allocateRegister();
@@ -841,9 +868,7 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
                 const std::uint16_t constant =
                     bytecode.constantPool.add(
                         static_cast<std::int64_t>(
-                            enumInfo.constantIndices.at(
-                                expression.member
-                            )
+                            constantIt->second
                         )
                     );
 

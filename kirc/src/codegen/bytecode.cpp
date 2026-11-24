@@ -1497,6 +1497,63 @@ Bytecode BytecodeGenerator::generate(
         }
     }
 
+    if (binaryModuleGraph != nullptr) {
+        for (
+            const auto& [modulePath, module] :
+            *binaryModuleGraph
+        ) {
+            (void)modulePath;
+
+            if (
+                !currentImports.contains(
+                    module.moduleName
+                )
+            ) {
+                continue;
+            }
+
+            for (
+                const EnumInfo& binaryEnum :
+                module.enums
+            ) {
+                if (
+                    binaryEnum.visibility !=
+                    Visibility::Public
+                ) {
+                    continue;
+                }
+
+                if (
+                    enums.contains(
+                        binaryEnum.name
+                    )
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Ambiguous imported enum '" +
+                        binaryEnum.name +
+                        "'"
+                    );
+                }
+
+                const auto [iterator, inserted] =
+                    importedEnums.emplace(
+                        binaryEnum.name,
+                        binaryEnum
+                );
+
+                if (!inserted) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Ambiguous imported enum '" +
+                        binaryEnum.name +
+                        "'"
+                    );
+                }
+            }
+        }
+    }
+
     const FunctionDeclaration* mainDeclaration =
         nullptr;
 
@@ -2520,6 +2577,7 @@ void BytecodeGenerator::reset() {
     classSpecializations.clear();
 
     enums.clear();
+    importedEnums.clear();
     enumDeclarations.clear();
     enumLocations.clear();
     enumIndices.clear();
@@ -4097,36 +4155,52 @@ BytecodeGenerator::expressionInfo(
                     value->object.get()
                 )
         ) {
+            const EnumInfo* enumInfo = nullptr;
+
             const auto enumIt =
                 enums.find(
                     identifier->name
                 );
 
             if (
-                enumIt !=
-                enums.end()
+                enumIt != enums.end()
             ) {
-                const EnumInfo& enumInfo =
-                    getEnumInfo(
+                enumInfo =
+                    &getEnumInfo(
+                        identifier->name
+                    );
+            }
+            else {
+                const auto importedEnumIt =
+                    importedEnums.find(
                         identifier->name
                     );
 
                 if (
-                    enumInfo.constantIndices.contains(
-                        value->member
-                    )
+                    importedEnumIt !=
+                    importedEnums.end()
                 ) {
-                    return {
-                        Type{
-                            ValueType::Object,
-                            false,
-                            false,
-                            enumInfo.name
-                        },
-                        false,
-                        std::nullopt
-                    };
+                    enumInfo =
+                        &importedEnumIt->second;
                 }
+            }
+
+            if (
+                enumInfo != nullptr &&
+                enumInfo->constantIndices.contains(
+                    value->member
+                )
+            ) {
+                return {
+                    Type{
+                        ValueType::Object,
+                        false,
+                        false,
+                        enumInfo->name
+                    },
+                    false,
+                    std::nullopt
+                };
             }
         }
 
@@ -6618,6 +6692,9 @@ std::uint16_t BytecodeGenerator::registerEnum(
 
     enumInfo.id =
         runtimeClassId;
+
+    enumInfo.visibility =
+        enumDeclaration.visibility;
 
     for (
         std::size_t i = 0;
