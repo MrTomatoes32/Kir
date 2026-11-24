@@ -74,6 +74,8 @@ private:
 
     struct EnumInfo {
         const EnumDeclaration* declaration = nullptr;
+        const ::EnumInfo* binaryDeclaration = nullptr;
+        Visibility visibility = Visibility::Private;
         DeclarationLocation location;
     };
 

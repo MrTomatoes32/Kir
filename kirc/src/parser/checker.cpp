@@ -668,6 +668,62 @@ void TypeChecker::prepareModules(
         }
 
         for (
+            const ::EnumInfo& binaryEnum :
+            module.enums
+        ) {
+            std::string packageName =
+                std::filesystem::path(
+                    module.moduleName
+                ).parent_path().generic_string();
+
+            for (
+                char& character :
+                packageName
+            ) {
+                if (character == '/') {
+                    character = '.';
+                }
+            }
+
+            const DeclarationLocation location{
+                packageName,
+                module.moduleName
+            };
+
+            std::vector<EnumInfo>& entries =
+                enums[binaryEnum.name];
+
+            for (
+                const EnumInfo& existing :
+                entries
+            ) {
+                if (
+                    existing.location.packageName ==
+                    location.packageName
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Duplicate enum declaration: " +
+                            binaryEnum.name
+                        )
+                    );
+                }
+            }
+
+            entries.push_back(
+                EnumInfo{
+                    nullptr,
+                    &binaryEnum,
+                    Visibility::Private,
+                    location
+                }
+            );
+        }
+
+        for (
             const ::GlobalVariableInfo& global :
             module.globals
         ) {
@@ -1210,6 +1266,8 @@ void TypeChecker::collectEnums(
         entries.push_back(
             EnumInfo{
                 enumDeclaration,
+                nullptr,
+                enumDeclaration->visibility,
                 location
             }
         );
@@ -5167,25 +5225,90 @@ TypeChecker::checkMemberAccessExpression(
             identifierIsValue = true;
         }
 
-        if (!identifierIsValue) {
+                if (!identifierIsValue) {
             const auto enumIt =
                 enums.find(identifier->name);
 
             if (enumIt != enums.end()) {
-                const EnumDeclaration& enumDeclaration =
-                    lookupEnum(identifier->name);
+                const EnumInfo* selected = nullptr;
 
-                lookupEnumConstant(
-                    enumDeclaration,
-                    expression.member
-                );
+                for (
+                    const EnumInfo& info :
+                    enumIt->second
+                ) {
+                    if (
+                        !canAccessEnum(
+                            info.visibility,
+                            info.location.packageName,
+                            info.location.moduleName,
+                            info.declaration
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    if (selected != nullptr) {
+                        throw CompilerError(
+                            DiagnosticKind::TypeMismatch,
+                            0,
+                            0,
+                            "Type error: Ambiguous enum reference: " +
+                                identifier->name
+                        );
+                    }
+
+                    selected = &info;
+                }
+
+                if (selected == nullptr) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: No accessible enum: " +
+                            identifier->name
+                    );
+                }
 
                 Type enumType;
                 enumType.valueType = ValueType::Object;
                 enumType.nullable = false;
                 enumType.isArray = false;
-                enumType.className =
-                    enumDeclaration.name;
+                enumType.className = identifier->name;
+
+                if (selected->declaration != nullptr) {
+                    lookupEnumConstant(
+                        *selected->declaration,
+                        expression.member
+                    );
+                } else if (
+                    selected->binaryDeclaration != nullptr
+                ) {
+                    const auto& constants =
+                        selected->binaryDeclaration->constantIndices;
+
+                    if (
+                        constants.find(expression.member) ==
+                        constants.end()
+                    ) {
+                        throw CompilerError(
+                            DiagnosticKind::TypeMismatch,
+                            0,
+                            0,
+                            "Type error: Unknown enum constant '" +
+                                identifier->name + "." +
+                                expression.member + "'"
+                        );
+                    }
+                } else {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Invalid enum declaration: " +
+                            identifier->name
+                    );
+                }
 
                 return {
                     enumType,
@@ -10632,14 +10755,57 @@ void TypeChecker::validateType(
             return;
         }
 
-        if (
+        const auto enumIt =
             enums.find(
                 resolved.className
-            ) != enums.end()
-        ) {
-            lookupEnum(
-                resolved.className
             );
+
+        if (enumIt != enums.end()) {
+            bool accessible = false;
+
+            for (
+                const EnumInfo& info :
+                enumIt->second
+            ) {
+                if (
+                    info.declaration != nullptr
+                ) {
+                    if (
+                        canAccessEnum(
+                            info.visibility,
+                            info.location.packageName,
+                            info.location.moduleName,
+                            info.declaration
+                        )
+                    ) {
+                        accessible = true;
+                        break;
+                    }
+                } else if (
+                    info.binaryDeclaration != nullptr &&
+                    canAccessEnum(
+                        info.visibility,
+                        info.location.packageName,
+                        info.location.moduleName,
+                        nullptr
+                    )
+                ) {
+                    accessible = true;
+                    break;
+                }
+            }
+
+            if (!accessible) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "No accessible enum: " +
+                        resolved.className
+                    )
+                );
+            }
 
             return;
         }
