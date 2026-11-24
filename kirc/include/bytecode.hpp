@@ -221,6 +221,7 @@ struct EnumConstantInfo {
 
 struct EnumInfo {
     std::string name;
+    std::string moduleName;
 
     std::uint16_t id = 0;
 
@@ -603,6 +604,11 @@ private:
     static std::string globalVariableKey(
         const std::string& moduleName,
         const std::string& variableName
+    );
+
+    static std::string enumConstantGlobalName(
+        const std::string& enumName,
+        const std::string& constantName
     );
 
     std::optional<std::uint16_t> resolveGlobalVariableIndex(

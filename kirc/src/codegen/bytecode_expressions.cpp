@@ -859,25 +859,38 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
                 );
 
             if (
-                constantIt !=
-                enumInfo->constantIndices.end()
+                constantIt != enumInfo->constantIndices.end()
             ) {
-                const std::uint8_t result =
-                    allocateRegister();
+                const std::string globalName =
+                    enumConstantGlobalName(
+                        enumInfo->name,
+                        expression.member
+                    );
 
-                const std::uint16_t constant =
-                    bytecode.constantPool.add(
-                        static_cast<std::int64_t>(
-                            constantIt->second
+                const auto globalIt =
+                    globalVariables.find(
+                        globalVariableKey(
+                            enumInfo->moduleName,
+                            globalName
                         )
                     );
 
+                if (globalIt == globalVariables.end()) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Internal error: enum constant global not found"
+                    );
+                }
+
+                const std::uint8_t result =
+                    allocateRegister();
+
                 bytecode.instructions.push_back({
-                    OpCode::LOAD_CONST,
+                    OpCode::LOAD_GLOBAL,
                     result,
                     0,
                     0,
-                    constant
+                    globalIt->second
                 });
 
                 return result;

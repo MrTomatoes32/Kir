@@ -798,15 +798,57 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerEnumsFromProgram =
-        [this](const Program& module) {
+        [this, &program, &moduleName](
+            const Program& module
+        ) {
+            std::string ownerModuleName =
+                moduleName;
+
+            if (&module != &program) {
+                if (moduleGraph == nullptr) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Internal error: source module graph is missing"
+                    );
+                }
+
+                bool foundModule = false;
+
+                for (
+                    const auto& [modulePath, modulePointer] :
+                    *moduleGraph
+                ) {
+                    if (
+                        modulePointer != nullptr &&
+                        modulePointer.get() == &module
+                    ) {
+                        ownerModuleName =
+                            graphModuleName(
+                                module,
+                                modulePath
+                            );
+
+                        foundModule = true;
+                        break;
+                    }
+                }
+
+                if (!foundModule) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Internal error: enum owner module not found"
+                    );
+                }
+            }
+
             for (
                 const auto& statement :
                 module.statements
             ) {
                 const auto* enumDeclaration =
-                    dynamic_cast<
-                        const EnumDeclaration*
-                    >(statement.get());
+                    dynamic_cast<const EnumDeclaration*>(
+                        statement.get()
+                    );
 
                 if (enumDeclaration == nullptr) {
                     continue;
@@ -819,6 +861,14 @@ Bytecode BytecodeGenerator::generate(
                 ) {
                     continue;
                 }
+
+                enumLocations.emplace(
+                    enumDeclaration,
+                    DeclarationLocation{
+                        module.packageName,
+                        ownerModuleName
+                    }
+                );
 
                 registerEnum(
                     *enumDeclaration
@@ -2611,6 +2661,16 @@ std::string BytecodeGenerator::globalVariableKey(
     return moduleName + "::" + variableName;
 }
 
+std::string BytecodeGenerator::enumConstantGlobalName(
+    const std::string& enumName,
+    const std::string& constantName
+) {
+    return std::string("\x01kir.enum.constant:") +
+        enumName +
+        "." +
+        constantName;
+}
+
 std::uint16_t BytecodeGenerator::registerGlobalVariable(
     const VariableDeclaration& declaration,
     const std::string& moduleName
@@ -2793,22 +2853,90 @@ void BytecodeGenerator::collectGlobalVariables(
                 statement.get()
             );
 
-        if (declaration == nullptr) {
+        if (declaration != nullptr) {
+            registerGlobalVariable(
+                *declaration,
+                moduleName
+            );
+
+            globalVariableLocations.emplace(
+                declaration,
+                DeclarationLocation{
+                    program.packageName,
+                    moduleName
+                }
+            );
+
             continue;
         }
 
-        registerGlobalVariable(
-            *declaration,
-            moduleName
-        );
+        const auto* enumDeclaration =
+            dynamic_cast<const EnumDeclaration*>(
+                statement.get()
+            );
 
-        globalVariableLocations.emplace(
-            declaration,
-            DeclarationLocation{
-                program.packageName,
-                moduleName
+        if (enumDeclaration == nullptr) {
+            continue;
+        }
+
+        for (
+            const EnumConstant& constant :
+            enumDeclaration->constants
+        ) {
+            const std::string globalName =
+                enumConstantGlobalName(
+                    enumDeclaration->name,
+                    constant.name
+                );
+
+            const std::string key =
+                globalVariableKey(
+                    moduleName,
+                    globalName
+                );
+
+            if (globalVariables.contains(key)) {
+                BytecodeError::error(
+                    DiagnosticKind::DuplicateVariable,
+                    "Duplicate enum constant storage"
+                );
             }
-        );
+
+            if (
+                bytecode.globals.size() >=
+                std::numeric_limits<std::uint16_t>::max()
+            ) {
+                BytecodeError::error(
+                    DiagnosticKind::InvalidBytecode,
+                    "Global variable limit exceeded"
+                );
+            }
+
+            Type variableType;
+
+            variableType.valueType =
+                ValueType::Object;
+
+            variableType.className =
+                enumDeclaration->name;
+
+            const std::uint16_t index =
+                static_cast<std::uint16_t>(
+                    bytecode.globals.size()
+                );
+
+            bytecode.globals.push_back({
+                globalName,
+                moduleName,
+                variableType,
+                Visibility::Private
+            });
+
+            globalVariables.emplace(
+                key,
+                index
+            );
+        }
     }
 }
 
@@ -2997,33 +3125,204 @@ void BytecodeGenerator::generateModule(
         program.statements
     ) {
         if (
-            dynamic_cast<
-                const FunctionDeclaration*
-            >(statement.get()) != nullptr
+            const auto* enumDeclaration =
+                dynamic_cast<const EnumDeclaration*>(
+                    statement.get()
+                )
+        ) {
+            const auto enumIndexIt =
+                enums.find(
+                    enumDeclaration->name
+                );
+
+            if (enumIndexIt == enums.end()) {
+                BytecodeError::error(
+                    DiagnosticKind::CodegenError,
+                    "Internal error: enum not registered"
+                );
+            }
+
+            const EnumInfo& enumInfo =
+                bytecode.enums[
+                    enumIndexIt->second
+                ];
+
+            if (
+                enumInfo.moduleName != moduleName
+            ) {
+                continue;
+            }
+
+            for (
+                const EnumConstant& constant :
+                enumDeclaration->constants
+            ) {
+                const std::string globalName =
+                    enumConstantGlobalName(
+                        enumDeclaration->name,
+                        constant.name
+                    );
+
+                const auto globalIt =
+                    globalVariables.find(
+                        globalVariableKey(
+                            moduleName,
+                            globalName
+                        )
+                    );
+
+                if (globalIt == globalVariables.end()) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Internal error: enum constant storage not registered"
+                    );
+                }
+
+                const std::uint8_t objectRegister =
+                    allocateRegister();
+
+                bytecode.instructions.push_back({
+                    OpCode::NEW_OBJECT,
+                    objectRegister,
+                    0,
+                    0,
+                    enumInfo.id
+                });
+
+                std::vector<std::uint8_t> argumentRegisters;
+
+                argumentRegisters.reserve(
+                    constant.arguments.size() + 1
+                );
+
+                argumentRegisters.push_back(
+                    objectRegister
+                );
+
+                if (
+                    enumDeclaration->constructor != nullptr
+                ) {
+                    const FunctionInfo& constructor =
+                        bytecode.functions[
+                            enumInfo.constructorFunctionIndex
+                        ];
+
+                    if (
+                        constructor.parameterCount !=
+                        constant.arguments.size() + 1
+                    ) {
+                        BytecodeError::error(
+                            DiagnosticKind::WrongConstructorArgumentCount,
+                            "Wrong argument count for enum constant '" +
+                                enumDeclaration->name +
+                                "." +
+                                constant.name +
+                                "'"
+                        );
+                    }
+
+                    for (
+                        std::size_t i = 0;
+                        i < constant.arguments.size();
+                        ++i
+                    ) {
+                        if (
+                            constant.arguments[i] == nullptr
+                        ) {
+                            BytecodeError::error(
+                                DiagnosticKind::InvalidConstructorCall,
+                                "Enum constructor argument cannot be null"
+                            );
+                        }
+
+                        argumentRegisters.push_back(
+                            generateExpression(
+                                *constant.arguments[i],
+                                &constructor.parameterTypes[i + 1]
+                            )
+                        );
+                    }
+
+                    std::vector<std::uint8_t> callRegisters;
+
+                    callRegisters.reserve(
+                        argumentRegisters.size()
+                    );
+
+                    for (
+                        const std::uint8_t sourceRegister :
+                        argumentRegisters
+                    ) {
+                        const std::uint8_t destinationRegister =
+                            allocateRegister();
+
+                        bytecode.instructions.push_back({
+                            OpCode::MOVE,
+                            destinationRegister,
+                            sourceRegister
+                        });
+
+                        callRegisters.push_back(
+                            destinationRegister
+                        );
+                    }
+
+                    const std::uint8_t constructorResultRegister =
+                        allocateRegister();
+
+                    bytecode.instructions.push_back({
+                        OpCode::CALL,
+                        constructorResultRegister,
+                        callRegisters.front(),
+                        static_cast<std::uint8_t>(
+                            callRegisters.size()
+                        ),
+                        enumInfo.constructorFunctionIndex
+                    });
+                }
+                else if (!constant.arguments.empty()) {
+                    BytecodeError::error(
+                        DiagnosticKind::WrongConstructorArgumentCount,
+                        "Enum constant '" +
+                            enumDeclaration->name +
+                            "." +
+                            constant.name +
+                            "' has arguments but no constructor"
+                    );
+                }
+
+                bytecode.instructions.push_back({
+                    OpCode::STORE_GLOBAL,
+                    objectRegister,
+                    0,
+                    0,
+                    globalIt->second
+                });
+            }
+
+            continue;
+        }
+
+        if (
+            dynamic_cast<const FunctionDeclaration*>(
+                statement.get()
+            ) != nullptr
         ) {
             continue;
         }
 
         if (
-            dynamic_cast<
-                const ExternLibraryDeclaration*
-            >(statement.get()) != nullptr
+            dynamic_cast<const ExternLibraryDeclaration*>(
+                statement.get()
+            ) != nullptr
         ) {
             continue;
         }
 
         if (
-            dynamic_cast<
-                const ClassDeclaration*
-            >(statement.get()) != nullptr
-        ) {
-            continue;
-        }
-
-        if (
-            dynamic_cast<
-                const EnumDeclaration*
-            >(statement.get()) != nullptr
+            dynamic_cast<const ClassDeclaration*>(
+                statement.get()
+            ) != nullptr
         ) {
             continue;
         }
@@ -6624,6 +6923,11 @@ std::uint16_t BytecodeGenerator::registerClass(
 std::uint16_t BytecodeGenerator::registerEnum(
     const EnumDeclaration& enumDeclaration
 ) {
+    const auto locationIt =
+        enumLocations.find(
+            &enumDeclaration
+        );
+
     if (
         enums.contains(
             enumDeclaration.name
@@ -6686,6 +6990,16 @@ std::uint16_t BytecodeGenerator::registerEnum(
     }
 
     EnumInfo enumInfo;
+
+    if (locationIt == enumLocations.end()) {
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
+            "Internal error: enum module location not registered"
+        );
+    }
+
+    enumInfo.moduleName =
+        locationIt->second.moduleName;
 
     enumInfo.name =
         enumDeclaration.name;
