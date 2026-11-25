@@ -2722,7 +2722,7 @@ void TypeChecker::checkVariableDeclaration(
                     !binaryClassFound &&
                     !binaryEnumFound
                 ) {
-                    lookupEnum(
+                    lookupEnumInfo(
                         currentType.className
                     );
                 }
@@ -3012,19 +3012,62 @@ void TypeChecker::checkAssignment(
                 object.type.className
             ) != enums.end()
         ) {
-            const EnumDeclaration& enumDeclaration =
-                lookupEnum(
+            const EnumInfo& enumInfo =
+                lookupEnumInfo(
                     object.type.className
                 );
 
-            const VariableDeclaration& field =
-                lookupEnumField(
-                    enumDeclaration,
-                    memberAccess->member
-                );
+            if (enumInfo.declaration != nullptr) {
+                const VariableDeclaration& field =
+                    lookupEnumField(
+                        *enumInfo.declaration,
+                        memberAccess->member
+                    );
 
-            targetType =
-                field.type;
+                targetType =
+                    field.type;
+            }
+            else if (
+                enumInfo.binaryDeclaration != nullptr
+            ) {
+                const ::EnumInfo& binaryEnum =
+                    *enumInfo.binaryDeclaration;
+
+                const auto fieldIt =
+                    binaryEnum.fieldIndices.find(
+                        memberAccess->member
+                    );
+
+                if (
+                    fieldIt == binaryEnum.fieldIndices.end() ||
+                    fieldIt->second >= binaryEnum.fields.size()
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Unknown enum field '" +
+                            object.type.className +
+                            "." +
+                            memberAccess->member +
+                            "'"
+                        )
+                    );
+                }
+
+                targetType =
+                    binaryEnum.fields[fieldIt->second].type;
+            }
+            else {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Invalid enum metadata: " +
+                        object.type.className
+                );
+            }
 
             targetName =
                 typeName(object.type) +
@@ -5283,14 +5326,33 @@ TypeChecker::checkMemberAccessExpression(
                     const EnumInfo& info :
                     enumIt->second
                 ) {
-                    if (
-                        !canAccessEnum(
+                    bool accessible = false;
+
+                    if (info.declaration != nullptr) {
+                        accessible = canAccessEnum(
                             info.visibility,
                             info.location.packageName,
                             info.location.moduleName,
                             info.declaration
-                        )
-                    ) {
+                        );
+                    }
+                    else if (info.binaryDeclaration != nullptr) {
+                        accessible =
+                            info.visibility == Visibility::Public &&
+                            currentImports.find(
+                                info.location.moduleName
+                            ) != currentImports.end();
+
+                        if (
+                            !accessible &&
+                            info.location.packageName ==
+                                currentPackageName
+                        ) {
+                            accessible = true;
+                        }
+                    }
+
+                    if (!accessible) {
                         continue;
                     }
 
@@ -5468,22 +5530,69 @@ TypeChecker::checkMemberAccessExpression(
             resolvedObjectType.className
         ) != enums.end()
     ) {
-        const EnumDeclaration& enumDeclaration =
-            lookupEnum(
+        const EnumInfo& enumInfo =
+            lookupEnumInfo(
                 resolvedObjectType.className
             );
 
-        const VariableDeclaration& field =
-            lookupEnumField(
-                enumDeclaration,
-                expression.member
-            );
+        if (enumInfo.declaration != nullptr) {
+            const VariableDeclaration& field =
+                lookupEnumField(
+                    *enumInfo.declaration,
+                    expression.member
+                );
 
-        return {
-            field.type,
-            false,
-            std::nullopt
-        };
+            return {
+                field.type,
+                false,
+                std::nullopt
+            };
+        }
+
+        if (enumInfo.binaryDeclaration != nullptr) {
+            const ::EnumInfo& binaryEnum =
+                *enumInfo.binaryDeclaration;
+
+            const auto fieldIt =
+                binaryEnum.fieldIndices.find(
+                    expression.member
+                );
+
+            if (
+                fieldIt == binaryEnum.fieldIndices.end() ||
+                fieldIt->second >= binaryEnum.fields.size()
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Unknown enum field '" +
+                        resolvedObjectType.className +
+                        "." +
+                        expression.member +
+                        "'"
+                    )
+                );
+            }
+
+            const FieldInfo& field =
+                binaryEnum.fields[fieldIt->second];
+
+            return {
+                field.type,
+                false,
+                std::nullopt
+            };
+        }
+
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Invalid enum metadata: " +
+                resolvedObjectType.className
+        );
     }
 
     const ClassDeclaration& classDeclaration =
@@ -10401,8 +10510,8 @@ TypeChecker::lookupBaseClass(
     return *it->second;
 }
 
-const EnumDeclaration&
-TypeChecker::lookupEnum(
+const TypeChecker::EnumInfo&
+TypeChecker::lookupEnumInfo(
     const std::string& name
 ) const {
     const auto it =
@@ -10415,28 +10524,28 @@ TypeChecker::lookupEnum(
             0,
             std::string("Type error: ") + (
                 "Unknown enum: " +
-            name
+                name
             )
         );
     }
 
-    const EnumDeclaration* selected =
-        nullptr;
+    const EnumInfo* selected = nullptr;
 
     for (
         const EnumInfo& info :
         it->second
     ) {
-        if (info.declaration == nullptr) {
-            continue;
-        }
+        const Visibility visibility =
+            info.declaration != nullptr
+                ? info.declaration->visibility
+                : info.visibility;
 
         if (
             !canAccessEnum(
-                info.declaration->visibility,
+                visibility,
                 info.location.packageName,
                 info.location.moduleName,
-                nullptr
+                info.declaration
             )
         ) {
             continue;
@@ -10444,18 +10553,17 @@ TypeChecker::lookupEnum(
 
         if (selected != nullptr) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous enum reference: " +
-                name
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous enum reference: " +
+                    name
+                )
+            );
         }
 
-        selected =
-            info.declaration;
+        selected = &info;
     }
 
     if (selected == nullptr) {
@@ -10465,12 +10573,35 @@ TypeChecker::lookupEnum(
             0,
             std::string("Type error: ") + (
                 "No accessible enum: " +
-            name
+                name
             )
         );
     }
 
     return *selected;
+}
+
+const EnumDeclaration&
+TypeChecker::lookupEnum(
+    const std::string& name
+) const {
+    const EnumInfo& info =
+        lookupEnumInfo(name);
+
+    if (info.declaration == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Enum '" +
+                name +
+                "' is available only through binary metadata"
+            )
+        );
+    }
+
+    return *info.declaration;
 }
 
 Type TypeChecker::lookupGlobalVariable(

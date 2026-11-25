@@ -480,6 +480,10 @@ private:
         const std::string& name
     ) const;
 
+    const EnumInfo& lookupEnumInfo(
+        const std::string& name
+    ) const;
+
     const EnumDeclaration& lookupEnum(
         const std::string& name
     ) const;
