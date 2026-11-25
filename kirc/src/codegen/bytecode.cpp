@@ -1574,9 +1574,8 @@ Bytecode BytecodeGenerator::generate(
                 }
 
                 if (
-                    enums.contains(
-                        binaryEnum.name
-                    )
+                    classes.contains(binaryEnum.name) ||
+                    enums.contains(binaryEnum.name)
                 ) {
                     BytecodeError::error(
                         DiagnosticKind::CodegenError,
@@ -1586,11 +1585,71 @@ Bytecode BytecodeGenerator::generate(
                     );
                 }
 
+                const ClassInfo* binaryClass = nullptr;
+
+                for (
+                    const ClassInfo& classInfo :
+                    module.classes
+                ) {
+                    if (
+                        classInfo.name ==
+                        binaryEnum.name
+                    ) {
+                        binaryClass = &classInfo;
+                        break;
+                    }
+                }
+
+                if (binaryClass == nullptr) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Missing runtime class metadata for enum '" +
+                        binaryEnum.name +
+                        "'"
+                    );
+                }
+
+                if (
+                    bytecode.classes.size() >=
+                    std::numeric_limits<std::uint16_t>::max()
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidBytecode,
+                        "Class count limit exceeded"
+                    );
+                }
+
+                const std::uint16_t runtimeClassId =
+                    static_cast<std::uint16_t>(
+                        bytecode.classes.size()
+                    );
+
+                ClassInfo importedClass =
+                    *binaryClass;
+
+                importedClass.id =
+                    runtimeClassId;
+
+                classes.emplace(
+                    binaryEnum.name,
+                    runtimeClassId
+                );
+
+                bytecode.classes.push_back(
+                    std::move(importedClass)
+                );
+
+                EnumInfo importedEnum =
+                    binaryEnum;
+
+                importedEnum.id =
+                    runtimeClassId;
+
                 const auto [iterator, inserted] =
                     importedEnums.emplace(
                         binaryEnum.name,
-                        binaryEnum
-                );
+                        std::move(importedEnum)
+                    );
 
                 if (!inserted) {
                     BytecodeError::error(
