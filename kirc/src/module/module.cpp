@@ -1223,6 +1223,9 @@ ModuleInfo ModuleLoader::loadBinaryModule(
             enumInfo.name =
                 readString(input);
 
+            enumInfo.moduleName =
+                module.moduleName;
+
             enumInfo.id =
                 readUInt16(input);
 

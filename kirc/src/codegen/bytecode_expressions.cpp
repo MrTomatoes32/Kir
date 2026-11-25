@@ -867,15 +867,89 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
                         expression.member
                     );
 
-                const auto globalIt =
-                    globalVariables.find(
-                        globalVariableKey(
-                            enumInfo->moduleName,
-                            globalName
-                        )
-                    );
+                std::optional<std::uint16_t> globalIndex;
 
-                if (globalIt == globalVariables.end()) {
+                if (binaryModuleGraph != nullptr) {
+                    for (
+                        const auto& [modulePath, module] :
+                        *binaryModuleGraph
+                    ) {
+                        (void)modulePath;
+
+                        if (
+                            !currentImports.contains(
+                                module.moduleName
+                            )
+                        ) {
+                            continue;
+                        }
+
+                        const bool containsEnum =
+                            std::any_of(
+                                module.enums.begin(),
+                                module.enums.end(),
+                                [&enumInfo](
+                                    const ::EnumInfo& binaryEnum
+                                ) {
+                                    return binaryEnum.name ==
+                                        enumInfo->name;
+                                }
+                            );
+
+                        if (!containsEnum) {
+                            continue;
+                        }
+
+                        for (
+                            const GlobalVariableInfo& global :
+                            module.globals
+                        ) {
+                            if (global.name != globalName) {
+                                continue;
+                            }
+
+                            const auto globalIt =
+                                globalVariables.find(
+                                    globalVariableKey(
+                                        global.moduleName,
+                                        global.name
+                                    )
+                                );
+
+                            if (
+                                globalIt !=
+                                globalVariables.end()
+                            ) {
+                                globalIndex =
+                                    globalIt->second;
+                                break;
+                            }
+                        }
+
+                        if (globalIndex.has_value()) {
+                            break;
+                        }
+                    }
+                }
+
+                if (!globalIndex.has_value()) {
+                    const auto globalIt =
+                        globalVariables.find(
+                            globalVariableKey(
+                                enumInfo->moduleName,
+                                globalName
+                            )
+                        );
+
+                    if (
+                        globalIt != globalVariables.end()
+                    ) {
+                        globalIndex =
+                            globalIt->second;
+                    }
+                }
+
+                if (!globalIndex.has_value()) {
                     BytecodeError::error(
                         DiagnosticKind::CodegenError,
                         "Internal error: enum constant global not found"
@@ -890,7 +964,7 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
                     result,
                     0,
                     0,
-                    globalIt->second
+                    *globalIndex
                 });
 
                 return result;
