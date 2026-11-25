@@ -7,6 +7,8 @@ Writing a Hello World program in Kir is pretty simple. You just need to define a
 The `print()` function displays text without automatically adding a new line at the end.
 
 ```kir
+imp "kir/io/print"
+
 fun main() {
     print("Hello, World!")
 }
@@ -21,6 +23,8 @@ Hello, World!
 You can call `print()` multiple times. The output will continue on the same line.
 
 ```kir
+imp "kir/io/print"
+
 fun main() {
     print("Hello, ")
     print("World!")
@@ -38,6 +42,8 @@ Hello, World!
 The `println()` function works like `print()`, but it also adds a new line after the output.
 
 ```kir
+imp "kir/io/println"
+
 fun main() {
     println("Hello, World!")
     println("Welcome to Kir!")

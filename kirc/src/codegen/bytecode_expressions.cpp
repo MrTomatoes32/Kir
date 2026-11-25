@@ -1,5 +1,6 @@
 #include "bytecode.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <sstream>
 #include <stdexcept>

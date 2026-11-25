@@ -1,0 +1,38 @@
+pkg kir.util
+
+pub extern fun gzipCompressFile(
+    sourcePath: string,
+    destinationPath: string
+): bool
+
+pub extern fun gzipDecompressFile(
+    sourcePath: string,
+    destinationPath: string
+): bool
+
+pub extern fun gzipLastError(): string
+
+
+pub fun compressFile(
+    sourcePath: string,
+    destinationPath: string
+): bool {
+    return gzipCompressFile(
+        sourcePath,
+        destinationPath
+    )
+}
+
+pub fun decompressFile(
+    sourcePath: string,
+    destinationPath: string
+): bool {
+    return gzipDecompressFile(
+        sourcePath,
+        destinationPath
+    )
+}
+
+pub fun lastError(): string {
+    return gzipLastError()
+}
