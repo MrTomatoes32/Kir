@@ -42,6 +42,19 @@ bool Parser::check(TokenKind kind) const {
            current().kind == kind;
 }
 
+bool Parser::isNameToken() const {
+    return check(TokenKind::Identifier) ||
+           check(TokenKind::Size);
+}
+
+const Token& Parser::expectName() {
+    if (isNameToken()) {
+        return advance();
+    }
+
+    return expect(TokenKind::Identifier);
+}
+
 const Token& Parser::advance() {
     if (isAtEnd()) {
         const int line =
@@ -270,7 +283,7 @@ Parser::parseStatement() {
         return parseContinue();
     }
 
-    if (check(TokenKind::Identifier) ||
+    if (isNameToken() ||
         check(TokenKind::This) ||
         check(TokenKind::PlusPlus) ||
         check(TokenKind::MinusMinus)) {
@@ -1982,10 +1995,7 @@ Parser::parsePrimary() {
             std::move(null);
 
     }
-    else if (
-        check(TokenKind::Identifier)
-    ) {
-
+    else if (isNameToken()) {
         auto identifier =
             std::make_unique<Identifier>();
 
@@ -2102,7 +2112,7 @@ Parser::parsePostfix(
         if (check(TokenKind::Dot)) {
             advance();
 
-            const Token& name = expect(TokenKind::Identifier);
+            const Token& name = expectName();
 
             auto member = std::make_unique<MemberAccessExpression>();
             member->object = std::move(expression);
@@ -2191,7 +2201,7 @@ Parser::parseClassMethod(
     advance();
 
     const Token& methodName =
-        expect(TokenKind::Identifier);
+        expectName();
 
     auto classMethod =
         std::make_unique<ClassMethodExpression>();
@@ -2947,7 +2957,7 @@ Parser::parseFunction(
     expect(TokenKind::Fun);
 
     const Token& name =
-        expect(TokenKind::Identifier);
+        expectName();
 
     auto function =
         std::make_unique<FunctionDeclaration>();

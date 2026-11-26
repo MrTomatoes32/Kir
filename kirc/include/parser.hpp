@@ -21,6 +21,8 @@ private:
     const Token& current() const;
     bool isAtEnd() const;
     bool check(TokenKind kind) const;
+    bool isNameToken() const;
+    const Token& expectName();
     const Token& advance();
     const Token& expect(TokenKind kind);
 
