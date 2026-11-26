@@ -1,237 +1,158 @@
 # Conditions
 
-Conditions let a program choose which code to execute based on whether an expression is true or false.
-
-In Kir, conditional statements use `if`, `else if`, and `else`. A condition must have the non-nullable type `bool`.
+Conditions allow a program to make decisions based on whether an expression evaluates to `true` or `false`.
 
 ## The `if` Statement
 
-Use `if` to execute a block of code only when its condition is true.
+The `if` statement executes a block of code when its condition is `true`.
 
 ```kir
-fun main() {
-    let isReady: bool = true
+imp "kir/io/println"
 
-    if isReady {
-        println("Ready")
-    }
+let age = 18
+
+if age >= 18 {
+    println("You are an adult")
 }
 ```
 
-Output:
+The condition must have type `bool`. It cannot be nullable or an array.
 
-```text
-Ready
-```
+## The `else` Statement
 
-If the condition is false, the block is skipped.
+The `else` block executes when the preceding `if` condition is `false`.
 
 ```kir
-fun main() {
-    let isReady: bool = false
+imp "kir/io/println"
 
-    if isReady {
-        println("Ready")
-    }
+let age = 16
 
-    println("Finished")
+if age >= 18 {
+    println("You are an adult")
+} else {
+    println("You are a minor")
 }
 ```
 
-Output:
+## The `else if` Statement
 
-```text
-Finished
-```
-
-You can use a comparison expression as the condition:
+Use `else if` to check additional conditions when previous conditions are `false`.
 
 ```kir
-fun main() {
-    let age: int = 18
+imp "kir/io/println"
 
-    if age >= 18 {
-        println("Adult")
-    }
+let score = 85
+
+if score >= 90 {
+    println("Excellent")
+} else if score >= 70 {
+    println("Good")
+} else if score >= 50 {
+    println("Passed")
+} else {
+    println("Failed")
 }
 ```
 
-## The `else` Branch
-
-Use `else` to execute a different block when the `if` condition is false.
-
-```kir
-fun main() {
-    let age: int = 16
-
-    if age >= 18 {
-        println("Adult")
-    } else {
-        println("Minor")
-    }
-}
-```
-
-Output:
-
-```text
-Minor
-```
-
-Only one of these two branches is executed.
-
-## The `else if` Branch
-
-Use `else if` when you need to check more than one condition. Kir checks the branches in order and executes the first branch whose condition is true. The `else` branch is optional and runs when none of the preceding conditions is true.
-
-```kir
-fun main() {
-    let score: int = 75
-
-    if score >= 90 {
-        println("Excellent")
-    } else if score >= 60 {
-        println("Passed")
-    } else {
-        println("Failed")
-    }
-}
-```
-
-Output:
-
-```text
-Passed
-```
-
-You can use multiple `else if` branches in the same statement.
-
-## Boolean Conditions
-
-A condition can be a boolean variable, a comparison, or a logical expression.
-
-```kir
-let isReady: bool = true
-let isFinished: bool = false
-```
-
-The values `true` and `false` represent the two possible boolean states.
-
-Kir requires an `if` condition to have type `bool`. A number or a string cannot be used directly as a condition.
+Conditions are evaluated in order. Once a condition is `true`, its block executes and the remaining branches are skipped.
 
 ## Comparison Operators
 
-Comparison operators produce a boolean value, so they can be used directly in conditions.
+Comparison operators compare two values and return a `bool`.
 
 | Operator | Description |
 |---|---|
 | `==` | Equal to |
 | `!=` | Not equal to |
-| `<` | Less than |
 | `>` | Greater than |
-| `<=` | Less than or equal to |
+| `<` | Less than |
 | `>=` | Greater than or equal to |
+| `<=` | Less than or equal to |
 
-For example:
+Example:
 
 ```kir
-fun main() {
-    let temperature: int = 25
+imp "kir/io/println"
 
-    if temperature > 30 {
-        println("Hot")
-    } else if temperature >= 20 {
-        println("Warm")
-    } else {
-        println("Cold")
-    }
-}
+let a = 10
+let b = 20
+
+println(a == b)
+println(a != b)
+println(a > b)
+println(a < b)
+println(a >= b)
+println(a <= b)
 ```
 
-Output:
+Both operands must have compatible types. Integer literals can be compared with values of another integer type when the literal fits within that type's range.
 
-```text
-Warm
-```
-
-Comparison operands must have compatible types. In general, both operands must have the same type; an integer literal can also be compared with an integer variable when its value fits that variable's type. The operators `<`, `>`, `<=`, and `>=` cannot be used to compare a value with `null`.
+Nullable values support only equality comparisons (`==` and `!=`). Relational comparisons (`<`, `>`, `<=`, `>=`) cannot be used with nullable values.
 
 ## Logical Operators
 
-Logical operators let you combine boolean expressions.
+Logical operators combine boolean expressions.
 
 | Operator | Description |
 |---|---|
 | `&&` | Logical AND |
-| `||` | Logical OR |
+| `\|\|` | Logical OR |
 | `!` | Logical NOT |
 
-- `&&` produces `true` when both operands are true.
-- `||` produces `true` when at least one operand is true.
-- `!` reverses a boolean value.
+Example:
 
 ```kir
-fun main() {
-    let age: int = 20
-    let hasTicket: bool = true
+imp "kir/io/println"
 
-    if age >= 18 && hasTicket {
+let age = 20
+let hasLicense = true
+
+if age >= 18 && hasLicense {
+    println("You can drive")
+}
+
+if age < 18 || !hasLicense {
+    println("You cannot drive")
+}
+```
+
+Both operands of `&&` and `||` must be non-nullable boolean values. The `!` operator also requires a non-nullable boolean value.
+
+## Checking Nullable Values
+
+Nullable values can be compared with `null` using `==` and `!=`.
+
+```kir
+imp "kir/io/println"
+
+let name: string? = null
+
+if name == null {
+    println("Name is not set")
+} else {
+    println("Name is set")
+}
+```
+
+A nullable value cannot be used directly as an `if` condition. Check it against `null` first.
+
+## Nested Conditions
+
+Conditions can be placed inside other conditions.
+
+```kir
+imp "kir/io/println"
+
+let age = 20
+let hasTicket = true
+
+if age >= 18 {
+    if hasTicket {
         println("Entry allowed")
     } else {
-        println("Entry denied")
+        println("You need a ticket")
     }
+} else {
+    println("You are too young")
 }
 ```
-
-Output:
-
-```text
-Entry allowed
-```
-
-You can also use `!` to check the opposite of a boolean expression:
-
-```kir
-fun main() {
-    let isBlocked: bool = false
-
-    if !isBlocked {
-        println("Access allowed")
-    }
-}
-```
-
-Logical operators require non-nullable `bool` operands. Use comparisons and logical operators to build a condition that expresses the decision your program needs to make.
-
-## Complete Example
-
-This example combines comparisons, `else if`, and logical operators.
-
-```kir
-fun main() {
-    let score: int = 82
-    let isSubmitted: bool = true
-
-    if !isSubmitted {
-        println("Not submitted")
-    } else if score >= 90 {
-        println("Grade: A")
-    } else if score >= 75 && score < 90 {
-        println("Grade: B")
-    } else if score >= 60 {
-        println("Grade: C")
-    } else {
-        println("Failed")
-    }
-}
-```
-
-Output:
-
-```text
-Grade: B
-```
-
-## That's It!
-
-Conditions let your program make decisions. Use `if` for a single check, `else` for an alternative branch, and `else if` to check additional cases. Comparison and logical operators help you build conditions, while Kir's type checker ensures that each condition is a boolean expression.

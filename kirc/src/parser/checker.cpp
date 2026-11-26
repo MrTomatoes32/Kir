@@ -3467,16 +3467,18 @@ void TypeChecker::checkFor(
 
     if (
         range.isNullLiteral ||
-        range.type.valueType !=
-            ValueType::Int ||
-        range.type.nullable
+        range.type.nullable ||
+        range.type.isArray ||
+        !isIntegerValueType(
+            range.type.valueType
+        )
     ) {
         throw CompilerError(
             DiagnosticKind::TypeMismatch,
             0,
             0,
             std::string("Type error: ") + (
-                "For range must have type int"
+                "For range must have an integer type"
             )
         );
     }
@@ -7547,28 +7549,45 @@ TypeChecker::checkRangeExpression(
     if (
         start.isNullLiteral ||
         end.isNullLiteral ||
-        start.type.valueType != ValueType::Int ||
-        end.type.valueType != ValueType::Int ||
         start.type.nullable ||
         end.type.nullable ||
         start.type.isArray ||
-        end.type.isArray
+        end.type.isArray ||
+        !isIntegerValueType(
+            start.type.valueType
+        ) ||
+        !isIntegerValueType(
+            end.type.valueType
+        )
     ) {
         throw CompilerError(
             DiagnosticKind::TypeMismatch,
             0,
             0,
             std::string("Type error: ") + (
-                "Range endpoints must have type int"
+                "Range endpoints must have integer types"
+            )
+        );
+    }
+
+    if (
+        !sameType(
+            start.type,
+            end.type
+        )
+    ) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Range endpoints must have the same type"
             )
         );
     }
 
     return {
-        Type{
-            ValueType::Int,
-            false
-        },
+        start.type,
         false,
         std::nullopt
     };

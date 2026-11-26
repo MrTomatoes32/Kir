@@ -360,8 +360,19 @@ std::int64_t getLastModified(const fs::path& path) {
     const fs::file_time_type fileTime =
         fs::last_write_time(path);
 
+    const auto fileClockNow =
+        fs::file_time_type::clock::now();
+
+    const auto systemClockNow =
+        std::chrono::system_clock::now();
+
     const auto systemTime =
-        fs::file_time_type::clock::to_sys(fileTime);
+        systemClockNow +
+        std::chrono::duration_cast<
+            std::chrono::system_clock::duration
+        >(
+            fileTime - fileClockNow
+        );
 
     return std::chrono::duration_cast<
         std::chrono::seconds

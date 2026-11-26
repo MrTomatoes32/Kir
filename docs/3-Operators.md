@@ -219,7 +219,7 @@ Kir also supports compound assignment operators. They combine an operation with 
 | `/=` | `a = a / b` |
 | `%=` | `a = a % b` |
 | `&=` | `a = a & b` |
-| `|=` | `a = a | b` |
+| `\|=` | `a = a \| b` |
 | `^=` | `a = a ^ b` |
 | `<<=` | `a = a << b` |
 | `>>=` | `a = a >> b` |

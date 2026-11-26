@@ -9,6 +9,8 @@ In Kir, functions are declared using the `fun` keyword.
 Use `fun` followed by the function name, parentheses, and a block of code.
 
 ```kir
+imp "kir/io/println"
+
 fun greet() {
     println("Hello, Kir!")
 }
@@ -19,6 +21,8 @@ fun greet() {
 To execute a function, write its name followed by parentheses.
 
 ```kir
+imp "kir/io/println"
+
 fun greet() {
     println("Hello, Kir!")
 }
@@ -43,6 +47,8 @@ You can call a function multiple times without repeating its implementation.
 Parameters allow a function to receive values. Each parameter has a name and a type.
 
 ```kir
+imp "kir/io/println"
+
 fun greet(name: string) {
     println("Hello, " + name)
 }
@@ -63,6 +69,8 @@ Hello, World
 A function can have multiple parameters. Separate them with commas.
 
 ```kir
+imp "kir/io/println"
+
 fun add(a: int, b: int): int {
     return a + b
 }
@@ -94,6 +102,8 @@ Here, `int` is the return type.
 The returned value must be compatible with the declared return type.
 
 ```kir
+imp "kir/io/println"
+
 fun multiply(a: int, b: int): int {
     return a * b
 }
@@ -115,6 +125,8 @@ Output:
 The `return` statement ends the current function and returns a value to the caller.
 
 ```kir
+imp "kir/io/println"
+
 fun square(number: int): int {
     return number * number
 }
@@ -137,6 +149,8 @@ Use `return` when a function needs to produce a result. The returned value must 
 The `main()` function is the entry point of a Kir program. Program execution starts there.
 
 ```kir
+imp "kir/io/println"
+
 fun main() {
     println("Program started")
 }
@@ -145,6 +159,8 @@ fun main() {
 You can call other functions from `main()` to organize your program.
 
 ```kir
+imp "kir/io/println"
+
 fun greet() {
     println("Welcome to Kir!")
 }
@@ -167,6 +183,8 @@ Program finished
 Function overloading allows multiple functions to use the same name with different parameter signatures.
 
 ```kir
+imp "kir/io/println"
+
 fun display(number: int) {
     println(number)
 }
@@ -207,6 +225,8 @@ Here, `T` is a type parameter. It represents a type supplied when the generic fu
 For example:
 
 ```kir
+imp "kir/io/println"
+
 fun identity<T>(value: T): T {
     return value
 }
@@ -234,6 +254,8 @@ Generic functions are useful when the same operation can be performed on values 
 Functions are private by default. Use `pub` to make a function public.
 
 ```kir
+imp "kir/io/println"
+
 pub fun greet() {
     println("Hello from Kir!")
 }
@@ -246,6 +268,8 @@ Public functions can be exposed for use by other modules, subject to Kir's modul
 The following program combines parameters, return values, function calls, and `main()`.
 
 ```kir
+imp "kir/io/println"
+
 fun add(a: int, b: int): int {
     return a + b
 }
