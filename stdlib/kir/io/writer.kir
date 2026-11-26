@@ -14,33 +14,58 @@ pub class Writer {
     }
 
     pub fun write(value: string): bool {
-        if (!this.isOpen()) return false
+        if !this.isOpen() {
+            return false
+        }
+
         return this.stream.write(value)
     }
 
     pub fun writeLine(value: string): bool {
-        if (!this.isOpen()) return false
-        if (!this.stream.write(value)) return false
+        if !this.isOpen() {
+            return false
+        }
+
+        if !this.stream.write(value) {
+            return false
+        }
+
         return this.stream.write("\n")
     }
 
     pub fun flush(): bool {
-        if (!this.isOpen()) return false
+        if !this.isOpen() {
+            return false
+        }
+
         return this.stream.flush()
     }
 
     pub fun position(): size {
-        if (!this.isOpen()) return 0si
+        if !this.isOpen() {
+            return 0si
+        }
+
         return this.stream.tell()
     }
 
     pub fun size(): size {
-        if (!this.isOpen()) return 0si
+        if !this.isOpen() {
+            return 0si
+        }
+
         return this.stream.Size()
     }
 
     pub fun seek(position: size): bool {
-        if (!this.isOpen()) return false
+        if !this.isOpen() {
+            return false
+        }
+
+        if position < 0si {
+            return false
+        }
+
         return this.stream.seek(position)
     }
 
@@ -49,7 +74,10 @@ pub class Writer {
     }
 
     pub fun close() {
-        if (!this.isOpen()) return
+        if !this.isOpen() {
+            return
+        }
+
         this.stream.flush()
         this.stream.close()
     }

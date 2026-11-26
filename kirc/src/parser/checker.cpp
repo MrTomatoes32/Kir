@@ -3478,7 +3478,7 @@ void TypeChecker::checkFor(
             0,
             0,
             std::string("Type error: ") + (
-                "For range must have an integer type"
+                "For range must have a non-nullable integer type"
             )
         );
     }
@@ -7565,7 +7565,7 @@ TypeChecker::checkRangeExpression(
             0,
             0,
             std::string("Type error: ") + (
-                "Range endpoints must have integer types"
+                "Range endpoints must have non-nullable integer types"
             )
         );
     }

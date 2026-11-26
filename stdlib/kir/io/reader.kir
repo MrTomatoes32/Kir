@@ -14,7 +14,7 @@ pub class Reader {
     }
 
     pub fun read(count: size): string {
-        if (!this.isOpen()) {
+        if (!this.isOpen() || count <= 0si) {
             return ""
         }
 
@@ -70,7 +70,7 @@ pub class Reader {
     }
 
     pub fun seek(position: size): bool {
-        if (!this.isOpen()) {
+        if (!this.isOpen() || position < 0si) {
             return false
         }
 
@@ -78,20 +78,29 @@ pub class Reader {
     }
 
     pub fun skip(count: size): bool {
-        if (!this.isOpen()) {
+        if (!this.isOpen() || count < 0si) {
             return false
         }
 
-        let target: size = this.stream.tell() + count
+        let current: size = this.stream.tell()
+        let total: size = this.stream.Size()
 
-        if (target > this.stream.Size()) {
+        if (current > total) {
             return false
         }
 
-        return this.stream.seek(target)
+        if (count > total - current) {
+            return false
+        }
+
+        return this.stream.seek(current + count)
     }
 
     pub fun close() {
+        if (!this.isOpen()) {
+            return
+        }
+
         this.stream.close()
     }
 }
