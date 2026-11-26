@@ -1,12 +1,13 @@
+
 pkg kir.crypto
 
-const FNV32_OFFSET: int = 2166136261
+const FNV32_OFFSET: int = -2128831035
 const FNV32_PRIME: int = 16777619
 
-const FNV64_OFFSET: long = 14695981039346656037
+const FNV64_OFFSET: long = -3750763034362895579
 const FNV64_PRIME: long = 1099511628211
 
-const CRC32_POLYNOMIAL: int = 3988292384
+const CRC32_POLYNOMIAL: int = -306674912
 
 const ADLER32_MOD: int = 65521
 
@@ -37,7 +38,7 @@ pub fun fnv1a64(value: string): long {
 }
 
 pub fun crc32(value: string): int {
-    let crc: int = 4294967295
+    let crc: int = -1
     let i: int = 0
 
     while i < value.length {

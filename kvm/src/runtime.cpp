@@ -26,6 +26,7 @@ void registerRuntimeUUID(Runtime& runtime);
 void registerRuntimeRegex(Runtime& runtime);
 void registerRuntimeZip(Runtime& runtime);
 void registerRuntimeGzip(Runtime& runtime);
+void registerRuntimeTar(Runtime& runtime);
 void registerRuntimeHttp(Runtime& runtime);
 void registerRuntimeURL(Runtime& runtime);
 void registerRuntimeTCP(Runtime& runtime);
@@ -57,6 +58,7 @@ Runtime::Runtime() {
     registerRuntimeRegex(*this);
     registerRuntimeZip(*this);
     registerRuntimeGzip(*this);
+    registerRuntimeTar(*this);
     registerRuntimeHttp(*this);
     registerRuntimeURL(*this);
     registerRuntimeTCP(*this);

@@ -1,14 +1,20 @@
-
 pkg kir.lang
 
 imp "kir/os/buffer"
 imp "kir/lang/types"
+imp "kir/util/exception"
 
 pub class IntBuffer {
     let buffer: Buffer
 
     IntBuffer(capacity: size) {
         let elementSize: size = 4
+        let maxCapacity: size = 2305843009213693951
+
+        if (capacity < 0 || capacity > maxCapacity) {
+            throw new IllegalArgumentException("Invalid buffer capacity")
+        }
+
         let byteCapacity: size = capacity * elementSize
         this.buffer = new Buffer(byteCapacity)
     }
@@ -38,16 +44,28 @@ pub class IntBuffer {
     }
 
     pub fun setPosition(value: size) {
+        if (value < 0 || value > this.limit()) {
+            throw new IllegalArgumentException("Position is outside the buffer limit")
+        }
+
         let elementSize: size = 4
         this.buffer.setPosition(value * elementSize)
     }
 
     pub fun setLimit(value: size) {
+        if (value < 0 || value > this.capacity()) {
+            throw new IllegalArgumentException("Limit is outside the buffer capacity")
+        }
+
         let elementSize: size = 4
         this.buffer.setLimit(value * elementSize)
     }
 
     pub fun put(value: int) {
+        if (this.remaining() < 1) {
+            throw new IllegalStateException("Buffer overflow")
+        }
+
         let base: int = 256
         let zero: int = 0
         let boundary: int = 127
@@ -90,6 +108,10 @@ pub class IntBuffer {
     }
 
     pub fun get(): int {
+        if (this.remaining() < 1) {
+            throw new IllegalStateException("Buffer underflow")
+        }
+
         let base: int = 256
         let zero: int = 0
 
@@ -119,6 +141,10 @@ pub class IntBuffer {
     }
 
     pub fun putAt(index: size, value: int) {
+        if (index < 0 || index >= this.limit()) {
+            throw new IndexOutOfBoundsException("Buffer index is outside the limit")
+        }
+
         let elementSize: size = 4
         let one: size = 1
         let two: size = 2
@@ -167,6 +193,10 @@ pub class IntBuffer {
     }
 
     pub fun getAt(index: size): int {
+        if (index < 0 || index >= this.limit()) {
+            throw new IndexOutOfBoundsException("Buffer index is outside the limit")
+        }
+
         let elementSize: size = 4
         let one: size = 1
         let two: size = 2

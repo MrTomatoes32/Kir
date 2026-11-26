@@ -1,35 +1,65 @@
 pkg kir.lang
 
+imp "kir/util/exception"
+
 pub class FloatBuffer {
     let values: float[]
     let count: int
     let capacity: int
 
     FloatBuffer(initialCapacity: int) {
+        if initialCapacity < 0 {
+            throw new IllegalArgumentException(
+                "FloatBuffer capacity cannot be negative"
+            )
+        }
+
         this.values = new float[initialCapacity]
         this.count = 0
         this.capacity = initialCapacity
     }
 
     pub fun append(value: float) {
-        if (this.count >= this.capacity) {
-            this.resize(this.capacity * 2)
+        if this.count >= this.capacity {
+            let newCapacity: int = 1
+
+            if this.capacity > 0 {
+                newCapacity = this.capacity * 2
+            }
+
+            this.resize(newCapacity)
         }
 
         this.values[this.count] = value
-        this.count = this.count + 1
+        this.count += 1
     }
 
     pub fun get(index: int): float {
+        if index < 0 || index >= this.count {
+            throw new IndexOutOfBoundsException(
+                "FloatBuffer index out of bounds"
+            )
+        }
+
         return this.values[index]
     }
 
     pub fun set(index: int, value: float) {
+        if index < 0 || index >= this.count {
+            throw new IndexOutOfBoundsException(
+                "FloatBuffer index out of bounds"
+            )
+        }
+
         this.values[index] = value
     }
 
     pub fun length(): int {
         return this.count
+    }
+
+    pub fun capacity(): int {
+        return this.capacity
     }
 
     pub fun isEmpty(): bool {
@@ -42,23 +72,29 @@ pub class FloatBuffer {
 
     pub fun toArray(): float[] {
         let result: float[] = new float[this.count]
-
         let i: int = 0
-        while (i < this.count) {
+
+        while i < this.count {
             result[i] = this.values[i]
-            i = i + 1
+            i += 1
         }
 
         return result
     }
 
     fun resize(newCapacity: int) {
-        let newValues: float[] = new float[newCapacity]
+        if newCapacity < this.count {
+            throw new IllegalArgumentException(
+                "New capacity cannot be smaller than the current length"
+            )
+        }
 
+        let newValues: float[] = new float[newCapacity]
         let i: int = 0
-        while (i < this.count) {
+
+        while i < this.count {
             newValues[i] = this.values[i]
-            i = i + 1
+            i += 1
         }
 
         this.values = newValues

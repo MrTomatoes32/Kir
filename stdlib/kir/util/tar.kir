@@ -1,0 +1,528 @@
+pkg kir.util
+
+imp "kir/os/file"
+imp "kir/util/exception"
+imp "kir/util/gzip" as gzip
+imp "kir/util/uuid" as uuid
+
+pub extern fun tarWriterOpen(archivePath: string): size
+
+pub extern fun tarWriterAddFile(
+    handle: size,
+    sourcePath: string,
+    entryName: string
+): bool
+
+pub extern fun tarWriterAddDirectory(
+    handle: size,
+    entryName: string
+): bool
+
+pub extern fun tarWriterClose(handle: size): bool
+
+pub extern fun tarReaderOpen(archivePath: string): size
+
+pub extern fun tarReaderNext(handle: size): bool
+
+pub extern fun tarReaderEntryName(handle: size): string
+
+pub extern fun tarReaderEntrySize(handle: size): size
+
+pub extern fun tarReaderEntryIsDirectory(handle: size): bool
+
+pub extern fun tarReaderExtractCurrent(
+    handle: size,
+    destinationDirectory: string
+): bool
+
+pub extern fun tarReaderSkip(handle: size): bool
+
+pub extern fun tarReaderClose(handle: size)
+
+pub extern fun tarLastError(): string
+
+
+fun requireTarSuccess(result: bool) {
+    if (!result) {
+        throw new IOException(tarLastError())
+    }
+}
+
+fun temporaryTarPath(archivePath: string): string {
+    return archivePath + "." + uuid.randomUUID() + ".tmp.tar"
+}
+
+
+pub class TarWriter {
+    let handle: size
+
+    TarWriter(archivePath: string) {
+        this.handle = tarWriterOpen(archivePath)
+
+        if (this.handle == 0) {
+            throw new IOException(tarLastError())
+        }
+    }
+
+    pub fun isOpen(): bool {
+        return this.handle != 0
+    }
+
+    pub fun addFile(
+        sourcePath: string,
+        entryName: string
+    ): bool {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR writer is closed")
+        }
+
+        let result: bool = tarWriterAddFile(
+            this.handle,
+            sourcePath,
+            entryName
+        )
+
+        requireTarSuccess(result)
+
+        return true
+    }
+
+    pub fun addDirectory(entryName: string): bool {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR writer is closed")
+        }
+
+        let result: bool = tarWriterAddDirectory(
+            this.handle,
+            entryName
+        )
+
+        requireTarSuccess(result)
+
+        return true
+    }
+
+    pub fun addPath(
+        sourcePath: string,
+        entryName: string
+    ): bool {
+        let source: File = new File(sourcePath)
+
+        if (source.isDirectory()) {
+            return this.addDirectory(entryName)
+        }
+
+        if (source.isFile()) {
+            return this.addFile(
+                sourcePath,
+                entryName
+            )
+        }
+
+        throw new IOException("Source path does not exist: " + sourcePath)
+    }
+
+    pub fun close(): bool {
+        if (!this.isOpen()) {
+            return false
+        }
+
+        let result: bool = tarWriterClose(this.handle)
+
+        requireTarSuccess(result)
+
+        this.handle = 0
+
+        return true
+    }
+}
+
+
+pub class TarReader {
+    let handle: size
+
+    TarReader(archivePath: string) {
+        this.handle = tarReaderOpen(archivePath)
+
+        if (this.handle == 0) {
+            throw new IOException(tarLastError())
+        }
+    }
+
+    pub fun isOpen(): bool {
+        return this.handle != 0
+    }
+
+    pub fun next(): bool {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR reader is closed")
+        }
+
+        let result: bool = tarReaderNext(this.handle)
+
+        if (!result && tarLastError() != "") {
+            throw new IOException(tarLastError())
+        }
+
+        return result
+    }
+
+    pub fun name(): string {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR reader is closed")
+        }
+
+        return tarReaderEntryName(this.handle)
+    }
+
+    pub fun size(): size {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR reader is closed")
+        }
+
+        return tarReaderEntrySize(this.handle)
+    }
+
+    pub fun isDirectory(): bool {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR reader is closed")
+        }
+
+        return tarReaderEntryIsDirectory(this.handle)
+    }
+
+    pub fun extractCurrent(
+        destinationDirectory: string
+    ): bool {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR reader is closed")
+        }
+
+        let result: bool = tarReaderExtractCurrent(
+            this.handle,
+            destinationDirectory
+        )
+
+        requireTarSuccess(result)
+
+        return true
+    }
+
+    pub fun skip(): bool {
+        if (!this.isOpen()) {
+            throw new IllegalStateException("TAR reader is closed")
+        }
+
+        let result: bool = tarReaderSkip(this.handle)
+
+        requireTarSuccess(result)
+
+        return true
+    }
+
+    pub fun close() {
+        if (this.isOpen()) {
+            tarReaderClose(this.handle)
+            this.handle = 0
+        }
+    }
+}
+
+
+pub fun createTarFromFile(
+    sourcePath: string,
+    archivePath: string,
+    entryName: string
+): bool {
+    let writer: TarWriter = new TarWriter(archivePath)
+
+    try {
+        writer.addFile(
+            sourcePath,
+            entryName
+        )
+    }
+    finally {
+        writer.close()
+    }
+
+    return true
+}
+
+
+pub fun createTarFromDirectory(
+    sourceDirectory: string,
+    archivePath: string
+): bool {
+    let source: File = new File(sourceDirectory)
+
+    if (!source.isDirectory()) {
+        throw new IllegalArgumentException(
+            "Source path is not a directory: " + sourceDirectory
+        )
+    }
+
+    let writer: TarWriter = new TarWriter(archivePath)
+
+    try {
+        addDirectoryContents(
+            writer,
+            sourceDirectory,
+            ""
+        )
+    }
+    finally {
+        writer.close()
+    }
+
+    return true
+}
+
+
+fun addDirectoryContents(
+    writer: TarWriter,
+    sourceDirectory: string,
+    entryPrefix: string
+): bool {
+    let iterator: DirectoryIterator = new DirectoryIterator(
+        sourceDirectory
+    )
+
+    if (!iterator.isOpen()) {
+        throw new IOException(
+            "Cannot open directory: " + sourceDirectory
+        )
+    }
+
+    try {
+        while (iterator.next()) {
+            let name: string = iterator.name()
+
+            if (name == "." || name == "..") {
+                continue
+            }
+
+            let sourcePath: string = fileJoinPath(
+                sourceDirectory,
+                name
+            )
+
+            let entryName: string = name
+
+            if (entryPrefix != "") {
+                entryName = fileJoinPath(
+                    entryPrefix,
+                    name
+                )
+            }
+
+            if (iterator.isDirectory()) {
+                writer.addDirectory(entryName)
+
+                addDirectoryContents(
+                    writer,
+                    sourcePath,
+                    entryName
+                )
+            }
+            else if (iterator.isFile()) {
+                writer.addFile(
+                    sourcePath,
+                    entryName
+                )
+            }
+        }
+    }
+    finally {
+        iterator.close()
+    }
+
+    return true
+}
+
+
+pub fun extractTarAll(
+    archivePath: string,
+    destinationDirectory: string
+): bool {
+    let reader: TarReader = new TarReader(archivePath)
+
+    try {
+        if (!fileCreateDirectories(destinationDirectory)) {
+            throw new IOException(
+                "Cannot create destination directory: " +
+                destinationDirectory
+            )
+        }
+
+        while (reader.next()) {
+            reader.extractCurrent(destinationDirectory)
+        }
+    }
+    finally {
+        reader.close()
+    }
+
+    return true
+}
+
+
+pub fun isTarValid(archivePath: string): bool {
+    let reader: TarReader = new TarReader(archivePath)
+
+    try {
+        while (reader.next()) {
+            reader.skip()
+        }
+    }
+    finally {
+        reader.close()
+    }
+
+    return true
+}
+
+
+pub fun entryTarCount(archivePath: string): size {
+    let reader: TarReader = new TarReader(archivePath)
+
+    let count: size = 0
+
+    try {
+        while (reader.next()) {
+            count += 1
+            reader.skip()
+        }
+    }
+    finally {
+        reader.close()
+    }
+
+    return count
+}
+
+
+pub fun createTarFromFileGzip(
+    sourcePath: string,
+    archivePath: string,
+    entryName: string
+): bool {
+    let temporaryPath: string = temporaryTarPath(archivePath)
+
+    try {
+        createTarFromFile(
+            sourcePath,
+            temporaryPath,
+            entryName
+        )
+
+        if (!gzip.compressFile(
+            temporaryPath,
+            archivePath
+        )) {
+            throw new IOException(gzip.lastError())
+        }
+    }
+    finally {
+        fileDeleteIfExists(temporaryPath)
+    }
+
+    return true
+}
+
+
+pub fun createTarFromDirectoryGzip(
+    sourceDirectory: string,
+    archivePath: string
+): bool {
+    let temporaryPath: string = temporaryTarPath(archivePath)
+
+    try {
+        createTarFromDirectory(
+            sourceDirectory,
+            temporaryPath
+        )
+
+        if (!gzip.compressFile(
+            temporaryPath,
+            archivePath
+        )) {
+            throw new IOException(gzip.lastError())
+        }
+    }
+    finally {
+        fileDeleteIfExists(temporaryPath)
+    }
+
+    return true
+}
+
+
+pub fun extractTarAllGzip(
+    archivePath: string,
+    destinationDirectory: string
+): bool {
+    let temporaryPath: string = temporaryTarPath(archivePath)
+
+    try {
+        if (!gzip.decompressFile(
+            archivePath,
+            temporaryPath
+        )) {
+            throw new IOException(gzip.lastError())
+        }
+
+        extractTarAll(
+            temporaryPath,
+            destinationDirectory
+        )
+    }
+    finally {
+        fileDeleteIfExists(temporaryPath)
+    }
+
+    return true
+}
+
+
+pub fun isTarValidGzip(archivePath: string): bool {
+    let temporaryPath: string = temporaryTarPath(archivePath)
+
+    try {
+        if (!gzip.decompressFile(
+            archivePath,
+            temporaryPath
+        )) {
+            return false
+        }
+
+        return isTarValid(temporaryPath)
+    }
+    finally {
+        fileDeleteIfExists(temporaryPath)
+    }
+}
+
+
+pub fun entryTarCountGzip(archivePath: string): size {
+    let temporaryPath: string = temporaryTarPath(archivePath)
+
+    try {
+        if (!gzip.decompressFile(
+            archivePath,
+            temporaryPath
+        )) {
+            throw new IOException(gzip.lastError())
+        }
+
+        return entryTarCount(temporaryPath)
+    }
+    finally {
+        fileDeleteIfExists(temporaryPath)
+    }
+}
+
+
+pub fun tarError(): string {
+    return tarLastError()
+}

@@ -2,11 +2,16 @@ pkg kir.lang
 
 imp "kir/os/buffer"
 imp "kir/lang/types"
+imp "kir/util/exception"
 
 pub class ByteBuffer {
     let buffer: Buffer
 
     ByteBuffer(capacity: size) {
+        if (capacity < 0) {
+            throw new IllegalArgumentException("Buffer capacity cannot be negative")
+        }
+
         this.buffer = new Buffer(capacity)
     }
 
@@ -30,19 +35,51 @@ pub class ByteBuffer {
         return this.buffer.hasRemaining()
     }
 
+    pub fun setPosition(value: size) {
+        if (value < 0 || value > this.buffer.limit()) {
+            throw new IllegalArgumentException("Position is outside the buffer limit")
+        }
+
+        this.buffer.setPosition(value)
+    }
+
+    pub fun setLimit(value: size) {
+        if (value < 0 || value > this.buffer.capacity()) {
+            throw new IllegalArgumentException("Limit is outside the buffer capacity")
+        }
+
+        this.buffer.setLimit(value)
+    }
+
     pub fun put(value: byte) {
+        if (!this.buffer.hasRemaining()) {
+            throw new IllegalStateException("Buffer overflow")
+        }
+
         this.buffer.put(value)
     }
 
     pub fun get(): byte {
+        if (!this.buffer.hasRemaining()) {
+            throw new IllegalStateException("Buffer underflow")
+        }
+
         return this.buffer.get()
     }
 
     pub fun putAt(index: size, value: byte) {
+        if (index < 0 || index >= this.buffer.limit()) {
+            throw new IndexOutOfBoundsException("Buffer index is outside the limit")
+        }
+
         this.buffer.putAt(index, value)
     }
 
     pub fun getAt(index: size): byte {
+        if (index < 0 || index >= this.buffer.limit()) {
+            throw new IndexOutOfBoundsException("Buffer index is outside the limit")
+        }
+
         return this.buffer.getAt(index)
     }
 
@@ -71,5 +108,4 @@ pub class ByteBuffer {
     pub fun dispose() {
         this.buffer.dispose()
     }
-
 }
