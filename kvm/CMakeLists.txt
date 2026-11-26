@@ -42,7 +42,10 @@ target_link_libraries(kvm PRIVATE
 
 if(WIN32)
     target_compile_definitions(kvm PRIVATE NOMINMAX)
-    target_link_libraries(kvm PRIVATE kernel32)
+    target_link_libraries(kvm PRIVATE
+        kernel32
+        ws2_32
+    )
 else()
     target_link_libraries(kvm PRIVATE dl)
 endif()

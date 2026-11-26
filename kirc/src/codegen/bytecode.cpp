@@ -4288,7 +4288,9 @@ BytecodeGenerator::expressionInfo(
     ) {
         return {
             Type{
-                ValueType::Int,
+                value->hasTypeSuffix
+                    ? value->suffixType
+                    : ValueType::Int,
                 false
             },
             false,

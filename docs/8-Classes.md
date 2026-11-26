@@ -1,6 +1,6 @@
 # Classes
 
-Classes allow you to group data and functions into a single type.
+Classes allow you to combine data and functions into a single type.
 
 In Kir, a class can contain fields, constructors, and methods. You can create objects from a class using the `new` keyword.
 
@@ -11,7 +11,7 @@ Use the `class` keyword to declare a class.
 ```kir
 class Player {
     let health: int = 100
-    
+
     Player() {}
 }
 ```
@@ -20,14 +20,24 @@ This declares a class named `Player` with a field named `health`.
 
 A class defines the structure and behavior of its objects.
 
+By default, a class has private visibility. Use `pub` to make it accessible outside its package.
+
+```kir
+pub class Player {
+    Player() {}
+}
+```
+
 ## Creating Objects
 
 Use the `new` keyword to create an object from a class.
 
 ```kir
+imp "kir/io/println"
+
 class Player {
     let health: int = 100
-    
+
     Player() {}
 }
 
@@ -52,52 +62,32 @@ You can store the object in a variable and access its fields using the dot opera
 
 Fields store data inside objects.
 
-You can declare a field using `let`. A field can have an explicit type or use type inference.
+Declare a field using `let`. A field can have an explicit type or use type inference.
 
 ```kir
 class Player {
     let health: int = 100
     let name: string = "Player"
     let speed = 5
-    
+
     Player() {}
 }
 ```
 
-In this example, the class contains three fields.
+In this example, the class contains three fields:
 
 - `health` stores an integer.
 - `name` stores a string.
 - `speed` uses type inference.
 
-You can access fields through an object:
+Fields are mutable by default. You can change their values through an object.
 
 ```kir
+imp "kir/io/println"
+
 class Player {
     let health: int = 100
-    
-    Player() {}
-}
 
-fun main() {
-    let player: Player = new Player()
-
-    println(player.health)
-}
-```
-
-Output:
-
-```text
-100
-```
-
-Fields can be modified through an object when the assignment is valid.
-
-```kir
-class Player {
-    let health: int = 100
-    
     Player() {}
 }
 
@@ -123,6 +113,8 @@ Constructors initialize objects when they are created.
 A constructor uses the same name as its class and can accept parameters.
 
 ```kir
+imp "kir/io/println"
+
 class Player {
     let health: int
 
@@ -148,7 +140,7 @@ The constructor receives `75` and assigns it to the object's `health` field.
 
 The `this` keyword refers to the current object.
 
-The constructor name must match the class name. A constructor without parameters can be declared using an empty parameter list:
+A constructor without parameters can be declared using an empty parameter list:
 
 ```kir
 class Player {
@@ -156,14 +148,18 @@ class Player {
 }
 ```
 
+If a class has no explicitly declared constructors, Kir generates a default constructor without parameters.
+
 ## Methods
 
 Methods are functions declared inside a class. They can access the fields of an object and perform operations on its data.
 
 ```kir
+imp "kir/io/println"
+
 class Player {
     let health: int = 100
-    
+
     Player() {}
 
     fun damage(amount: int) {
@@ -195,12 +191,14 @@ Call a method using the object name, a dot, and the method name.
 Methods can return values using `return`.
 
 ```kir
+imp "kir/io/println"
+
 class Calculator {
+    Calculator() {}
+
     fun add(a: int, b: int): int {
         return a + b
     }
-    
-    Calculator() {}
 }
 
 fun main() {
@@ -222,12 +220,16 @@ The return type is declared after the parameter list using `:`.
 
 ## Public Members
 
-By default, class members have private visibility. Use `pub` to make a field or method public.
+Class fields and methods have private visibility by default.
+
+Use `pub` to make a field or method public.
 
 ```kir
+imp "kir/io/println"
+
 class Player {
     pub let health: int = 100
-    
+
     Player() {}
 
     pub fun getHealth(): int {
@@ -250,7 +252,7 @@ Output:
 100
 ```
 
-The `pub` modifier allows members to be accessed from outside their class, subject to the language's visibility rules.
+The `pub` modifier allows members to be accessed outside their declaring class, subject to the language's visibility rules.
 
 ## Inheritance
 
@@ -292,15 +294,19 @@ Animal sound
 Woof!
 ```
 
-The `Dog` class inherits from `Animal` and can use its inherited methods.
+The `Dog` class extends `Animal` and can use its inherited methods.
 
-Kir supports single inheritance, meaning a class can have one base class.
+Kir supports single inheritance: a class can have one base class.
 
 ## Generic Classes
 
 Generic classes allow you to use type parameters when defining a class.
 
+Declare generic parameters inside angle brackets (`<` and `>`).
+
 ```kir
+imp "kir/io/println"
+
 class Box<T> {
     let value: T
 
@@ -337,6 +343,8 @@ Generic classes can be useful when implementing reusable data structures and uti
 This example combines fields, constructors, methods, and object creation.
 
 ```kir
+imp "kir/io/println"
+
 class Player {
     pub let name: string
     pub let health: int
@@ -384,11 +392,12 @@ The program creates a player, displays its initial state, applies damage, and ch
 Classes let you combine data and behavior into reusable types.
 
 - Use `class` to declare a class.
+- Use `pub class` to expose a class outside its package.
 - Use `let` to declare fields.
 - Use constructors to initialize objects.
 - Use methods to define object behavior.
 - Use `new` to create objects.
 - Use `this` to refer to the current object.
-- Use `pub` to expose members.
+- Use `pub` to expose fields and methods.
 - Use `:` to declare inheritance.
 - Use generic parameters to create reusable classes.
