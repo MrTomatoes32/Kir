@@ -109,6 +109,107 @@ let j = 100usi
 
 The suffix determines the literal's integer type. Kir checks integer literals during compilation and rejects values outside the supported range.
 
+
+### Integer Literal Bases
+
+Kir supports four number systems for writing integer literals:
+
+- Decimal (base 10)
+- Hexadecimal (base 16)
+- Binary (base 2)
+- Octal (base 8)
+
+#### Decimal
+
+Decimal is the default number system. Integer literals without a prefix are interpreted as decimal numbers.
+
+```kir
+let a = 100
+let b = 1000
+let c = 1000000
+```
+
+#### Hexadecimal
+
+Use the `0x` or `0X` prefix to write a hexadecimal integer literal.
+
+Hexadecimal digits range from `0` to `9` and `A` to `F` (case-insensitive).
+
+```kir
+let a = 0xFF
+let b = 0x1A2B
+let c = 0XDEAD
+```
+
+#### Binary
+
+Use the `0b` or `0B` prefix to write a binary integer literal.
+
+Binary digits can only be `0` and `1`.
+
+```kir
+let a = 0b1010
+let b = 0b11110000
+let c = 0B10101010
+```
+
+#### Octal
+
+Use the `0o` or `0O` prefix to write an octal integer literal.
+
+Octal digits range from `0` to `7`.
+
+```kir
+let a = 0o755
+let b = 0o644
+let c = 0O777
+```
+
+### Numeric Separators
+
+Kir supports underscores (`_`) as numeric separators to improve the readability of integer literals.
+
+Separators can be used in decimal, hexadecimal, binary, and octal literals.
+
+```kir
+let decimal = 1_000_000
+
+let hexadecimal = 0xFF_FF
+let binary = 0b1010_0101
+let octal = 0o7_55
+```
+
+Underscores must appear between valid digits. They cannot appear at the beginning or end of a literal, immediately after a base prefix, or consecutively.
+
+Invalid examples:
+
+```kir
+let a = _100
+let b = 100_
+let c = 1__000
+let d = 0x_FF
+let e = 0b_1010
+```
+
+The compiler rejects invalid numeric literals during lexical analysis.
+
+### Combining Bases and Integer Suffixes
+
+Integer suffixes can be used with hexadecimal, binary, and octal literals to specify their integer type.
+
+```kir
+let a = 0xFFu
+let b = 0b1010ub
+let c = 0o755s
+let d = 0x1234ul
+
+let e = 0b11111111usi
+```
+
+The prefix determines the number system, while the suffix determines the integer type.
+
+The compiler validates the resulting value against the supported range of the selected type.
+
 ## Size Types
 
 Kir provides `size` and `usize` for values related to sizes, lengths, and capacities.

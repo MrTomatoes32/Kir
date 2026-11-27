@@ -9,7 +9,7 @@ pub class IntBuffer {
 
     IntBuffer(capacity: size) {
         let elementSize: size = 4
-        let maxCapacity: size = 2305843009213693951
+        let maxCapacity: size = 536870911
 
         if (capacity < 0 || capacity > maxCapacity) {
             throw new IllegalArgumentException("Invalid buffer capacity")

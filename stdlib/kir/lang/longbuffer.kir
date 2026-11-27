@@ -2,12 +2,19 @@ pkg kir.lang
 
 imp "kir/os/buffer"
 imp "kir/lang/types"
+imp "kir/util/exception"
 
 pub class LongBuffer {
     let buffer: Buffer
 
     LongBuffer(capacity: size) {
         let elementSize: size = 8
+        let maxCapacity: size = 268435455
+
+        if (capacity < 0 || capacity > maxCapacity) {
+            throw new IllegalArgumentException("Invalid buffer capacity")
+        }
+
         let byteCapacity: size = capacity * elementSize
         this.buffer = new Buffer(byteCapacity)
     }
@@ -33,20 +40,34 @@ pub class LongBuffer {
     }
 
     pub fun hasRemaining(): bool {
-        return this.buffer.hasRemaining()
+        return this.remaining() > 0
     }
 
     pub fun setPosition(value: size) {
+        if (value < 0 || value > this.limit()) {
+            throw new IllegalArgumentException("Position is outside the buffer limit")
+        }
+
         let elementSize: size = 8
         this.buffer.setPosition(value * elementSize)
     }
 
     pub fun setLimit(value: size) {
+        if (value < 0 || value > this.capacity()) {
+            throw new IllegalArgumentException("Limit is outside the buffer capacity")
+        }
+
         let elementSize: size = 8
         this.buffer.setLimit(value * elementSize)
     }
 
     pub fun put(value: long) {
+        let one: size = 1
+
+        if (this.remaining() < one) {
+            throw new IllegalStateException("Buffer overflow")
+        }
+
         let base: long = parseLong("256")
         let zero: long = parseLong("0")
         let boundary: long = parseLong("127")
@@ -54,51 +75,35 @@ pub class LongBuffer {
         let current: long = value
 
         let r0: long = current % base
-        if (r0 < zero) {
-            r0 = r0 + base
-        }
+        if (r0 < zero) { r0 = r0 + base }
         current = (current - r0) / base
 
         let r1: long = current % base
-        if (r1 < zero) {
-            r1 = r1 + base
-        }
+        if (r1 < zero) { r1 = r1 + base }
         current = (current - r1) / base
 
         let r2: long = current % base
-        if (r2 < zero) {
-            r2 = r2 + base
-        }
+        if (r2 < zero) { r2 = r2 + base }
         current = (current - r2) / base
 
         let r3: long = current % base
-        if (r3 < zero) {
-            r3 = r3 + base
-        }
+        if (r3 < zero) { r3 = r3 + base }
         current = (current - r3) / base
 
         let r4: long = current % base
-        if (r4 < zero) {
-            r4 = r4 + base
-        }
+        if (r4 < zero) { r4 = r4 + base }
         current = (current - r4) / base
 
         let r5: long = current % base
-        if (r5 < zero) {
-            r5 = r5 + base
-        }
+        if (r5 < zero) { r5 = r5 + base }
         current = (current - r5) / base
 
         let r6: long = current % base
-        if (r6 < zero) {
-            r6 = r6 + base
-        }
+        if (r6 < zero) { r6 = r6 + base }
         current = (current - r6) / base
 
         let r7: long = current % base
-        if (r7 < zero) {
-            r7 = r7 + base
-        }
+        if (r7 < zero) { r7 = r7 + base }
 
         let b0: long = r0
         let b1: long = r1
@@ -129,6 +134,12 @@ pub class LongBuffer {
     }
 
     pub fun get(): long {
+        let one: size = 1
+
+        if (this.remaining() < one) {
+            throw new IllegalStateException("Buffer underflow")
+        }
+
         let base: long = parseLong("256")
         let zero: long = parseLong("0")
 
@@ -171,7 +182,19 @@ pub class LongBuffer {
     }
 
     pub fun putAt(index: size, value: long) {
+        if (index < 0 || index >= this.limit()) {
+            throw new IndexOutOfBoundsException("Buffer index is outside the limit")
+        }
+
         let elementSize: size = 8
+        let one: size = 1
+        let two: size = 2
+        let three: size = 3
+        let four: size = 4
+        let five: size = 5
+        let six: size = 6
+        let seven: size = 7
+
         let byteIndex: size = index * elementSize
 
         let base: long = parseLong("256")
@@ -230,32 +253,45 @@ pub class LongBuffer {
         if (b7 > boundary) { b7 = b7 - base }
 
         this.buffer.putAt(byteIndex, parseByte(longToString(b7)))
-        this.buffer.putAt(byteIndex + 1, parseByte(longToString(b6)))
-        this.buffer.putAt(byteIndex + 2, parseByte(longToString(b5)))
-        this.buffer.putAt(byteIndex + 3, parseByte(longToString(b4)))
-        this.buffer.putAt(byteIndex + 4, parseByte(longToString(b3)))
-        this.buffer.putAt(byteIndex + 5, parseByte(longToString(b2)))
-        this.buffer.putAt(byteIndex + 6, parseByte(longToString(b1)))
-        this.buffer.putAt(byteIndex + 7, parseByte(longToString(b0)))
+        this.buffer.putAt(byteIndex + one, parseByte(longToString(b6)))
+        this.buffer.putAt(byteIndex + two, parseByte(longToString(b5)))
+        this.buffer.putAt(byteIndex + three, parseByte(longToString(b4)))
+        this.buffer.putAt(byteIndex + four, parseByte(longToString(b3)))
+        this.buffer.putAt(byteIndex + five, parseByte(longToString(b2)))
+        this.buffer.putAt(byteIndex + six, parseByte(longToString(b1)))
+        this.buffer.putAt(byteIndex + seven, parseByte(longToString(b0)))
     }
 
     pub fun getAt(index: size): long {
+        if (index < 0 || index >= this.limit()) {
+            throw new IndexOutOfBoundsException("Buffer index is outside the limit")
+        }
+
         let elementSize: size = 8
+        let one: size = 1
+        let two: size = 2
+        let three: size = 3
+        let four: size = 4
+        let five: size = 5
+        let six: size = 6
+        let seven: size = 7
+
         let byteIndex: size = index * elementSize
 
         let base: long = parseLong("256")
         let zero: long = parseLong("0")
 
         let b7: byte = this.buffer.getAt(byteIndex)
-        let b6: byte = this.buffer.getAt(byteIndex + 1)
-        let b5: byte = this.buffer.getAt(byteIndex + 2)
-        let b4: byte = this.buffer.getAt(byteIndex + 3)
-        let b3: byte = this.buffer.getAt(byteIndex + 4)
-        let b2: byte = this.buffer.getAt(byteIndex + 5)
-        let b1: byte = this.buffer.getAt(byteIndex + 6)
-        let b0: byte = this.buffer.getAt(byteIndex + 7)
+        let b6: byte = this.buffer.getAt(byteIndex + one)
+        let b5: byte = this.buffer.getAt(byteIndex + two)
+        let b4: byte = this.buffer.getAt(byteIndex + three)
+        let b3: byte = this.buffer.getAt(byteIndex + four)
+        let b2: byte = this.buffer.getAt(byteIndex + five)
+        let b1: byte = this.buffer.getAt(byteIndex + six)
+        let b0: byte = this.buffer.getAt(byteIndex + seven)
 
         let result: long = parseLong(byteToString(b7))
+
         let v6: long = parseLong(byteToString(b6))
         let v5: long = parseLong(byteToString(b5))
         let v4: long = parseLong(byteToString(b4))
