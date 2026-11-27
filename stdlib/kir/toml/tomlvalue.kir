@@ -1,0 +1,463 @@
+pkg kir.toml
+
+imp "kir/util/exception"
+
+pub enum TomlValueKind {
+    String,
+    Integer,
+    Float,
+    Boolean,
+    Array,
+    Table,
+    OffsetDateTime,
+    LocalDateTime,
+    LocalDate,
+    LocalTime
+}
+
+pub class TomlValue {
+    pub let kind: TomlValueKind
+
+    pub let stringValue: string
+    pub let integerValue: long
+    pub let floatValue: float
+    pub let booleanValue: bool
+
+    pub let rawValue: string
+
+    pub let arrayValues: TomlValue[]
+
+    pub let tableKeys: string[]
+    pub let tableValues: TomlValue[]
+
+    TomlValue(
+        kind: TomlValueKind,
+        stringValue: string,
+        integerValue: long,
+        floatValue: float,
+        booleanValue: bool,
+        rawValue: string,
+        arrayValues: TomlValue[],
+        tableKeys: string[],
+        tableValues: TomlValue[]
+    ) {
+        this.kind = kind
+
+        this.stringValue = stringValue
+        this.integerValue = integerValue
+        this.floatValue = floatValue
+        this.booleanValue = booleanValue
+
+        this.rawValue = rawValue
+
+        this.arrayValues = arrayValues
+
+        this.tableKeys = tableKeys
+        this.tableValues = tableValues
+    }
+
+    pub fun asString(): string {
+        if this.kind != TomlValueKind.String {
+            throw new IllegalStateException(
+                "TOML value is not a string"
+            )
+        }
+
+        return this.stringValue
+    }
+
+    pub fun asInteger(): long {
+        if this.kind != TomlValueKind.Integer {
+            throw new IllegalStateException(
+                "TOML value is not an integer"
+            )
+        }
+
+        return this.integerValue
+    }
+
+    pub fun asFloat(): float {
+        if this.kind != TomlValueKind.Float {
+            throw new IllegalStateException(
+                "TOML value is not a float"
+            )
+        }
+
+        return this.floatValue
+    }
+
+    pub fun asBoolean(): bool {
+        if this.kind != TomlValueKind.Boolean {
+            throw new IllegalStateException(
+                "TOML value is not a boolean"
+            )
+        }
+
+        return this.booleanValue
+    }
+
+    pub fun asRawValue(): string {
+        if (
+            this.kind != TomlValueKind.OffsetDateTime &&
+            this.kind != TomlValueKind.LocalDateTime &&
+            this.kind != TomlValueKind.LocalDate &&
+            this.kind != TomlValueKind.LocalTime
+        ) {
+            throw new IllegalStateException(
+                "TOML value is not a date or time"
+            )
+        }
+
+        return this.rawValue
+    }
+
+    pub fun size(): int {
+        if (this.kind == TomlValueKind.Array) {
+            return this.arrayValues.length
+        }
+
+        if (this.kind == TomlValueKind.Table) {
+            return this.tableKeys.length
+        }
+
+        throw new IllegalStateException(
+            "TOML value is not an array or table"
+        )
+    }
+
+    pub fun isEmpty(): bool {
+        return this.size() == 0
+    }
+
+    pub fun isArray(): bool {
+        return this.kind == TomlValueKind.Array
+    }
+
+    pub fun isTable(): bool {
+        return this.kind == TomlValueKind.Table
+    }
+
+    pub fun isString(): bool {
+        return this.kind == TomlValueKind.String
+    }
+
+    pub fun isInteger(): bool {
+        return this.kind == TomlValueKind.Integer
+    }
+
+    pub fun isFloat(): bool {
+        return this.kind == TomlValueKind.Float
+    }
+
+    pub fun isBoolean(): bool {
+        return this.kind == TomlValueKind.Boolean
+    }
+
+    pub fun append(value: TomlValue) {
+        if this.kind != TomlValueKind.Array {
+            throw new IllegalStateException(
+                "Cannot append to a non-array TOML value"
+            )
+        }
+
+        let newValues: TomlValue[] =
+            new TomlValue[this.arrayValues.length + 1]
+
+        let i: int = 0
+
+        while i < this.arrayValues.length {
+            newValues[i] = this.arrayValues[i]
+            i += 1
+        }
+
+        newValues[i] = value
+
+        this.arrayValues = newValues
+    }
+
+    pub fun getAt(index: int): TomlValue {
+        if this.kind != TomlValueKind.Array {
+            throw new IllegalStateException(
+                "TOML value is not an array"
+            )
+        }
+
+        if index < 0 || index >= this.arrayValues.length {
+            throw new IndexOutOfBoundsException(
+                "TOML array index out of bounds"
+            )
+        }
+
+        return this.arrayValues[index]
+    }
+
+    pub fun setAt(index: int, value: TomlValue) {
+        if this.kind != TomlValueKind.Array {
+            throw new IllegalStateException(
+                "TOML value is not an array"
+            )
+        }
+
+        if index < 0 || index >= this.arrayValues.length {
+            throw new IndexOutOfBoundsException(
+                "TOML array index out of bounds"
+            )
+        }
+
+        this.arrayValues[index] = value
+    }
+
+    pub fun containsKey(key: string): bool {
+        if this.kind != TomlValueKind.Table {
+            throw new IllegalStateException(
+                "TOML value is not a table"
+            )
+        }
+
+        let i: int = 0
+
+        while i < this.tableKeys.length {
+            if this.tableKeys[i] == key {
+                return true
+            }
+
+            i += 1
+        }
+
+        return false
+    }
+
+    pub fun put(key: string, value: TomlValue) {
+        if this.kind != TomlValueKind.Table {
+            throw new IllegalStateException(
+                "TOML value is not a table"
+            )
+        }
+
+        let i: int = 0
+
+        while i < this.tableKeys.length {
+            if this.tableKeys[i] == key {
+                this.tableValues[i] = value
+                return
+            }
+
+            i += 1
+        }
+
+        let newKeys: string[] =
+            new string[this.tableKeys.length + 1]
+
+        let newValues: TomlValue[] =
+            new TomlValue[this.tableValues.length + 1]
+
+        i = 0
+
+        while i < this.tableKeys.length {
+            newKeys[i] = this.tableKeys[i]
+            newValues[i] = this.tableValues[i]
+
+            i += 1
+        }
+
+        newKeys[i] = key
+        newValues[i] = value
+
+        this.tableKeys = newKeys
+        this.tableValues = newValues
+    }
+
+    pub fun get(key: string): TomlValue {
+        if this.kind != TomlValueKind.Table {
+            throw new IllegalStateException(
+                "TOML value is not a table"
+            )
+        }
+
+        let i: int = 0
+
+        while i < this.tableKeys.length {
+            if this.tableKeys[i] == key {
+                return this.tableValues[i]
+            }
+
+            i += 1
+        }
+
+        throw new IllegalArgumentException(
+            "TOML table key not found: " + key
+        )
+    }
+
+    pub fun keyAt(index: int): string {
+        if this.kind != TomlValueKind.Table {
+            throw new IllegalStateException(
+                "TOML value is not a table"
+            )
+        }
+
+        if index < 0 || index >= this.tableKeys.length {
+            throw new IndexOutOfBoundsException(
+                "TOML table index out of bounds"
+            )
+        }
+
+        return this.tableKeys[index]
+    }
+
+    pub fun valueAt(index: int): TomlValue {
+        if this.kind != TomlValueKind.Table {
+            throw new IllegalStateException(
+                "TOML value is not a table"
+            )
+        }
+
+        if index < 0 || index >= this.tableValues.length {
+            throw new IndexOutOfBoundsException(
+                "TOML table index out of bounds"
+            )
+        }
+
+        return this.tableValues[index]
+    }
+}
+
+pub fun tomlString(value: string): TomlValue {
+    return new TomlValue(
+        TomlValueKind.String,
+        value,
+        0l,
+        0.0f,
+        false,
+        "",
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlInteger(value: long): TomlValue {
+    return new TomlValue(
+        TomlValueKind.Integer,
+        "",
+        value,
+        0.0f,
+        false,
+        "",
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlFloat(value: float): TomlValue {
+    return new TomlValue(
+        TomlValueKind.Float,
+        "",
+        0l,
+        value,
+        false,
+        "",
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlBoolean(value: bool): TomlValue {
+    return new TomlValue(
+        TomlValueKind.Boolean,
+        "",
+        0l,
+        0.0f,
+        value,
+        "",
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlArray(): TomlValue {
+    return new TomlValue(
+        TomlValueKind.Array,
+        "",
+        0l,
+        0.0f,
+        false,
+        "",
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlTable(): TomlValue {
+    return new TomlValue(
+        TomlValueKind.Table,
+        "",
+        0l,
+        0.0f,
+        false,
+        "",
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlOffsetDateTime(value: string): TomlValue {
+    return new TomlValue(
+        TomlValueKind.OffsetDateTime,
+        "",
+        0l,
+        0.0f,
+        false,
+        value,
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlLocalDateTime(value: string): TomlValue {
+    return new TomlValue(
+        TomlValueKind.LocalDateTime,
+        "",
+        0l,
+        0.0f,
+        false,
+        value,
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlLocalDate(value: string): TomlValue {
+    return new TomlValue(
+        TomlValueKind.LocalDate,
+        "",
+        0l,
+        0.0f,
+        false,
+        value,
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}
+
+pub fun tomlLocalTime(value: string): TomlValue {
+    return new TomlValue(
+        TomlValueKind.LocalTime,
+        "",
+        0l,
+        0.0f,
+        false,
+        value,
+        new TomlValue[0],
+        new string[0],
+        new TomlValue[0]
+    )
+}

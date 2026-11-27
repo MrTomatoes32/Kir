@@ -1,0 +1,141 @@
+pkg kir.toml
+
+imp "kir/toml/tomlvalue"
+imp "kir/util/exception"
+
+pub class TomlArray {
+    let value: TomlValue
+
+    pub TomlArray() {
+        this.value = tomlArray()
+    }
+
+    TomlArray(value: TomlValue) {
+        if !value.isArray() {
+            throw new IllegalArgumentException(
+                "TOML value is not an array"
+            )
+        }
+
+        this.value = value
+    }
+
+    pub fun size(): int {
+        return this.value.size()
+    }
+
+    pub fun isEmpty(): bool {
+        return this.value.isEmpty()
+    }
+
+    pub fun get(index: int): TomlValue {
+        return this.value.getAt(index)
+    }
+
+    pub fun set(index: int, item: TomlValue) {
+        this.value.setAt(index, item)
+    }
+
+    pub fun add(item: TomlValue) {
+        this.value.append(item)
+    }
+
+    pub fun addString(item: string) {
+        this.add(tomlString(item))
+    }
+
+    pub fun addInteger(item: long) {
+        this.add(tomlInteger(item))
+    }
+
+    pub fun addFloat(item: float) {
+        this.add(tomlFloat(item))
+    }
+
+    pub fun addBoolean(item: bool) {
+        this.add(tomlBoolean(item))
+    }
+
+    pub fun addArray(item: TomlArray) {
+        this.add(item.toValue())
+    }
+
+    pub fun addTable(item: TomlValue) {
+        if !item.isTable() {
+            throw new IllegalArgumentException(
+                "TOML value is not a table"
+            )
+        }
+
+        this.add(item)
+    }
+
+    pub fun getString(index: int): string {
+        return this.get(index).asString()
+    }
+
+    pub fun getInteger(index: int): long {
+        return this.get(index).asInteger()
+    }
+
+    pub fun getFloat(index: int): float {
+        return this.get(index).asFloat()
+    }
+
+    pub fun getBoolean(index: int): bool {
+        return this.get(index).asBoolean()
+    }
+
+    pub fun getArray(index: int): TomlArray {
+        let item = this.get(index)
+
+        if !item.isArray() {
+            throw new IllegalArgumentException(
+                "TOML array element is not an array"
+            )
+        }
+
+        return new TomlArray(item)
+    }
+
+    pub fun getTable(index: int): TomlValue {
+        let item = this.get(index)
+
+        if !item.isTable() {
+            throw new IllegalArgumentException(
+                "TOML array element is not a table"
+            )
+        }
+
+        return item
+    }
+
+    pub fun containsString(item: string): bool {
+        let i: int = 0
+
+        while i < this.size() {
+            let current = this.get(i)
+
+            if current.isString() &&
+                current.asString() == item {
+                return true
+            }
+
+            i += 1
+        }
+
+        return false
+    }
+
+    pub fun toValue(): TomlValue {
+        return this.value
+    }
+}
+
+pub fun tomlNewArray(): TomlArray {
+    return new TomlArray()
+}
+
+pub fun tomlArrayFrom(value: TomlValue): TomlArray {
+    return new TomlArray(value)
+}
