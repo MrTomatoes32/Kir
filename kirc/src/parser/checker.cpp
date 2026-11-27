@@ -3638,7 +3638,19 @@ void TypeChecker::checkThrow(
     exceptionType.valueType = ValueType::Object;
     exceptionType.className = "Exception";
 
-    validateType(exceptionType);
+    if (
+        classes.find("Exception") ==
+        classes.end()
+    ) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            std::string("Type error: ") + (
+                "Exception must be declared as a class"
+            )
+        );
+    }
 
     const ExpressionInfo value =
         checkExpression(*statement.value);
@@ -3691,8 +3703,8 @@ void TypeChecker::checkThrow(
             0,
             std::string("Type error: ") + (
                 "Cannot throw object of type '" +
-            typeName(thrownType) +
-            "'; expected Exception or its subclass"
+                typeName(thrownType) +
+                "'; expected Exception or its subclass"
             )
         );
     }
@@ -3729,13 +3741,13 @@ void TypeChecker::checkTry(
             ) {
                 if (bodyStatement == nullptr) {
                     throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Invalid statement in exception handling block"
-            )
-        );
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Invalid statement in exception handling block"
+                        )
+                    );
                 }
 
                 checkStatement(*bodyStatement);
@@ -3749,20 +3761,18 @@ void TypeChecker::checkTry(
     exceptionType.className = "Exception";
 
     if (!statement.catches.empty()) {
-        validateType(exceptionType);
-
         if (
             classes.find("Exception") ==
             classes.end()
         ) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Exception must be declared as a class"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Exception must be declared as a class"
+                )
+            );
         }
     }
 
@@ -3777,13 +3787,13 @@ void TypeChecker::checkTry(
     ) {
         if (hasCatchAll) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Catch clause after an untyped catch is unreachable"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Catch clause after an untyped catch is unreachable"
+                )
+            );
         }
 
         Type catchType = exceptionType;
@@ -3799,13 +3809,13 @@ void TypeChecker::checkTry(
                 catchType.nullable
             ) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Catch type must be a non-null exception class"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Catch type must be a non-null exception class"
+                    )
+                );
             }
 
             validateType(catchType);
@@ -3815,13 +3825,13 @@ void TypeChecker::checkTry(
                 classes.end()
             ) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Catch type must be a class extending Exception"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Catch type must be a class extending Exception"
+                    )
+                );
             }
 
             const ExpressionInfo caughtValue{
@@ -3837,15 +3847,15 @@ void TypeChecker::checkTry(
                 )
             ) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Catch type '" +
-                    typeName(catchType) +
-                    "' must extend Exception"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Catch type '" +
+                        typeName(catchType) +
+                        "' must extend Exception"
+                    )
+                );
             }
 
             for (
@@ -3865,15 +3875,15 @@ void TypeChecker::checkTry(
                     )
                 ) {
                     throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Unreachable catch clause for type '" +
-                        typeName(catchType) +
-                        "'"
-            )
-        );
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Unreachable catch clause for type '" +
+                            typeName(catchType) +
+                            "'"
+                        )
+                    );
                 }
             }
 
@@ -3882,30 +3892,22 @@ void TypeChecker::checkTry(
             );
         }
         else {
-            const ExpressionInfo baseExceptionValue{
-                exceptionType,
-                false,
-                std::nullopt
-            };
-
             for (
                 const Type& previousType :
                 previousCatchTypes
             ) {
                 if (
-                    isAssignable(
-                        previousType,
-                        baseExceptionValue
-                    )
+                    previousType.className ==
+                    "Exception"
                 ) {
                     throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Untyped catch clause is unreachable"
-            )
-        );
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Untyped catch clause is unreachable"
+                        )
+                    );
                 }
             }
 
@@ -3925,13 +3927,13 @@ void TypeChecker::checkTry(
         ) {
             if (bodyStatement == nullptr) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Invalid statement in catch block"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Invalid statement in catch block"
+                    )
+                );
             }
 
             checkStatement(*bodyStatement);
@@ -10353,11 +10355,24 @@ TypeChecker::lookupField(
             continue;
         }
 
+        const auto locationIt =
+            classLocations.find(&classDeclaration);
+
+        const std::string& declarationPackage =
+            locationIt != classLocations.end()
+                ? locationIt->second.packageName
+                : currentPackageName;
+
+        const std::string& declarationModule =
+            locationIt != classLocations.end()
+                ? locationIt->second.moduleName
+                : currentModuleName;
+
         if (
             !canAccess(
                 field->visibility,
-                currentPackageName,
-                currentModuleName,
+                declarationPackage,
+                declarationModule,
                 &classDeclaration
             )
         ) {

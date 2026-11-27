@@ -1,6 +1,6 @@
 pkg kir.toml
 
-imp "kir/util/exception"
+imp "kir/util/exception" as exception
 
 pub class TomlError: Exception {
     pub let line: int
@@ -26,18 +26,14 @@ pub class TomlError: Exception {
 
     pub fun toString(): string {
         return "TOML error at line " +
-            this.line.toString() +
+            intToString(this.line) +
             ", column " +
-            this.column.toString() +
+            intToString(this.column) +
             ": " +
             this.message
     }
 }
 
-pub fun tomlThrow(
-    message: string,
-    line: int,
-    column: int
-) {
+pub fun tomlThrow(message: string, line: int, column: int) {
     throw new TomlError(message, line, column)
 }

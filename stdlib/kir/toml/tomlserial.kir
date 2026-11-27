@@ -1,0 +1,295 @@
+pkg kir.toml
+
+imp "kir/toml/tomlvalue"
+imp "kir/toml/tomlerror"
+imp "kir/lang/string"
+imp "kir/lang/char"
+imp "kir/lang/types"
+
+pub fun tomlSerialize(value: TomlValue): string {
+    if !value.isTable() {
+        throw new TomlError(
+            "TOML document root must be a table",
+            0,
+            0
+        )
+    }
+
+    return tomlSerializeTable(value, "")
+}
+
+fun tomlSerializeTable(
+    table: TomlValue,
+    prefix: string
+): string {
+    let output: string = ""
+    let i: int = 0
+
+    while i < table.size() {
+        let key: string = table.keyAt(i)
+        let value: TomlValue = table.valueAt(i)
+
+        if !value.isTable() &&
+            !tomlIsArrayOfTables(value) {
+
+            output = output +
+                tomlFormatKey(key) +
+                " = " +
+                tomlSerializeValue(value) +
+                "\n"
+        }
+
+        i += 1
+    }
+
+    i = 0
+
+    while i < table.size() {
+        let key: string = table.keyAt(i)
+        let value: TomlValue = table.valueAt(i)
+
+        if value.isTable() && !value.tableInline {
+            let path: string = tomlJoinPath(
+                prefix,
+                key
+            )
+
+            let nested: string = tomlSerializeTable(
+                value,
+                path
+            )
+
+            if stringLength(nested) > 0 {
+                if stringLength(output) > 0 &&
+                    !stringEndsWith(output, "\n\n") {
+                    output = output + "\n"
+                }
+
+                output = output +
+                    "[" + path + "]\n" +
+                    nested
+            }
+        }
+
+        i += 1
+    }
+
+    i = 0
+
+    while i < table.size() {
+        let key: string = table.keyAt(i)
+        let value: TomlValue = table.valueAt(i)
+
+        if tomlIsArrayOfTables(value) {
+            let path: string = tomlJoinPath(
+                prefix,
+                key
+            )
+
+            let j: int = 0
+
+            while j < value.size() {
+                let item: TomlValue = value.getAt(j)
+
+                if stringLength(output) > 0 &&
+                    !stringEndsWith(output, "\n\n") {
+                    output = output + "\n"
+                }
+
+                output = output +
+                    "[[" + path + "]]\n"
+
+                output = output +
+                    tomlSerializeTable(item, path)
+
+                j += 1
+            }
+        }
+
+        i += 1
+    }
+
+    return output
+}
+
+fun tomlSerializeValue(value: TomlValue): string {
+    if value.kind == TomlValueKind.String {
+        return tomlQuoteString(value.stringValue)
+    }
+
+    if value.kind == TomlValueKind.Integer {
+        return longToString(value.integerValue)
+    }
+
+    if value.kind == TomlValueKind.Float {
+        return tomlFormatFloat(value.floatValue)
+    }
+
+    if value.kind == TomlValueKind.Boolean {
+        if value.booleanValue {
+            return "true"
+        }
+
+        return "false"
+    }
+
+    if value.kind == TomlValueKind.Array {
+        return tomlSerializeArray(value)
+    }
+
+    if value.kind == TomlValueKind.Table {
+        return tomlSerializeInlineTable(value)
+    }
+
+    if value.kind == TomlValueKind.OffsetDateTime ||
+        value.kind == TomlValueKind.LocalDateTime ||
+        value.kind == TomlValueKind.LocalDate ||
+        value.kind == TomlValueKind.LocalTime {
+        return value.rawValue
+    }
+
+    throw new TomlError(
+        "Unsupported TOML value type",
+        0,
+        0
+    )
+}
+
+fun tomlSerializeArray(value: TomlValue): string {
+    let output: string = "["
+    let i: int = 0
+
+    while i < value.size() {
+        if i > 0 {
+            output = output + ", "
+        }
+
+        output = output +
+            tomlSerializeValue(value.getAt(i))
+
+        i += 1
+    }
+
+    return output + "]"
+}
+
+fun tomlSerializeInlineTable(value: TomlValue): string {
+    let output: string = "{{"
+    let i: int = 0
+
+    while i < value.size() {
+        if i > 0 {
+            output = output + ", "
+        }
+
+        output = output +
+            tomlFormatKey(value.keyAt(i)) +
+            " = " +
+            tomlSerializeValue(value.valueAt(i))
+
+        i += 1
+    }
+
+    return output + "}}"
+}
+
+fun tomlIsArrayOfTables(value: TomlValue): bool {
+    if !value.isArray() || value.size() == 0 {
+        return false
+    }
+
+    let i: int = 0
+
+    while i < value.size() {
+        let item: TomlValue = value.getAt(i)
+
+        if !item.isTable() || item.tableInline {
+            return false
+        }
+
+        i += 1
+    }
+
+    return true
+}
+
+fun tomlJoinPath(
+    prefix: string,
+    key: string
+): string {
+    let formattedKey: string = tomlFormatKey(key)
+
+    if stringLength(prefix) == 0 {
+        return formattedKey
+    }
+
+    return prefix + "." + formattedKey
+}
+
+fun tomlFormatKey(key: string): string {
+    if stringLength(key) == 0 {
+        return tomlQuoteString(key)
+    }
+
+    let allowed: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+
+    let i: size = 0
+
+    while i < stringLength(key) {
+        let current: string = stringGraphemeAt(key, i)
+
+        if !stringContains(allowed, current) {
+            return tomlQuoteString(key)
+        }
+
+        i += 1
+    }
+
+    return key
+}
+
+fun tomlQuoteString(value: string): string {
+    let output: string = "\""
+    let i: size = 0
+
+    while i < stringGraphemeLength(value) {
+        let current: string = stringGraphemeAt(value, i)
+
+        if current == "\"" {
+            output = output + "\\\""
+        } else if current == "\\" {
+            output = output + "\\\\"
+        } else if current == "\b" {
+            output = output + "\\b"
+        } else if current == "\t" {
+            output = output + "\\t"
+        } else if current == "\n" {
+            output = output + "\\n"
+        } else if charToCodePoint(current) == 12 {
+            output = output + "\\f"
+        } else if current == "\r" {
+            output = output + "\\r"
+        } else {
+            output = output + current
+        }
+
+        i += 1
+    }
+
+    return output + "\""
+}
+
+fun tomlFormatFloat(value: float): string {
+    let result: string = floatToString(value)
+
+    if !stringContains(result, ".") &&
+        !stringContains(result, "e") &&
+        !stringContains(result, "E") &&
+        result != "inf" &&
+        result != "-inf" &&
+        result != "nan" {
+        result = result + ".0"
+    }
+
+    return result
+}
