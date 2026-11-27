@@ -645,15 +645,40 @@ std::vector<Token> Lexer::tokenize() {
         }
 
         if (current == '"') {
-            std::size_t start = position;
-            int startColumn = column;
+            const std::size_t start = position;
+            const int startLine = line;
+            const int startColumn = column;
 
-            ++position;
-            ++column;
+            const bool isTriple =
+                position + 2 < source.size() &&
+                source[position + 1] == '"' &&
+                source[position + 2] == '"';
+
+            const std::size_t delimiterSize =
+                isTriple ? 3 : 1;
+
+            position += delimiterSize;
+            column += static_cast<int>(delimiterSize);
 
             bool closed = false;
 
             while (position < source.size()) {
+                if (isTriple) {
+                    if (
+                        position + 2 < source.size() &&
+                        source[position] == '"' &&
+                        source[position + 1] == '"' &&
+                        source[position + 2] == '"'
+                    ) {
+                        closed = true;
+                        break;
+                    }
+                }
+                else if (source[position] == '"') {
+                    closed = true;
+                    break;
+                }
+
                 if (source[position] == '\\') {
                     ++position;
                     ++column;
@@ -662,38 +687,82 @@ std::vector<Token> Lexer::tokenize() {
                         break;
                     }
 
-                    ++position;
-                    ++column;
+                    if (source[position] == '\n') {
+                        ++position;
+                        ++line;
+                        column = 1;
+                    }
+                    else {
+                        ++position;
+                        ++column;
+                    }
+
                     continue;
                 }
 
-                if (source[position] == '"') {
+                if (source[position] == '\n') {
+                    ++position;
+                    ++line;
+                    column = 1;
+                }
+                else {
                     ++position;
                     ++column;
-                    closed = true;
-                    break;
                 }
-
-                ++position;
-                ++column;
             }
 
             if (!closed) {
                 throw std::runtime_error(
                     "Unterminated string literal at line " +
-                    std::to_string(line) +
+                    std::to_string(startLine) +
                     ", column " +
                     std::to_string(startColumn)
                 );
             }
 
-            tokens.push_back({
-                TokenKind::StringLiteral,
+            const std::size_t contentStart =
+                start + delimiterSize;
+
+            const std::size_t contentLength =
+                position - contentStart;
+
+            std::string value =
                 source.substr(
+                    contentStart,
+                    contentLength
+                );
+
+            position += delimiterSize;
+            column += static_cast<int>(delimiterSize);
+
+            if (isTriple) {
+                if (value.starts_with("\r\n")) {
+                    value.erase(0, 2);
+                }
+                else if (value.starts_with("\n")) {
+                    value.erase(0, 1);
+                }
+
+                if (value.ends_with("\r\n")) {
+                    value.erase(value.size() - 2);
+                }
+                else if (value.ends_with("\n")) {
+                    value.pop_back();
+                }
+
+                value = "\"" + value + "\"";
+            }
+            else {
+                value = source.substr(
                     start,
                     position - start
-                ),
-                line,
+                );
+            }
+
+            tokens.push_back({
+                TokenKind::StringLiteral,
+                value,
+                startLine,
                 startColumn
             });
 

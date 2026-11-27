@@ -1,0 +1,7 @@
+pkg kimo
+
+imp "kir/io/println"
+
+fun main() {
+    println("kimo test")
+}

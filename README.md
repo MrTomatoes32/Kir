@@ -84,7 +84,7 @@ Choose the archive for your platform and extract it.
 
 Set the `KIR_HOME` environment variable to your Kir installation directory.
 
-**Linux / macOS (Bash)**
+**Linux (Bash)**
 
 ```bash
 export KIR_HOME="/path/to/Kir"

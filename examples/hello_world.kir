@@ -1,5 +1,5 @@
 imp "kir/io/println"
 
 fun main() {
-    println("hello world")
+    println("hello world") # print hello world
 }

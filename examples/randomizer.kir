@@ -1,0 +1,7 @@
+imp "kir/io/println"
+imp "kir/util/random" # importing random.kir
+
+fun main() {
+    let rand = randomInt(1, 100) # choose a number 1 to 100
+    println(rand) # print
+}
