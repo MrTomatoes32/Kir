@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 
+#include <cstring>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -136,6 +137,24 @@ std::int8_t getByteValue(
         throw std::runtime_error(
             std::string(functionName) +
             " expects a byte argument"
+        );
+    }
+
+    return *value;
+}
+
+const std::string& getStringValue(
+    const std::vector<RegisterValue>& arguments,
+    std::size_t index,
+    const char* functionName
+) {
+    const auto* value =
+        std::get_if<std::string>(&arguments.at(index));
+
+    if (value == nullptr) {
+        throw std::runtime_error(
+            std::string(functionName) +
+            " expects a string argument"
         );
     }
 
@@ -391,6 +410,53 @@ void registerRuntimeBuffer(Runtime& runtime) {
             if (buffer.position > buffer.limit) {
                 buffer.position = buffer.limit;
             }
+
+            return NullValue{};
+        }
+    );
+
+    runtime.registerFunction(
+        "bufferSetString",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(
+                arguments,
+                2,
+                "bufferSetString"
+            );
+
+            BufferState& buffer =
+                getBuffer(
+                    arguments,
+                    0,
+                    "bufferSetString"
+                );
+
+            const std::string& value =
+                getStringValue(
+                    arguments,
+                    1,
+                    "bufferSetString"
+                );
+
+            if (value.size() > buffer.data.max_size()) {
+                throw std::runtime_error(
+                    "bufferSetString: string is too large"
+                );
+            }
+
+            buffer.data.resize(value.size());
+
+            if (!value.empty()) {
+                std::memcpy(
+                    buffer.data.data(),
+                    value.data(),
+                    value.size()
+                );
+            }
+
+            buffer.position = 0;
+            buffer.limit = value.size();
 
             return NullValue{};
         }

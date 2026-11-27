@@ -11,6 +11,7 @@ pub extern fun bufferSetPosition(handle: size, value: size)
 pub extern fun bufferSetLimit(handle: size, value: size)
 
 pub extern fun bufferPut(handle: size, value: byte)
+pub extern fun bufferSetString(handle: size, value: string)
 pub extern fun bufferGet(handle: size): byte
 
 pub extern fun bufferPutAt(handle: size, index: size, value: byte)
@@ -66,6 +67,10 @@ pub class Buffer {
 
     pub fun put(value: byte) {
         bufferPut(this.handle, value)
+    }
+
+    pub fun setString(value: string) {
+        bufferSetString(this.handle, value)
     }
 
     pub fun get(): byte {

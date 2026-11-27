@@ -33,6 +33,7 @@ void registerRuntimeTCP(Runtime& runtime);
 void registerRuntimeUDP(Runtime& runtime);
 void registerRuntimeDNS(Runtime& runtime);
 void registerRuntimeBufferedStream(Runtime& runtime);
+void registerRuntimeNumericConversion(Runtime& runtime);
 
 Runtime::Runtime() {
     registerRuntimeWriteOut(*this);
@@ -65,6 +66,7 @@ Runtime::Runtime() {
     registerRuntimeUDP(*this);
     registerRuntimeDNS(*this);
     registerRuntimeBufferedStream(*this);
+    registerRuntimeNumericConversion(*this);
 }
 
 RegisterValue Runtime::invoke(

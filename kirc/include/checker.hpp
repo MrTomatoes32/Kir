@@ -396,7 +396,8 @@ private:
     );
 
     ExpressionInfo checkUnaryExpression(
-        const UnaryExpression& expression
+        const UnaryExpression& expression,
+        const Type* expectedType
     );
 
     ExpressionInfo checkIsExpression(

@@ -1,5 +1,7 @@
-
 pkg kir.crypto
+
+imp "kir/os/buffer"
+imp "kir/lang/types"
 
 const FNV32_OFFSET: int = -2128831035
 const FNV32_PRIME: int = 16777619
@@ -12,37 +14,63 @@ const CRC32_POLYNOMIAL: int = -306674912
 const ADLER32_MOD: int = 65521
 
 pub fun fnv1a32(value: string): int {
-    let hash: int = FNV32_OFFSET
-    let i: int = 0
+    let buffer: Buffer = new Buffer(0)
+    buffer.setString(value)
 
-    while i < value.length {
-        hash = hash ^ value[i]
+    let hash: int = FNV32_OFFSET
+
+    while buffer.hasRemaining() {
+        let current: int = byteToInt(buffer.get())
+
+        if current < 0 {
+            current += 256
+        }
+
+        hash = hash ^ current
         hash = hash * FNV32_PRIME
-        i += 1
     }
+
+    buffer.dispose()
 
     return hash
 }
 
 pub fun fnv1a64(value: string): long {
-    let hash: long = FNV64_OFFSET
-    let i: int = 0
+    let buffer: Buffer = new Buffer(0)
+    buffer.setString(value)
 
-    while i < value.length {
-        hash = hash ^ value[i]
+    let hash: long = FNV64_OFFSET
+
+    while buffer.hasRemaining() {
+        let current: int = byteToInt(buffer.get())
+
+        if current < 0 {
+            current += 256
+        }
+
+        hash = hash ^ intToLong(current)
         hash = hash * FNV64_PRIME
-        i += 1
     }
+
+    buffer.dispose()
 
     return hash
 }
 
 pub fun crc32(value: string): int {
-    let crc: int = -1
-    let i: int = 0
+    let buffer: Buffer = new Buffer(0)
+    buffer.setString(value)
 
-    while i < value.length {
-        crc = crc ^ value[i]
+    let crc: int = -1
+
+    while buffer.hasRemaining() {
+        let current: int = byteToInt(buffer.get())
+
+        if current < 0 {
+            current += 256
+        }
+
+        crc = crc ^ current
 
         let bit: int = 0
 
@@ -55,23 +83,32 @@ pub fun crc32(value: string): int {
 
             bit += 1
         }
-
-        i += 1
     }
+
+    buffer.dispose()
 
     return ~crc
 }
 
 pub fun adler32(value: string): int {
+    let buffer: Buffer = new Buffer(0)
+    buffer.setString(value)
+
     let a: int = 1
     let b: int = 0
-    let i: int = 0
 
-    while i < value.length {
-        a = (a + value[i]) % ADLER32_MOD
+    while buffer.hasRemaining() {
+        let current: int = byteToInt(buffer.get())
+
+        if current < 0 {
+            current += 256
+        }
+
+        a = (a + current) % ADLER32_MOD
         b = (b + a) % ADLER32_MOD
-        i += 1
     }
+
+    buffer.dispose()
 
     return (b << 16) | a
 }

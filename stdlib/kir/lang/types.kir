@@ -32,6 +32,15 @@ pub extern fun shortToString(value: short): string
 pub extern fun shortParseRadix(value: string, radix: int): short
 pub extern fun shortToRadixString(value: short, radix: int): string
 
+pub extern fun byteToInt(value: byte): int
+pub extern fun intToByte(value: int): byte
+
+pub extern fun shortToInt(value: short): int
+pub extern fun intToShort(value: int): short
+
+pub extern fun longToInt(value: long): int
+pub extern fun intToLong(value: int): long
+
 pub fun parseByte(value: string): byte {
 return byteParse(value)
 }

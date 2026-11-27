@@ -2114,7 +2114,10 @@ TypeChecker::checkExpression(
                 &expression
             )
     ) {
-        return checkUnaryExpression(*value);
+        return checkUnaryExpression(
+            *value,
+            expectedType
+        );
     }
 
     if (
@@ -7086,7 +7089,8 @@ TypeChecker::checkLogicalExpression(
 
 TypeChecker::ExpressionInfo
 TypeChecker::checkUnaryExpression(
-    const UnaryExpression& expression
+    const UnaryExpression& expression,
+    const Type* expectedType
 ) {
     if (expression.operand == nullptr) {
         throw CompilerError(
@@ -7112,7 +7116,15 @@ TypeChecker::checkUnaryExpression(
             const ValueType literalType =
                 integer->hasTypeSuffix
                     ? integer->suffixType
-                    : ValueType::Int;
+                    : (
+                        expectedType != nullptr &&
+                        !expectedType->isArray &&
+                        isSignedIntegerValueType(
+                            expectedType->valueType
+                        )
+                            ? expectedType->valueType
+                            : ValueType::Int
+                    );
 
             if (
                 isSignedIntegerValueType(
