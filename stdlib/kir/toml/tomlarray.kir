@@ -1,7 +1,7 @@
 pkg kir.toml
 
 imp "kir/toml/tomlvalue"
-imp "kir/util/exception"
+imp "kir/toml/tomlerror"
 
 pub class TomlArray {
     let value: TomlValue
@@ -12,8 +12,10 @@ pub class TomlArray {
 
     TomlArray(value: TomlValue) {
         if !value.isArray() {
-            throw new IllegalArgumentException(
-                "TOML value is not an array"
+            throw new TomlError(
+                "TOML value is not an array",
+                0,
+                0
             )
         }
 
@@ -62,8 +64,10 @@ pub class TomlArray {
 
     pub fun addTable(item: TomlValue) {
         if !item.isTable() {
-            throw new IllegalArgumentException(
-                "TOML value is not a table"
+            throw new TomlError(
+                "TOML value is not a table",
+                0,
+                0
             )
         }
 
@@ -90,8 +94,10 @@ pub class TomlArray {
         let item = this.get(index)
 
         if !item.isArray() {
-            throw new IllegalArgumentException(
-                "TOML array element is not an array"
+            throw new TomlError(
+                "TOML array element is not an array",
+                0,
+                0
             )
         }
 
@@ -102,8 +108,10 @@ pub class TomlArray {
         let item = this.get(index)
 
         if !item.isTable() {
-            throw new IllegalArgumentException(
-                "TOML array element is not a table"
+            throw new TomlError(
+                "TOML array element is not a table",
+                0,
+                0
             )
         }
 

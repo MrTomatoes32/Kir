@@ -1,0 +1,43 @@
+pkg kir.toml
+
+imp "kir/util/exception"
+
+pub class TomlError: Exception {
+    pub let line: int
+    pub let column: int
+
+    TomlError(message: string, line: int, column: int) {
+        this.message = message
+        this.line = line
+        this.column = column
+    }
+
+    pub fun getLine(): int {
+        return this.line
+    }
+
+    pub fun getColumn(): int {
+        return this.column
+    }
+
+    pub fun getMessage(): string {
+        return this.message
+    }
+
+    pub fun toString(): string {
+        return "TOML error at line " +
+            this.line.toString() +
+            ", column " +
+            this.column.toString() +
+            ": " +
+            this.message
+    }
+}
+
+pub fun tomlThrow(
+    message: string,
+    line: int,
+    column: int
+) {
+    throw new TomlError(message, line, column)
+}

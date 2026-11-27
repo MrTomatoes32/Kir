@@ -1,6 +1,6 @@
 pkg kir.toml
 
-imp "kir/util/exception"
+imp "kir/toml/tomlerror"
 
 pub enum TomlValueKind {
     String,
@@ -58,8 +58,10 @@ pub class TomlValue {
 
     pub fun asString(): string {
         if this.kind != TomlValueKind.String {
-            throw new IllegalStateException(
-                "TOML value is not a string"
+            throw new TomlError(
+                "TOML value is not a string",
+                0,
+                0
             )
         }
 
@@ -68,8 +70,10 @@ pub class TomlValue {
 
     pub fun asInteger(): long {
         if this.kind != TomlValueKind.Integer {
-            throw new IllegalStateException(
-                "TOML value is not an integer"
+            throw new TomlError(
+                "TOML value is not an integer",
+                0,
+                0
             )
         }
 
@@ -78,8 +82,10 @@ pub class TomlValue {
 
     pub fun asFloat(): float {
         if this.kind != TomlValueKind.Float {
-            throw new IllegalStateException(
-                "TOML value is not a float"
+            throw new TomlError(
+                "TOML value is not a float",
+                0,
+                0
             )
         }
 
@@ -88,8 +94,10 @@ pub class TomlValue {
 
     pub fun asBoolean(): bool {
         if this.kind != TomlValueKind.Boolean {
-            throw new IllegalStateException(
-                "TOML value is not a boolean"
+            throw new TomlError(
+                "TOML value is not a boolean",
+                0,
+                0
             )
         }
 
@@ -103,8 +111,10 @@ pub class TomlValue {
             this.kind != TomlValueKind.LocalDate &&
             this.kind != TomlValueKind.LocalTime
         ) {
-            throw new IllegalStateException(
-                "TOML value is not a date or time"
+            throw new TomlError(
+                "TOML value is not a date or time",
+                0,
+                0
             )
         }
 
@@ -120,8 +130,10 @@ pub class TomlValue {
             return this.tableKeys.length
         }
 
-        throw new IllegalStateException(
-            "TOML value is not an array or table"
+        throw new TomlError(
+            "TOML value is not an array or table",
+            0,
+            0
         )
     }
 
@@ -155,8 +167,10 @@ pub class TomlValue {
 
     pub fun append(value: TomlValue) {
         if this.kind != TomlValueKind.Array {
-            throw new IllegalStateException(
-                "Cannot append to a non-array TOML value"
+            throw new TomlError(
+                "Cannot append to a non-array TOML value",
+                0,
+                0
             )
         }
 
@@ -177,14 +191,18 @@ pub class TomlValue {
 
     pub fun getAt(index: int): TomlValue {
         if this.kind != TomlValueKind.Array {
-            throw new IllegalStateException(
-                "TOML value is not an array"
+            throw new TomlError(
+                "TOML value is not an array",
+                0,
+                0
             )
         }
 
         if index < 0 || index >= this.arrayValues.length {
-            throw new IndexOutOfBoundsException(
-                "TOML array index out of bounds"
+            throw new TomlError(
+                "TOML array index out of bounds",
+                0,
+                0
             )
         }
 
@@ -193,14 +211,18 @@ pub class TomlValue {
 
     pub fun setAt(index: int, value: TomlValue) {
         if this.kind != TomlValueKind.Array {
-            throw new IllegalStateException(
-                "TOML value is not an array"
+            throw new TomlError(
+                "TOML value is not an array",
+                0,
+                0
             )
         }
 
         if index < 0 || index >= this.arrayValues.length {
-            throw new IndexOutOfBoundsException(
-                "TOML array index out of bounds"
+            throw new TomlError(
+                "TOML array index out of bounds",
+                0,
+                0
             )
         }
 
@@ -209,8 +231,10 @@ pub class TomlValue {
 
     pub fun containsKey(key: string): bool {
         if this.kind != TomlValueKind.Table {
-            throw new IllegalStateException(
-                "TOML value is not a table"
+            throw new TomlError(
+                "TOML value is not a table",
+                0,
+                0
             )
         }
 
@@ -229,8 +253,10 @@ pub class TomlValue {
 
     pub fun put(key: string, value: TomlValue) {
         if this.kind != TomlValueKind.Table {
-            throw new IllegalStateException(
-                "TOML value is not a table"
+            throw new TomlError(
+                "TOML value is not a table",
+                0,
+                0
             )
         }
 
@@ -269,8 +295,10 @@ pub class TomlValue {
 
     pub fun get(key: string): TomlValue {
         if this.kind != TomlValueKind.Table {
-            throw new IllegalStateException(
-                "TOML value is not a table"
+            throw new TomlError(
+                "TOML value is not a table",
+                0,
+                0
             )
         }
 
@@ -284,21 +312,27 @@ pub class TomlValue {
             i += 1
         }
 
-        throw new IllegalArgumentException(
-            "TOML table key not found: " + key
+        throw new TomlError(
+            "TOML table key not found: " + key,
+            0,
+            0
         )
     }
 
     pub fun keyAt(index: int): string {
         if this.kind != TomlValueKind.Table {
-            throw new IllegalStateException(
-                "TOML value is not a table"
+            throw new TomlError(
+                "TOML value is not a table",
+                0,
+                0
             )
         }
 
         if index < 0 || index >= this.tableKeys.length {
-            throw new IndexOutOfBoundsException(
-                "TOML table index out of bounds"
+            throw new TomlError(
+                "TOML table index out of bounds",
+                0,
+                0
             )
         }
 
@@ -307,14 +341,18 @@ pub class TomlValue {
 
     pub fun valueAt(index: int): TomlValue {
         if this.kind != TomlValueKind.Table {
-            throw new IllegalStateException(
-                "TOML value is not a table"
+            throw new TomlError(
+                "TOML value is not a table",
+                0,
+                0
             )
         }
 
         if index < 0 || index >= this.tableValues.length {
-            throw new IndexOutOfBoundsException(
-                "TOML table index out of bounds"
+            throw new TomlError(
+                "TOML table index out of bounds",
+                0,
+                0
             )
         }
 
