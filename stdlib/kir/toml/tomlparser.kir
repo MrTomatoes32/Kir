@@ -15,7 +15,7 @@ pub class TomlParser {
     let root: TomlValue
     let currentTable: TomlValue
 
-    pub TomlParser(source: string) {
+    TomlParser(source: string) {
         this.source = source
         this.position = 0
         this.line = 1
@@ -461,7 +461,7 @@ pub class TomlParser {
             return this.parseArray()
         }
 
-        if c == "{" {
+        if c == "{{" {
             return this.parseInlineTable()
         }
 

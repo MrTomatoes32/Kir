@@ -1698,6 +1698,10 @@ Parser::parsePrimary() {
                         decoded += '\b';
                         break;
 
+                    case 'f':
+                        decoded += '\f';
+                        break;
+
                     case 'r':
                         decoded += '\r';
                         break;

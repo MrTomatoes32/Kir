@@ -1,6 +1,7 @@
 pkg kir.toml
 
 imp "kir/util/exception" as exception
+imp "kir/lang/types"
 
 pub class TomlError: Exception {
     pub let line: int
