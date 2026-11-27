@@ -1,0 +1,823 @@
+pkg kir.toml
+
+imp "kir/lang/string"
+imp "kir/lang/types"
+imp "kir/os/date"
+imp "kir/toml/tomlvalue"
+imp "kir/toml/tomlerror"
+
+pub class TomlParser {
+    let source: string
+    let position: int
+    let line: int
+    let column: int
+
+    let root: TomlValue
+    let currentTable: TomlValue
+
+    pub TomlParser(source: string) {
+        this.source = source
+        this.position = 0
+        this.line = 1
+        this.column = 1
+
+        this.root = tomlTable()
+        this.currentTable = this.root
+    }
+
+    pub fun parse(): TomlValue {
+        while !this.isEnd() {
+            this.skipWhitespace()
+
+            if this.isEnd() {
+                break
+            }
+
+            let c = this.peek()
+
+            if c == "#" {
+                this.skipComment()
+                continue
+            }
+
+            if c == "[" {
+                this.parseTableHeader()
+                continue
+            }
+
+            this.parseKeyValue()
+            this.skipWhitespace()
+
+            if this.peek() == "#" {
+                this.skipComment()
+            }
+
+            if !this.isEnd() && this.peek() != "\n" {
+                this.fail("Expected end of line")
+            }
+
+            this.consumeNewline()
+        }
+
+        return this.root
+    }
+
+    fun isEnd(): bool {
+        return this.position >= this.source.length()
+    }
+
+    fun peek(): string {
+        if this.isEnd() {
+            return ""
+        }
+
+        return this.source.substring(this.position, 1)
+    }
+
+    fun peekAt(offset: int): string {
+        let index = this.position + offset
+
+        if index < 0 || index >= this.source.length() {
+            return ""
+        }
+
+        return this.source.substring(index, 1)
+    }
+
+    fun advance(): string {
+        if this.isEnd() {
+            return ""
+        }
+
+        let c = this.peek()
+        this.position += 1
+
+        if c == "\n" {
+            this.line += 1
+            this.column = 1
+        } else {
+            this.column += 1
+        }
+
+        return c
+    }
+
+    fun fail(message: string) {
+        throw new TomlError(message, this.line, this.column)
+    }
+
+    fun skipWhitespace() {
+        while !this.isEnd() {
+            let c = this.peek()
+
+            if c == " " || c == "\t" {
+                this.advance()
+            } else {
+                break
+            }
+        }
+    }
+
+    fun skipComment() {
+        while !this.isEnd() && this.peek() != "\n" {
+            this.advance()
+        }
+    }
+
+    fun consumeNewline() {
+        if this.peek() == "\r" {
+            this.advance()
+            if this.peek() == "\n" {
+                this.advance()
+            }
+            return
+        }
+
+        if this.peek() == "\n" {
+            this.advance()
+        }
+    }
+
+    fun parseKeyValue() {
+        let key = this.parseKeyPath()
+
+        this.skipWhitespace()
+
+        if this.advance() != "=" {
+            this.fail("Expected '=' after key")
+        }
+
+        this.skipWhitespace()
+
+        let value = this.parseValue()
+
+        let target = this.resolveTablePath(key, false)
+
+        let finalKey = key[key.length - 1]
+
+        if target.containsKey(finalKey) {
+            this.fail("Duplicate key: " + finalKey)
+        }
+
+        target.putUnique(finalKey, value)
+    }
+
+    fun parseKeyPath(): string[] {
+        let keys: string[] = new string[0]
+
+        while true {
+            this.skipWhitespace()
+
+            let key = this.parseKey()
+
+            let next: string[] = new string[keys.length + 1]
+
+            let i: int = 0
+            while i < keys.length {
+                next[i] = keys[i]
+                i += 1
+            }
+
+            next[i] = key
+            keys = next
+
+            this.skipWhitespace()
+
+            if this.peek() != "." {
+                break
+            }
+
+            this.advance()
+        }
+
+        return keys
+    }
+
+    fun parseKey(): string {
+        let c = this.peek()
+
+        if c == "\"" || c == "'" {
+            return this.parseString()
+        }
+
+        let result = ""
+
+        while !this.isEnd() {
+            c = this.peek()
+
+            if (
+                c == " " ||
+                c == "\t" ||
+                c == "." ||
+                c == "=" ||
+                c == "\n" ||
+                c == "\r"
+            ) {
+                break
+            }
+
+            if !this.isBareKeyCharacter(c) {
+                this.fail("Invalid bare key character")
+            }
+
+            result += this.advance()
+        }
+
+        if result.length() == 0 {
+            this.fail("Expected key")
+        }
+
+        return result
+    }
+
+    fun isBareKeyCharacter(c: string): bool {
+        return (
+            (c >= "a" && c <= "z") ||
+            (c >= "A" && c <= "Z") ||
+            (c >= "0" && c <= "9") ||
+            c == "_" ||
+            c == "-"
+        )
+    }
+
+    fun resolveTablePath(path: string[], create: bool): TomlValue {
+        let table = this.currentTable
+
+        let i: int = 0
+
+        while i < path.length - 1 {
+            let key = path[i]
+
+            if !table.containsKey(key) {
+                if !create {
+                    let child = tomlTable()
+                    table.putUnique(key, child)
+                    table = child
+                } else {
+                    let child = tomlTable()
+                    table.putUnique(key, child)
+                    table = child
+                }
+            } else {
+                let child = table.get(key)
+
+                if !child.isTable() {
+                    this.fail("Dotted key conflicts with an existing value")
+                }
+
+                if child.tableInline || child.tableSealed {
+                    this.fail("Cannot extend a sealed TOML table")
+                }
+
+                table = child
+            }
+
+            i += 1
+        }
+
+        return table
+    }
+
+    fun parseTableHeader() {
+        this.advance()
+
+        let arrayTable = false
+
+        if this.peek() == "[" {
+            this.advance()
+            arrayTable = true
+        }
+
+        this.skipWhitespace()
+
+        let path = this.parseHeaderPath()
+
+        this.skipWhitespace()
+
+        if this.advance() != "]" {
+            this.fail("Expected ']' in table header")
+        }
+
+        if arrayTable {
+            if this.advance() != "]" {
+                this.fail("Expected second ']' in array table header")
+            }
+        }
+
+        let table = this.root
+        let i: int = 0
+
+        while i < path.length {
+            let key = path[i]
+
+            if !table.containsKey(key) {
+                let child = tomlTable()
+
+                if i == path.length - 1 {
+                    child.markExplicit()
+                }
+
+                table.putUnique(key, child)
+                table = child
+            } else {
+                let child = table.get(key)
+
+                if !child.isTable() && !child.isArray() {
+                    this.fail("Table header conflicts with existing value")
+                }
+
+                if child.isArray() {
+                    if !arrayTable && i == path.length - 1 {
+                        this.fail("Invalid table declaration")
+                    }
+
+                    let last = child.getAt(child.size() - 1)
+
+                    if !last.isTable() {
+                        this.fail("Invalid array of tables")
+                    }
+
+                    table = last
+                } else {
+                    if i == path.length - 1 {
+                        if child.tableExplicit {
+                            this.fail("Table already declared")
+                        }
+
+                        if child.tableInline || child.tableSealed {
+                            this.fail("Cannot redefine inline table")
+                        }
+
+                        child.markExplicit()
+                    }
+
+                    table = child
+                }
+            }
+
+            i += 1
+        }
+
+        if arrayTable {
+            if !table.isTable() {
+                this.fail("Array table path is invalid")
+            }
+
+            let parent = this.resolveHeaderParent(path)
+
+            let key = path[path.length - 1]
+
+            if !parent.containsKey(key) {
+                let values = tomlArray()
+                let item = tomlTable()
+                item.markExplicit()
+                values.append(item)
+                parent.putUnique(key, values)
+                this.currentTable = item
+            } else {
+                let values = parent.get(key)
+
+                if !values.isArray() {
+                    this.fail("Array of tables conflicts with existing value")
+                }
+
+                let item = tomlTable()
+                item.markExplicit()
+                values.append(item)
+                this.currentTable = item
+            }
+        } else {
+            this.currentTable = table
+        }
+    }
+
+    fun resolveHeaderParent(path: string[]): TomlValue {
+        let table = this.root
+        let i: int = 0
+
+        while i < path.length - 1 {
+            let key = path[i]
+
+            if !table.containsKey(key) {
+                this.fail("Unknown table path")
+            }
+
+            let child = table.get(key)
+
+            if child.isArray() {
+                child = child.getAt(child.size() - 1)
+            }
+
+            if !child.isTable() {
+                this.fail("Invalid table path")
+            }
+
+            table = child
+            i += 1
+        }
+
+        return table
+    }
+
+    fun parseHeaderPath(): string[] {
+        let keys: string[] = new string[0]
+
+        while true {
+            this.skipWhitespace()
+
+            let key = this.parseKey()
+
+            let next: string[] = new string[keys.length + 1]
+
+            let i: int = 0
+            while i < keys.length {
+                next[i] = keys[i]
+                i += 1
+            }
+
+            next[i] = key
+            keys = next
+
+            this.skipWhitespace()
+
+            if this.peek() != "." {
+                break
+            }
+
+            this.advance()
+        }
+
+        return keys
+    }
+
+    fun parseValue(): TomlValue {
+        let c = this.peek()
+
+        if c == "\"" || c == "'" {
+            return tomlString(this.parseString())
+        }
+
+        if c == "[" {
+            return this.parseArray()
+        }
+
+        if c == "{" {
+            return this.parseInlineTable()
+        }
+
+        return this.parseBareValue()
+    }
+
+    fun parseString(): string {
+        let quote = this.advance()
+
+        let multiline = false
+
+        if this.peek() == quote && this.peekAt(1) == quote {
+            this.advance()
+            this.advance()
+            multiline = true
+        }
+
+        let result = ""
+
+        if multiline && this.peek() == "\n" {
+            this.advance()
+        }
+
+        while !this.isEnd() {
+            let c = this.advance()
+
+            if c == quote {
+                if !multiline {
+                    return result
+                }
+
+                if this.peek() == quote && this.peekAt(1) == quote {
+                    this.advance()
+                    this.advance()
+                    return result
+                }
+
+                result += c
+                continue
+            }
+
+            if quote == "\"" && c == "\\" {
+                let escaped = this.advance()
+
+                if escaped == "b" {
+                    result += "\b"
+                } else if escaped == "t" {
+                    result += "\t"
+                } else if escaped == "n" {
+                    result += "\n"
+                } else if escaped == "f" {
+                    result += "\f"
+                } else if escaped == "r" {
+                    result += "\r"
+                } else if escaped == "\"" {
+                    result += "\""
+                } else if escaped == "\\" {
+                    result += "\\"
+                } else {
+                    this.fail("Invalid string escape")
+                }
+
+                continue
+            }
+
+            if !multiline && (c == "\n" || c == "\r") {
+                this.fail("Newline in single-line string")
+            }
+
+            result += c
+        }
+
+        this.fail("Unterminated string")
+        return ""
+    }
+
+    fun parseArray(): TomlValue {
+        this.advance()
+
+        let result = tomlArray()
+
+        this.skipArrayWhitespace()
+
+        if this.peek() == "]" {
+            this.advance()
+            return result
+        }
+
+        while true {
+            let value = this.parseValue()
+            result.append(value)
+
+            this.skipArrayWhitespace()
+
+            if this.peek() == "]" {
+                this.advance()
+                return result
+            }
+
+            if this.advance() != "," {
+                this.fail("Expected ',' or ']' in array")
+            }
+
+            this.skipArrayWhitespace()
+
+            if this.peek() == "]" {
+                this.advance()
+                return result
+            }
+        }
+
+        return result
+    }
+
+    fun skipArrayWhitespace() {
+        while !this.isEnd() {
+            let c = this.peek()
+
+            if c == " " || c == "\t" || c == "\n" || c == "\r" {
+                this.advance()
+            } else if c == "#" {
+                this.skipComment()
+            } else {
+                break
+            }
+        }
+    }
+
+    fun parseInlineTable(): TomlValue {
+        this.advance()
+
+        let result = tomlTable()
+
+        this.skipWhitespace()
+
+        if this.peek() == "}" {
+            this.advance()
+            result.markInline()
+            return result
+        }
+
+        while true {
+            let path = this.parseKeyPath()
+
+            this.skipWhitespace()
+
+            if this.advance() != "=" {
+                this.fail("Expected '=' in inline table")
+            }
+
+            this.skipWhitespace()
+
+            let value = this.parseValue()
+
+            let target = this.resolveInlinePath(result, path)
+
+            let key = path[path.length - 1]
+
+            if target.containsKey(key) {
+                this.fail("Duplicate inline table key")
+            }
+
+            target.putUnique(key, value)
+
+            this.skipWhitespace()
+
+            if this.peek() == "}" {
+                this.advance()
+                result.markInline()
+                return result
+            }
+
+            if this.advance() != "," {
+                this.fail("Expected ',' or '}' in inline table")
+            }
+
+            this.skipWhitespace()
+        }
+
+        return result
+    }
+
+    fun resolveInlinePath(root: TomlValue, path: string[]): TomlValue {
+        let table = root
+        let i: int = 0
+
+        while i < path.length - 1 {
+            let key = path[i]
+
+            if !table.containsKey(key) {
+                let child = tomlTable()
+                table.putUnique(key, child)
+                table = child
+            } else {
+                let child = table.get(key)
+
+                if !child.isTable() {
+                    this.fail("Inline dotted key conflict")
+                }
+
+                table = child
+            }
+
+            i += 1
+        }
+
+        return table
+    }
+
+    fun parseBareValue(): TomlValue {
+        let token = ""
+
+        while !this.isEnd() {
+            let c = this.peek()
+
+            if (
+                c == "," ||
+                c == "]" ||
+                c == "}" ||
+                c == "#" ||
+                c == "\n" ||
+                c == "\r" ||
+                c == " " ||
+                c == "\t"
+            ) {
+                break
+            }
+
+            token += this.advance()
+        }
+
+        if token == "true" {
+            return tomlBoolean(true)
+        }
+
+        if token == "false" {
+            return tomlBoolean(false)
+        }
+
+        if this.isDateToken(token) {
+            return this.parseDateToken(token)
+        }
+
+        let normalized = this.removeUnderscores(token)
+
+        if this.isIntegerToken(token) {
+            return tomlInteger(intParse(normalized))
+        }
+
+        if this.isFloatToken(token) {
+            return tomlFloat(floatParse(normalized))
+        }
+
+        this.fail("Invalid TOML value: " + token)
+        return tomlString("")
+    }
+
+    fun removeUnderscores(value: string): string {
+        let result = ""
+        let i: int = 0
+
+        while i < value.length() {
+            let c = value.substring(i, 1)
+
+            if c != "_" {
+                result += c
+            }
+
+            i += 1
+        }
+
+        return result
+    }
+
+    fun isIntegerToken(value: string): bool {
+        if value.length() == 0 {
+            return false
+        }
+
+        if value == "0" {
+            return true
+        }
+
+        if value.startsWith("0x") ||
+            value.startsWith("0o") ||
+            value.startsWith("0b") {
+            return true
+        }
+
+        let start = 0
+
+        if value.startsWith("+") || value.startsWith("-") {
+            start = 1
+        }
+
+        if start >= value.length() {
+            return false
+        }
+
+        let i = start
+
+        while i < value.length() {
+            let c = value.substring(i, 1)
+
+            if c < "0" || c > "9" {
+                return false
+            }
+
+            i += 1
+        }
+
+        return true
+    }
+
+    fun isFloatToken(value: string): bool {
+        if value == "inf" || value == "-inf" ||
+            value == "+inf" || value == "nan" ||
+            value == "-nan" || value == "+nan" {
+            return true
+        }
+
+        return value.contains(".") || value.contains("e") || value.contains("E")
+    }
+
+    fun isDateToken(value: string): bool {
+        return value.length() >= 10 &&
+            value.substring(4, 1) == "-" &&
+            value.substring(7, 1) == "-"
+    }
+
+    fun parseDateToken(value: string): TomlValue {
+        let year = intParse(value.substring(0, 4))
+        let month = intParse(value.substring(5, 2))
+        let day = intParse(value.substring(8, 2))
+
+        if !isValidDate(year, month, day) {
+            this.fail("Invalid TOML calendar date")
+        }
+
+        if value.length() == 10 {
+            return tomlLocalDate(value)
+        }
+
+        if value.contains("T") || value.contains("t") || value.contains(" ") {
+            if value.contains("Z") || value.contains("+") || value.contains("-") {
+                return tomlOffsetDateTime(value)
+            }
+
+            return tomlLocalDateTime(value)
+        }
+
+        return tomlLocalTime(value)
+    }
+}
+
+pub fun tomlParse(source: string): TomlValue {
+    let parser = new TomlParser(source)
+    return parser.parse()
+}

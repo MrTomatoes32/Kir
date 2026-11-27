@@ -2,52 +2,37 @@ pkg kir.toml
 
 imp "kir/toml/tomlvalue"
 imp "kir/toml/tomlarray"
-imp "kir/util/exception"
+imp "kir/toml/tomlerror"
 
 pub class TomlTable {
     let value: TomlValue
 
-    TomlTable() {
+    pub TomlTable() {
         this.value = tomlTable()
     }
 
     TomlTable(value: TomlValue) {
         if !value.isTable() {
-            throw new IllegalArgumentException(
-                "TOML value is not a table"
-            )
+            throw new TomlError("TOML value is not a table", 0, 0)
         }
-
         this.value = value
     }
 
-    pub fun size(): int {
-        return this.value.size()
-    }
-
-    pub fun isEmpty(): bool {
-        return this.value.isEmpty()
-    }
-
-    pub fun containsKey(key: string): bool {
-        return this.value.containsKey(key)
-    }
+    pub fun size(): int { return this.value.size() }
+    pub fun isEmpty(): bool { return this.value.isEmpty() }
+    pub fun containsKey(key: string): bool { return this.value.containsKey(key) }
 
     pub fun put(key: string, item: TomlValue) {
         this.value.put(key, item)
     }
 
-    pub fun get(key: string): TomlValue {
-        return this.value.get(key)
+    pub fun putUnique(key: string, item: TomlValue) {
+        this.value.putUnique(key, item)
     }
 
-    pub fun keyAt(index: int): string {
-        return this.value.keyAt(index)
-    }
-
-    pub fun valueAt(index: int): TomlValue {
-        return this.value.valueAt(index)
-    }
+    pub fun get(key: string): TomlValue { return this.value.get(key) }
+    pub fun keyAt(index: int): string { return this.value.keyAt(index) }
+    pub fun valueAt(index: int): TomlValue { return this.value.valueAt(index) }
 
     pub fun putString(key: string, item: string) {
         this.put(key, tomlString(item))
@@ -90,27 +75,31 @@ pub class TomlTable {
     }
 
     pub fun getArray(key: string): TomlArray {
-        let item: TomlValue = this.get(key)
-
+        let item = this.get(key)
         if !item.isArray() {
-            throw new IllegalArgumentException(
-                "TOML value is not an array"
-            )
+            throw new TomlError("TOML value is not an array", 0, 0)
         }
-
         return new TomlArray(item)
     }
 
     pub fun getTable(key: string): TomlTable {
-        let item: TomlValue = this.get(key)
-
+        let item = this.get(key)
         if !item.isTable() {
-            throw new IllegalArgumentException(
-                "TOML value is not a table"
-            )
+            throw new TomlError("TOML value is not a table", 0, 0)
         }
-
         return new TomlTable(item)
+    }
+
+    pub fun markExplicit() {
+        this.value.markExplicit()
+    }
+
+    pub fun markInline() {
+        this.value.markInline()
+    }
+
+    pub fun seal() {
+        this.value.seal()
     }
 
     pub fun toValue(): TomlValue {
