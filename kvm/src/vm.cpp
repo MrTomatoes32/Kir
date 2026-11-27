@@ -7,10 +7,12 @@
 #include <cstdint>
 #include <exception>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -102,6 +104,59 @@ void writeUtf8(
     else {
         throw std::runtime_error(
             "Invalid Unicode code point"
+        );
+    }
+}
+
+template <typename T>
+std::string registerValueToString(
+    const T& value
+) {
+    if constexpr (
+        std::is_same_v<T, std::string>
+    ) {
+        return value;
+    }
+    else if constexpr (
+        std::is_same_v<T, bool>
+    ) {
+        return value ? "true" : "false";
+    }
+    else if constexpr (
+        std::is_same_v<T, char32_t>
+    ) {
+        std::ostringstream output;
+        writeUtf8(output, value);
+        return output.str();
+    }
+    else if constexpr (
+        std::is_same_v<T, KirSize> ||
+        std::is_same_v<T, KirUSize>
+    ) {
+        return std::to_string(value.value);
+    }
+    else if constexpr (
+        std::is_integral_v<T>
+    ) {
+        return std::to_string(value);
+    }
+    else if constexpr (
+        std::is_same_v<T, double>
+    ) {
+        std::ostringstream output;
+        output << std::setprecision(
+            std::numeric_limits<double>::max_digits10
+        ) << value;
+        return output.str();
+    }
+    else if constexpr (
+        std::is_same_v<T, NullValue>
+    ) {
+        return "null";
+    }
+    else {
+        throw std::runtime_error(
+            "Value cannot be converted to a string"
         );
     }
 }
@@ -3752,9 +3807,19 @@ void VM::execute(
                         ) {
                             return a + b;
                         }
+                        else if constexpr (
+                            std::is_same_v<A, std::string>
+                        ) {
+                            return a + registerValueToString(b);
+                        }
+                        else if constexpr (
+                            std::is_same_v<B, std::string>
+                        ) {
+                            return registerValueToString(a) + b;
+                        }
                         else {
                             throw std::runtime_error(
-                                "ADD requires matching numeric types"
+                                "ADD requires matching numeric types or a string operand"
                             );
                         }
                     },

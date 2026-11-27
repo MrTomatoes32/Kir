@@ -70,6 +70,17 @@ std::uint8_t BytecodeGenerator::generateExpression(
     if (
         const auto* value =
             dynamic_cast<
+                const InterpolatedString*
+            >(&expression)
+    ) {
+        return generateInterpolatedString(
+            *value
+        );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
                 const CharLiteral*
             >(&expression)
     ) {
@@ -587,6 +598,52 @@ std::uint8_t BytecodeGenerator::generateStringLiteral(
         0,
         constant
     });
+
+    return result;
+}
+
+std::uint8_t BytecodeGenerator::generateInterpolatedString(
+    const InterpolatedString& expression
+) {
+    StringLiteral emptyString;
+    emptyString.value = "";
+
+    std::uint8_t result =
+        generateStringLiteral(emptyString);
+
+    for (
+        const InterpolatedStringPart& part :
+        expression.parts
+    ) {
+        std::uint8_t valueRegister = 0;
+
+        if (part.expression != nullptr) {
+            valueRegister =
+                generateExpression(
+                    *part.expression
+                );
+        }
+        else {
+            StringLiteral literal;
+            literal.value = part.text;
+
+            valueRegister =
+                generateStringLiteral(literal);
+        }
+
+        const std::uint8_t concatenated =
+            allocateRegister();
+
+        bytecode.instructions.push_back({
+            OpCode::ADD,
+            concatenated,
+            result,
+            valueRegister,
+            0
+        });
+
+        result = concatenated;
+    }
 
     return result;
 }

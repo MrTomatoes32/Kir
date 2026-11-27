@@ -4332,6 +4332,21 @@ BytecodeGenerator::expressionInfo(
 
     if (
         dynamic_cast<
+            const InterpolatedString*
+        >(&expression) != nullptr
+    ) {
+        return {
+            Type{
+                ValueType::String,
+                false
+            },
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
+        dynamic_cast<
             const CharLiteral*
         >(&expression) != nullptr
     ) {

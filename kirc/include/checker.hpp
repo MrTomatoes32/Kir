@@ -341,6 +341,10 @@ private:
         const StringLiteral& expression
     );
 
+    ExpressionInfo checkInterpolatedString(
+        const InterpolatedString& expression
+    );
+
     ExpressionInfo checkCharLiteral(
         const CharLiteral& expression
     );

@@ -1987,6 +1987,15 @@ TypeChecker::checkExpression(
 
     if (
         const auto* value =
+            dynamic_cast<const InterpolatedString*>(
+                &expression
+            )
+    ) {
+        return checkInterpolatedString(*value);
+    }
+
+    if (
+        const auto* value =
             dynamic_cast<const CharLiteral*>(
                 &expression
             )
@@ -4951,6 +4960,79 @@ TypeChecker::checkStringLiteral(
     const StringLiteral& expression
 ) {
     (void)expression;
+
+    return {
+        Type{
+            ValueType::String,
+            false
+        },
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
+TypeChecker::checkInterpolatedString(
+    const InterpolatedString& expression
+) {
+    for (
+        const InterpolatedStringPart& part :
+        expression.parts
+    ) {
+        if (part.expression == nullptr) {
+            continue;
+        }
+
+        const ExpressionInfo value =
+            checkExpression(*part.expression);
+
+        if (value.isNullLiteral) {
+            continue;
+        }
+
+        const Type& type = value.type;
+
+        if (
+            type.isArray ||
+            type.isFunction ||
+            type.isGenericParameter ||
+            type.valueType == ValueType::Object
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: string interpolation does not support arrays, "
+                "functions, or object values"
+            );
+        }
+
+        switch (type.valueType) {
+            case ValueType::Byte:
+            case ValueType::UByte:
+            case ValueType::Short:
+            case ValueType::UShort:
+            case ValueType::Int:
+            case ValueType::UInt:
+            case ValueType::Long:
+            case ValueType::ULong:
+            case ValueType::Size:
+            case ValueType::USize:
+            case ValueType::Float:
+            case ValueType::String:
+            case ValueType::Bool:
+            case ValueType::Char:
+                break;
+
+            default:
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: unsupported value in string interpolation"
+                );
+        }
+    }
 
     return {
         Type{

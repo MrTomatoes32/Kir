@@ -285,6 +285,28 @@ println(message)
 
 The resulting string is `Hello Kir`.
 
+### String interpolation
+
+You can place an expression inside `{}` to insert its value into a string:
+
+```kir
+let name: string = "Kir"
+let number: int = 42
+
+let message = "Hello, {name}"
+let result = "Number: {number + 8}"
+```
+
+Kir converts primitive values to text automatically. Interpolation supports integer types, `float`, `string`, `bool`, and `char`. A null value is rendered as `null`. Arrays, functions, and objects are not supported.
+
+Use doubled braces to write literal braces:
+
+```kir
+let example = "{{name}}"
+```
+
+The resulting string is `{name}`.
+
 ## Type Inference
 
 You don't always need to specify a variable's type. When a variable has an initializer, Kir can infer its type from the expression.

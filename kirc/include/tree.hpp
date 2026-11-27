@@ -120,6 +120,15 @@ struct StringLiteral : Expression {
     std::string value;
 };
 
+struct InterpolatedStringPart {
+    std::string text;
+    std::unique_ptr<Expression> expression;
+};
+
+struct InterpolatedString : Expression {
+    std::vector<InterpolatedStringPart> parts;
+};
+
 struct CharLiteral : Expression {
     char32_t value;
 };

@@ -1,5 +1,6 @@
 #include "parser.hpp"
 #include "error.hpp"
+#include "lexer.hpp"
 
 #include <algorithm>
 #include <string>
@@ -1650,64 +1651,310 @@ Parser::parsePrimary() {
             value.size() - 2
         );
 
-        std::string decoded;
+        const auto decodeStringSegment = [this](
+            const std::string& segment
+        ) {
+            std::string decoded;
 
-        for (std::size_t i = 0; i < value.size(); ++i) {
-            if (value[i] != '\\') {
-                decoded += value[i];
-                continue;
-            }
+            for (
+                std::size_t i = 0;
+                i < segment.size();
+                ++i
+            ) {
+                if (segment[i] != '\\') {
+                    decoded += segment[i];
+                    continue;
+                }
 
-            if (i + 1 >= value.size()) {
-                throw CompilerError(
-                    DiagnosticKind::InvalidLiteral,
-                    current().line,
-                    current().column,
-                    "Invalid escape sequence"
-                );
-            }
-
-            const char escape = value[++i];
-
-            switch (escape) {
-                case 'n':
-                    decoded += '\n';
-                    break;
-
-                case 't':
-                    decoded += '\t';
-                    break;
-
-                case '"':
-                    decoded += '"';
-                    break;
-
-                case '\\':
-                    decoded += '\\';
-                    break;
-
-                case 'b':
-                    decoded += '\b';
-                    break;
-
-                case 'r':
-                    decoded += '\r';
-                    break;
-
-                default:
+                if (i + 1 >= segment.size()) {
                     throw CompilerError(
                         DiagnosticKind::InvalidLiteral,
                         current().line,
                         current().column,
-                        "Unknown escape sequence: \\" +
-                        std::string(1, escape)
+                        "Invalid escape sequence"
                     );
+                }
+
+                const char escape = segment[++i];
+
+                switch (escape) {
+                    case 'n':
+                        decoded += '\n';
+                        break;
+
+                    case 't':
+                        decoded += '\t';
+                        break;
+
+                    case '"':
+                        decoded += '"';
+                        break;
+
+                    case '\\':
+                        decoded += '\\';
+                        break;
+
+                    case 'b':
+                        decoded += '\b';
+                        break;
+
+                    case 'r':
+                        decoded += '\r';
+                        break;
+
+                    default:
+                        throw CompilerError(
+                            DiagnosticKind::InvalidLiteral,
+                            current().line,
+                            current().column,
+                            "Unknown escape sequence: \\" +
+                            std::string(1, escape)
+                        );
+                }
             }
+
+            return decoded;
+        };
+
+        auto interpolated =
+            std::make_unique<InterpolatedString>();
+
+        std::string literal;
+        bool hasInterpolation = false;
+
+        const auto flushLiteral = [&]() {
+            if (literal.empty()) {
+                return;
+            }
+
+            InterpolatedStringPart part;
+            part.text = decodeStringSegment(literal);
+
+            interpolated->parts.push_back(
+                std::move(part)
+            );
+
+            literal.clear();
+        };
+
+        for (
+            std::size_t i = 0;
+            i < value.size();
+        ) {
+            if (
+                value[i] == '{' &&
+                i + 1 < value.size() &&
+                value[i + 1] == '{'
+            ) {
+                literal += '{';
+                i += 2;
+                continue;
+            }
+
+            if (value[i] != '{') {
+                if (
+                    value[i] == '}' &&
+                    i + 1 < value.size() &&
+                    value[i + 1] == '}'
+                ) {
+                    literal += '}';
+                    i += 2;
+                    continue;
+                }
+
+                literal += value[i++];
+                continue;
+            }
+
+            hasInterpolation = true;
+            flushLiteral();
+
+            const std::size_t expressionStart = i + 1;
+            std::size_t expressionEnd = expressionStart;
+            std::size_t braceDepth = 1;
+
+            char quote = '\0';
+            std::size_t quoteDelimiterSize = 1;
+
+            while (expressionEnd < value.size()) {
+                const char character =
+                    value[expressionEnd];
+
+                if (character == '\\') {
+                    std::size_t slashCount = 0;
+
+                    while (
+                        expressionEnd + slashCount < value.size() &&
+                        value[expressionEnd + slashCount] == '\\'
+                    ) {
+                        ++slashCount;
+                    }
+
+                    const std::size_t next =
+                        expressionEnd + slashCount;
+
+                    if (
+                        next < value.size() &&
+                        (
+                            value[next] == '"' ||
+                            value[next] == '\''
+                        )
+                    ) {
+                        const char escapedQuote =
+                            value[next];
+
+                        if (quote == '\0') {
+                            if (slashCount % 4 == 1) {
+                                quote = escapedQuote;
+                                quoteDelimiterSize = 1;
+                            }
+                        }
+                        else if (quote == escapedQuote) {
+                            if (
+                                ((slashCount - 1) / 2) % 2 == 0
+                            ) {
+                                quote = '\0';
+                                quoteDelimiterSize = 1;
+                            }
+                        }
+
+                        expressionEnd = next + 1;
+                        continue;
+                    }
+
+                    expressionEnd += slashCount;
+                    continue;
+                }
+
+                if (quote != '\0') {
+                    if (
+                        character == quote &&
+                        (
+                            quoteDelimiterSize == 1 ||
+                            (
+                                expressionEnd + 2 < value.size() &&
+                                value[expressionEnd + 1] == quote &&
+                                value[expressionEnd + 2] == quote
+                            )
+                        )
+                    ) {
+                        expressionEnd += quoteDelimiterSize;
+                        quote = '\0';
+                        quoteDelimiterSize = 1;
+                        continue;
+                    }
+
+                    ++expressionEnd;
+                    continue;
+                }
+
+                if (
+                    character == '"' ||
+                    character == '\''
+                ) {
+                    quote = character;
+
+                    if (
+                        character == '"' &&
+                        expressionEnd + 2 < value.size() &&
+                        value[expressionEnd + 1] == '"' &&
+                        value[expressionEnd + 2] == '"'
+                    ) {
+                        quoteDelimiterSize = 3;
+                        expressionEnd += 3;
+                    }
+                    else {
+                        quoteDelimiterSize = 1;
+                        ++expressionEnd;
+                    }
+
+                    continue;
+                }
+
+                if (character == '{') {
+                    ++braceDepth;
+                }
+                else if (character == '}') {
+                    --braceDepth;
+
+                    if (braceDepth == 0) {
+                        break;
+                    }
+                }
+
+                ++expressionEnd;
+            }
+
+            if (braceDepth != 0) {
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
+                    "Unterminated string interpolation"
+                );
+            }
+
+            const std::string expressionSource =
+                decodeStringSegment(
+                    value.substr(
+                        expressionStart,
+                        expressionEnd - expressionStart
+                    )
+                );
+
+            Lexer expressionLexer(expressionSource);
+            const std::vector<Token> expressionTokens =
+                expressionLexer.tokenize();
+
+            Parser expressionParser(expressionTokens);
+            std::unique_ptr<Expression> embeddedExpression =
+                expressionParser.parseExpression();
+
+            if (!expressionParser.isAtEnd()) {
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
+                    "Unexpected token in string interpolation: " +
+                    expressionParser.current().text
+                );
+            }
+
+            if (embeddedExpression == nullptr) {
+                throw CompilerError(
+                    DiagnosticKind::InvalidLiteral,
+                    current().line,
+                    current().column,
+                    "String interpolation requires an expression"
+                );
+            }
+
+            InterpolatedStringPart part;
+            part.expression =
+                std::move(embeddedExpression);
+
+            interpolated->parts.push_back(
+                std::move(part)
+            );
+
+            i = expressionEnd + 1;
         }
 
-        string->value = std::move(decoded);
+        flushLiteral();
 
-        expression = std::move(string);
+        if (hasInterpolation) {
+            expression = std::move(interpolated);
+        }
+        else {
+            if (!interpolated->parts.empty()) {
+                string->value =
+                    std::move(
+                        interpolated->parts.front().text
+                    );
+            }
+
+            expression = std::move(string);
+        }
     }
     else if (
         check(TokenKind::CharLiteral)

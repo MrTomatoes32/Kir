@@ -688,6 +688,10 @@ private:
         const StringLiteral& expression
     );
 
+    std::uint8_t generateInterpolatedString(
+        const InterpolatedString& expression
+    );
+
     std::uint8_t generateCharLiteral(
         const CharLiteral& expression
     );
