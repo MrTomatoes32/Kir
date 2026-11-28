@@ -1,6 +1,8 @@
 pkg kir.toml
 
 imp "kir/toml/tomlerror"
+imp "kir/io/println"
+imp "kir/lang/types"
 
 pub enum TomlValueKind {
     String,
@@ -101,17 +103,19 @@ pub class TomlValue {
         return this.rawValue
     }
 
-    pub fun size(): int {
-        if this.kind == TomlValueKind.Array {
-            return this.arrayValues.length
-        }
+pub fun size(): int {
+    println("[SIZE DEBUG] keys: " + intToString(this.tableKeys.length))
 
-        if this.kind == TomlValueKind.Table {
-            return this.tableKeys.length
-        }
-
-        throw new TomlError("TOML value is not an array or table", 0, 0)
+    if this.kind == TomlValueKind.Array {
+        println("[SIZE DEBUG] Array comparison: TRUE")
     }
+
+    if this.kind == TomlValueKind.Table {
+        println("[SIZE DEBUG] Table comparison: TRUE")
+    }
+
+    return this.tableKeys.length
+}
 
     pub fun isEmpty(): bool {
         return this.size() == 0
@@ -194,38 +198,50 @@ pub class TomlValue {
         return false
     }
 
-    pub fun put(key: string, value: TomlValue) {
-        if !this.isTable() {
-            throw new TomlError("TOML value is not a table", 0, 0)
-        }
-
-        let i: int = 0
-        while i < this.tableKeys.length {
-            if this.tableKeys[i] == key {
-                this.tableValues[i] = value
-                return
-            }
-            i += 1
-        }
-
-        let newKeys: string[] = new string[this.tableKeys.length + 1]
-        let newValues: TomlValue[] = new TomlValue[this.tableValues.length + 1]
-
-        i = 0
-        while i < this.tableKeys.length {
-            newKeys[i] = this.tableKeys[i]
-            newValues[i] = this.tableValues[i]
-            i += 1
-        }
-
-        newKeys[i] = key
-        newValues[i] = value
-
-        this.tableKeys = newKeys
-        this.tableValues = newValues
+pub fun put(key: string, value: TomlValue) {
+    if !this.isTable() {
+        throw new TomlError("TOML value is not a table", 0, 0)
     }
 
-    # Inserts a new key without replacing an existing value.
+    println("[VALUE DEBUG] put entered")
+    println("[VALUE DEBUG] keys before: " + intToString(this.tableKeys.length))
+    println("[VALUE DEBUG] values before: " + intToString(this.tableValues.length))
+
+    let i: int = 0
+
+    while i < this.tableKeys.length {
+        if this.tableKeys[i] == key {
+            this.tableValues[i] = value
+            return
+        }
+
+        i += 1
+    }
+
+    let newKeys: string[] = new string[this.tableKeys.length + 1]
+    let newValues: TomlValue[] = new TomlValue[this.tableValues.length + 1]
+
+    i = 0
+
+    while i < this.tableKeys.length {
+        newKeys[i] = this.tableKeys[i]
+        newValues[i] = this.tableValues[i]
+        i += 1
+    }
+
+    newKeys[i] = key
+    newValues[i] = value
+
+    println("[VALUE DEBUG] new keys length: " + intToString(newKeys.length))
+    println("[VALUE DEBUG] new values length: " + intToString(newValues.length))
+
+    this.tableKeys = newKeys
+    this.tableValues = newValues
+
+    println("[VALUE DEBUG] keys after: " + intToString(this.tableKeys.length))
+    println("[VALUE DEBUG] values after: " + intToString(this.tableValues.length))
+}
+
     pub fun putUnique(key: string, value: TomlValue) {
         if this.containsKey(key) {
             throw new TomlError("Duplicate TOML key: " + key, 0, 0)

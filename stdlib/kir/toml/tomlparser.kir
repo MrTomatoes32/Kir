@@ -5,6 +5,7 @@ imp "kir/lang/types"
 imp "kir/os/date"
 imp "kir/toml/tomlvalue"
 imp "kir/toml/tomlerror"
+imp "kir/io/println"
 
 pub class TomlParser {
     let source: string
@@ -26,8 +27,29 @@ pub class TomlParser {
     }
 
     pub fun parse(): TomlValue {
+        println("[TOML DEBUG] parse started")
+
+        println(
+            "[TOML DEBUG] initial root size: " +
+            intToString(this.root.size())
+        )
+
+        println(
+            "[TOML DEBUG] initial currentTable size: " +
+            intToString(this.currentTable.size())
+        )
+
         while !this.isEnd() {
             this.skipWhitespace()
+
+            while !this.isEnd() {
+                if this.peek() == "\n" || this.peek() == "\r" {
+                    this.consumeNewline()
+                    this.skipWhitespace()
+                } else {
+                    break
+                }
+            }
 
             if this.isEnd() {
                 break
@@ -36,28 +58,73 @@ pub class TomlParser {
             let c = this.peek()
 
             if c == "#" {
+                println("[TOML DEBUG] comment")
                 this.skipComment()
+                this.consumeNewline()
                 continue
             }
 
             if c == "[" {
+                println("[TOML DEBUG] table header")
                 this.parseTableHeader()
+                println("[TOML DEBUG] table header completed")
+
+                println(
+                    "[TOML DEBUG] root size after header: " +
+                    intToString(this.root.size())
+                )
+
+                println(
+                    "[TOML DEBUG] currentTable size after header: " +
+                    intToString(this.currentTable.size())
+                )
+
+                this.skipWhitespace()
+
+                if this.peek() == "#" {
+                    this.skipComment()
+                }
+
+                if !this.isEnd() &&
+                    this.peek() != "\n" &&
+                    this.peek() != "\r" {
+                    this.fail("Expected end of line after table header")
+                }
+
+                this.consumeNewline()
                 continue
             }
 
+            println("[TOML DEBUG] parsing key-value")
             this.parseKeyValue()
+            println("[TOML DEBUG] key-value completed")
+
             this.skipWhitespace()
 
             if this.peek() == "#" {
                 this.skipComment()
             }
 
-            if !this.isEnd() && this.peek() != "\n" {
+            if !this.isEnd() &&
+                this.peek() != "\n" &&
+                this.peek() != "\r" {
                 this.fail("Expected end of line")
             }
 
             this.consumeNewline()
         }
+
+        println("[TOML DEBUG] parse completed")
+
+        println(
+            "[TOML DEBUG] final root size: " +
+            intToString(this.root.size())
+        )
+
+        println(
+            "[TOML DEBUG] final currentTable size: " +
+            intToString(this.currentTable.size())
+        )
 
         return this.root
     }
@@ -103,6 +170,10 @@ pub class TomlParser {
     }
 
     fun fail(message: string) {
+        println("[TOML DEBUG] ERROR: " + message)
+        println("[TOML DEBUG] line: " + intToString(this.line))
+        println("[TOML DEBUG] column: " + intToString(this.column))
+
         throw new TomlError(message, this.line, this.column)
     }
 
@@ -141,6 +212,8 @@ pub class TomlParser {
     }
 
     fun parseKeyValue() {
+        println("[TOML DEBUG] parseKeyValue entered")
+
         let key = this.parseKeyPath()
 
         this.skipWhitespace()
@@ -153,7 +226,12 @@ pub class TomlParser {
 
         let value = this.parseValue()
 
+        println("[TOML DEBUG] value parsed")
+        println("[TOML DEBUG] resolving target table")
+
         let target = this.resolveTablePath(key, false)
+
+        println("[TOML DEBUG] target table resolved")
 
         let finalKey = key[key.length - 1]
 
@@ -161,10 +239,44 @@ pub class TomlParser {
             this.fail("Duplicate key: " + finalKey)
         }
 
+        println(
+            "[TOML DEBUG] target size before insertion: " +
+            intToString(target.size())
+        )
+
+        println(
+            "[TOML DEBUG] root size before insertion: " +
+            intToString(this.root.size())
+        )
+
+        println(
+            "[TOML DEBUG] currentTable size before insertion: " +
+            intToString(this.currentTable.size())
+        )
+
         target.putUnique(finalKey, value)
+
+        println("[TOML DEBUG] key inserted: " + finalKey)
+
+        println(
+            "[TOML DEBUG] target size after insertion: " +
+            intToString(target.size())
+        )
+
+        println(
+            "[TOML DEBUG] currentTable size after insertion: " +
+            intToString(this.currentTable.size())
+        )
+
+        println(
+            "[TOML DEBUG] root size after insertion: " +
+            intToString(this.root.size())
+        )
     }
 
     fun parseKeyPath(): string[] {
+        println("[TOML DEBUG] parseKeyPath entered")
+
         let keys: string[] = new string[0]
 
         while true {
@@ -174,11 +286,11 @@ pub class TomlParser {
 
             let next: string[] = new string[keys.length + 1]
 
-            let i: size = 0si
+            let i: int = 0
 
             while i < keys.length {
                 next[i] = keys[i]
-                i += 1si
+                i += 1
             }
 
             next[i] = key
@@ -193,6 +305,7 @@ pub class TomlParser {
             this.advance()
         }
 
+        println("[TOML DEBUG] key path completed")
         return keys
     }
 
@@ -213,6 +326,7 @@ pub class TomlParser {
                 c == "\t" ||
                 c == "." ||
                 c == "=" ||
+                c == "]" ||
                 c == "\n" ||
                 c == "\r"
             ) {
@@ -230,25 +344,26 @@ pub class TomlParser {
             this.fail("Expected key")
         }
 
+        println("[TOML DEBUG] key parsed: " + result)
         return result
     }
 
     fun isBareKeyCharacter(c: string): bool {
-        return (
-            (c >= "a" && c <= "z") ||
-            (c >= "A" && c <= "Z") ||
-            (c >= "0" && c <= "9") ||
-            c == "_" ||
-            c == "-"
-        )
+        let allowed: string =
+            "abcdefghijklmnopqrstuvwxyz" +
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+            "0123456789_-"
+
+        return stringContains(allowed, c)
     }
 
     fun resolveTablePath(path: string[], create: bool): TomlValue {
+        println("[TOML DEBUG] resolveTablePath entered")
+
         let table = this.currentTable
+        let i: int = 0
 
-        let i: size = 0si
-
-        while i < path.length - 1si {
+        while i < path.length - 1 {
             let key = path[i]
 
             if !table.containsKey(key) {
@@ -269,13 +384,15 @@ pub class TomlParser {
                 table = child
             }
 
-            i += 1si
+            i += 1
         }
 
         return table
     }
 
     fun parseTableHeader() {
+        println("[TOML DEBUG] parseTableHeader entered")
+
         this.advance()
 
         let arrayTable = false
@@ -302,7 +419,7 @@ pub class TomlParser {
         }
 
         let table = this.root
-        let i: size = 0si
+        let i: int = 0
 
         while i < path.length {
             let key = path[i]
@@ -310,7 +427,7 @@ pub class TomlParser {
             if !table.containsKey(key) {
                 let child = tomlTable()
 
-                if i == path.length - 1si {
+                if i == path.length - 1 {
                     child.markExplicit()
                 }
 
@@ -324,7 +441,7 @@ pub class TomlParser {
                 }
 
                 if child.isArray() {
-                    if !arrayTable && i == path.length - 1si {
+                    if !arrayTable && i == path.length - 1 {
                         this.fail("Invalid table declaration")
                     }
 
@@ -336,7 +453,7 @@ pub class TomlParser {
 
                     table = last
                 } else {
-                    if i == path.length - 1si {
+                    if i == path.length - 1 {
                         if child.tableExplicit {
                             this.fail("Table already declared")
                         }
@@ -352,7 +469,7 @@ pub class TomlParser {
                 }
             }
 
-            i += 1si
+            i += 1
         }
 
         if arrayTable {
@@ -390,13 +507,30 @@ pub class TomlParser {
         } else {
             this.currentTable = table
         }
+
+        println("[TOML DEBUG] table header processed")
+
+        println(
+            "[TOML DEBUG] root size inside header: " +
+            intToString(this.root.size())
+        )
+
+        println(
+            "[TOML DEBUG] currentTable size inside header: " +
+            intToString(this.currentTable.size())
+        )
+
+        println(
+            "[TOML DEBUG] selected table size inside header: " +
+            intToString(table.size())
+        )
     }
 
     fun resolveHeaderParent(path: string[]): TomlValue {
         let table = this.root
-        let i: size = 0si
+        let i: int = 0
 
-        while i < path.length - 1si {
+        while i < path.length - 1 {
             let key = path[i]
 
             if !table.containsKey(key) {
@@ -414,7 +548,7 @@ pub class TomlParser {
             }
 
             table = child
-            i += 1si
+            i += 1
         }
 
         return table
@@ -430,11 +564,11 @@ pub class TomlParser {
 
             let next: string[] = new string[keys.length + 1]
 
-            let i: size = 0si
+            let i: int = 0
 
             while i < keys.length {
                 next[i] = keys[i]
-                i += 1si
+                i += 1
             }
 
             next[i] = key
@@ -453,6 +587,8 @@ pub class TomlParser {
     }
 
     fun parseValue(): TomlValue {
+        println("[TOML DEBUG] parseValue entered")
+
         let c = this.peek()
 
         if c == "\"" || c == "'" {
@@ -471,6 +607,8 @@ pub class TomlParser {
     }
 
     fun parseString(): string {
+        println("[TOML DEBUG] parseString entered")
+
         let quote = this.advance()
 
         let multiline = false
@@ -541,6 +679,8 @@ pub class TomlParser {
     }
 
     fun parseArray(): TomlValue {
+        println("[TOML DEBUG] parseArray entered")
+
         this.advance()
 
         let result = tomlArray()
@@ -593,6 +733,8 @@ pub class TomlParser {
     }
 
     fun parseInlineTable(): TomlValue {
+        println("[TOML DEBUG] parseInlineTable entered")
+
         this.advance()
 
         let result = tomlTable()
@@ -648,9 +790,9 @@ pub class TomlParser {
 
     fun resolveInlinePath(root: TomlValue, path: string[]): TomlValue {
         let table = root
-        let i: size = 0si
+        let i: int = 0
 
-        while i < path.length - 1si {
+        while i < path.length - 1 {
             let key = path[i]
 
             if !table.containsKey(key) {
@@ -667,13 +809,15 @@ pub class TomlParser {
                 table = child
             }
 
-            i += 1si
+            i += 1
         }
 
         return table
     }
 
     fun parseBareValue(): TomlValue {
+        println("[TOML DEBUG] parseBareValue entered")
+
         let token = ""
 
         while !this.isEnd() {
@@ -695,6 +839,8 @@ pub class TomlParser {
             token = token + this.advance()
         }
 
+        println("[TOML DEBUG] token: " + token)
+
         if token == "true" {
             return tomlBoolean(true)
         }
@@ -710,10 +856,12 @@ pub class TomlParser {
         let normalized = this.removeUnderscores(token)
 
         if this.isIntegerToken(token) {
+            println("[TOML DEBUG] integer detected")
             return tomlInteger(longParse(normalized))
         }
 
         if this.isFloatToken(token) {
+            println("[TOML DEBUG] float detected")
             return tomlFloat(floatParse(normalized))
         }
 
@@ -758,7 +906,8 @@ pub class TomlParser {
 
         let start: int = 0
 
-        if stringStartsWith(value, "+") || stringStartsWith(value, "-") {
+        if stringStartsWith(value, "+") ||
+            stringStartsWith(value, "-") {
             start = 1
         }
 
@@ -766,12 +915,13 @@ pub class TomlParser {
             return false
         }
 
+        let digits: string = "0123456789"
         let i: int = start
 
         while i < valueLength {
             let c = stringSubstring(value, i, 1)
 
-            if c < "0" || c > "9" {
+            if !stringContains(digits, c) {
                 return false
             }
 
@@ -839,6 +989,18 @@ pub class TomlParser {
 }
 
 pub fun tomlParse(source: string): TomlValue {
+    println("[TOML DEBUG] creating parser")
+
     let parser = new TomlParser(source)
-    return parser.parse()
+
+    println("[TOML DEBUG] calling parser.parse")
+
+    let result = parser.parse()
+
+    println(
+        "[TOML DEBUG] tomlParse result size: " +
+        intToString(result.size())
+    )
+
+    return result
 }

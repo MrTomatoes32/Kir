@@ -10846,38 +10846,25 @@ bool TypeChecker::canAccessEnum(
     const std::string& declarationModule,
     const EnumDeclaration* declarationEnum
 ) const {
-    if (declarationEnum != nullptr) {
-        if (
-            visibility ==
-            Visibility::Public
-        ) {
-            return true;
-        }
-
-        return (
-            currentEnum ==
-            declarationEnum
-        );
-    }
-
     if (
-        declarationPackage ==
-        currentPackageName
+        visibility ==
+        Visibility::Public
     ) {
         return true;
     }
 
     if (
-        visibility != Visibility::Public
+        declarationEnum != nullptr &&
+        currentEnum == declarationEnum
     ) {
-        return false;
+        return true;
     }
 
-    return (
-        !declarationModule.empty() &&
-        currentImports.find(
-            declarationModule
-        ) != currentImports.end()
+    return canAccess(
+        visibility,
+        declarationPackage,
+        declarationModule,
+        nullptr
     );
 }
 
