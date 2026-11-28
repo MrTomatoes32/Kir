@@ -25,6 +25,7 @@ fun tomlSerializeTable(
     let output: string = ""
     let i: int = 0
 
+    # Serialize scalar values and arrays first.
     while i < table.size() {
         let key: string = table.keyAt(i)
         let value: TomlValue = table.valueAt(i)
@@ -42,6 +43,7 @@ fun tomlSerializeTable(
         i += 1
     }
 
+    # Serialize nested tables.
     i = 0
 
     while i < table.size() {
@@ -74,6 +76,7 @@ fun tomlSerializeTable(
         i += 1
     }
 
+    # Serialize arrays of tables.
     i = 0
 
     while i < table.size() {
@@ -174,7 +177,7 @@ fun tomlSerializeArray(value: TomlValue): string {
 }
 
 fun tomlSerializeInlineTable(value: TomlValue): string {
-    let output: string = "{{"
+    let output: string = "{"
     let i: int = 0
 
     while i < value.size() {
@@ -190,7 +193,7 @@ fun tomlSerializeInlineTable(value: TomlValue): string {
         i += 1
     }
 
-    return output + "}}"
+    return output + "}"
 }
 
 fun tomlIsArrayOfTables(value: TomlValue): bool {
@@ -234,8 +237,9 @@ fun tomlFormatKey(key: string): string {
     let allowed: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 
     let i: size = 0
+    let length: size = stringGraphemeLength(key)
 
-    while i < stringLength(key) {
+    while i < length {
         let current: string = stringGraphemeAt(key, i)
 
         if !stringContains(allowed, current) {
@@ -251,8 +255,9 @@ fun tomlFormatKey(key: string): string {
 fun tomlQuoteString(value: string): string {
     let output: string = "\""
     let i: size = 0
+    let length: size = stringGraphemeLength(value)
 
-    while i < stringGraphemeLength(value) {
+    while i < length {
         let current: string = stringGraphemeAt(value, i)
 
         if current == "\"" {

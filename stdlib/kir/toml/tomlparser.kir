@@ -8,7 +8,7 @@ imp "kir/toml/tomlerror"
 
 pub class TomlParser {
     let source: string
-    let position: size
+    let position: int
     let line: int
     let column: int
 
@@ -17,7 +17,7 @@ pub class TomlParser {
 
     TomlParser(source: string) {
         this.source = source
-        this.position = 0si
+        this.position = 0
         this.line = 1
         this.column = 1
 
@@ -71,17 +71,17 @@ pub class TomlParser {
             return ""
         }
 
-        return stringSubstring(this.source, this.position, 1si)
+        return stringSubstring(this.source, this.position, 1)
     }
 
-    fun peekAt(offset: size): string {
-        let index = this.position + offset
+    fun peekAt(offset: int): string {
+        let index: int = this.position + offset
 
         if index >= stringLength(this.source) {
             return ""
         }
 
-        return stringSubstring(this.source, index, 1si)
+        return stringSubstring(this.source, index, 1)
     }
 
     fun advance(): string {
@@ -90,7 +90,7 @@ pub class TomlParser {
         }
 
         let c = this.peek()
-        this.position += 1si
+        this.position += 1
 
         if c == "\n" {
             this.line += 1
@@ -226,7 +226,7 @@ pub class TomlParser {
             result = result + this.advance()
         }
 
-        if stringLength(result) == 0si {
+        if stringLength(result) == 0 {
             this.fail("Expected key")
         }
 
@@ -475,7 +475,7 @@ pub class TomlParser {
 
         let multiline = false
 
-        if this.peek() == quote && this.peekAt(1si) == quote {
+        if this.peek() == quote && this.peekAt(1) == quote {
             this.advance()
             this.advance()
             multiline = true
@@ -495,7 +495,7 @@ pub class TomlParser {
                     return result
                 }
 
-                if this.peek() == quote && this.peekAt(1si) == quote {
+                if this.peek() == quote && this.peekAt(1) == quote {
                     this.advance()
                     this.advance()
                     return result
@@ -723,26 +723,26 @@ pub class TomlParser {
 
     fun removeUnderscores(value: string): string {
         let result = ""
-        let i: size = 0si
-        let valueLength: size = stringLength(value)
+        let i: int = 0
+        let valueLength: int = stringLength(value)
 
         while i < valueLength {
-            let c = stringSubstring(value, i, 1si)
+            let c = stringSubstring(value, i, 1)
 
             if c != "_" {
                 result = result + c
             }
 
-            i += 1si
+            i += 1
         }
 
         return result
     }
 
     fun isIntegerToken(value: string): bool {
-        let valueLength: size = stringLength(value)
+        let valueLength: int = stringLength(value)
 
-        if valueLength == 0si {
+        if valueLength == 0 {
             return false
         }
 
@@ -756,26 +756,26 @@ pub class TomlParser {
             return true
         }
 
-        let start: size = 0si
+        let start: int = 0
 
         if stringStartsWith(value, "+") || stringStartsWith(value, "-") {
-            start = 1si
+            start = 1
         }
 
         if start >= valueLength {
             return false
         }
 
-        let i: size = start
+        let i: int = start
 
         while i < valueLength {
-            let c = stringSubstring(value, i, 1si)
+            let c = stringSubstring(value, i, 1)
 
             if c < "0" || c > "9" {
                 return false
             }
 
-            i += 1si
+            i += 1
         }
 
         return true
@@ -794,23 +794,23 @@ pub class TomlParser {
     }
 
     fun isDateToken(value: string): bool {
-        return stringLength(value) >= 10si &&
-            stringSubstring(value, 4si, 1si) == "-" &&
-            stringSubstring(value, 7si, 1si) == "-"
+        return stringLength(value) >= 10 &&
+            stringSubstring(value, 4, 1) == "-" &&
+            stringSubstring(value, 7, 1) == "-"
     }
 
     fun parseDateToken(value: string): TomlValue {
-        let year = intParse(stringSubstring(value, 0si, 4si))
-        let month = intParse(stringSubstring(value, 5si, 2si))
-        let day = intParse(stringSubstring(value, 8si, 2si))
+        let year = intParse(stringSubstring(value, 0, 4))
+        let month = intParse(stringSubstring(value, 5, 2))
+        let day = intParse(stringSubstring(value, 8, 2))
 
         if !isValidDate(year, month, day) {
             this.fail("Invalid TOML calendar date")
         }
 
-        let valueLength: size = stringLength(value)
+        let valueLength: int = stringLength(value)
 
-        if valueLength == 10si {
+        if valueLength == 10 {
             return tomlLocalDate(value)
         }
 
@@ -820,8 +820,8 @@ pub class TomlParser {
 
             let timePart = stringSubstring(
                 value,
-                11si,
-                valueLength - 11si
+                11,
+                valueLength - 11
             )
 
             if stringContains(timePart, "Z") ||

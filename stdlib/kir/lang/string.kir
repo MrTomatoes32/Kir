@@ -6,7 +6,7 @@ pub extern fun stringContains(value: string, search: string): bool
 pub extern fun stringStartsWith(value: string, prefix: string): bool
 pub extern fun stringEndsWith(value: string, suffix: string): bool
 pub extern fun stringIndexOf(value: string, search: string): int
-pub extern fun stringSubstring(value: string, start: size, length: size): string
+pub extern fun stringSubstring(value: string, start: int, length: int): string
 pub extern fun stringConcat(left: string, right: string): string
 pub extern fun stringToUpper(value: string): string
 pub extern fun stringToLower(value: string): string
@@ -47,8 +47,8 @@ pub fun indexOf(value: string, search: string): int {
 
 pub fun substring(
     value: string,
-    start: size,
-    length: size
+    start: int,
+    length: int
 ): string {
     return stringSubstring(
         value,

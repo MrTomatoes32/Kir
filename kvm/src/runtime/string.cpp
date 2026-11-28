@@ -905,20 +905,28 @@ void registerRuntimeString(Runtime& runtime) {
         "stringSubstring",
         [](VM&, const std::vector<RegisterValue>& arguments)
             -> RegisterValue {
+            const auto start =
+                std::get<std::int32_t>(
+                    arguments.at(1)
+                );
+
+            const auto length =
+                std::get<std::int32_t>(
+                    arguments.at(2)
+                );
+
+            if (start < 0 || length < 0) {
+                throw std::runtime_error(
+                    "String substring indices cannot be negative"
+                );
+            }
+
             return utf8Substring(
                 std::get<std::string>(
                     arguments.at(0)
                 ),
-                static_cast<std::size_t>(
-                    std::get<KirSize>(
-                        arguments.at(1)
-                    ).value
-                ),
-                static_cast<std::size_t>(
-                    std::get<KirSize>(
-                        arguments.at(2)
-                    ).value
-                )
+                static_cast<std::size_t>(start),
+                static_cast<std::size_t>(length)
             );
         }
     );
