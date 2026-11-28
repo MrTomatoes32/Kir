@@ -482,8 +482,8 @@ void BytecodeGenerator::generateAssignment(
 
                 bytecode.instructions.push_back({
                     OpCode::STORE_GLOBAL,
-                    valueRegister,
                     0,
+                    valueRegister,
                     0,
                     resolvedGlobalIndex
                 });
@@ -522,8 +522,8 @@ void BytecodeGenerator::generateAssignment(
 
             bytecode.instructions.push_back({
                 OpCode::STORE_GLOBAL,
-                destination,
                 0,
+                destination,
                 0,
                 resolvedGlobalIndex
             });

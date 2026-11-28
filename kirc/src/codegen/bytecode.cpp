@@ -3352,8 +3352,8 @@ void BytecodeGenerator::generateModule(
 
                 bytecode.instructions.push_back({
                     OpCode::STORE_GLOBAL,
-                    objectRegister,
                     0,
+                    objectRegister,
                     0,
                     globalIt->second
                 });
