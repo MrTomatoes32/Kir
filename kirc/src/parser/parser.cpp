@@ -1746,26 +1746,10 @@ Parser::parsePrimary() {
             i < value.size();
         ) {
             if (
-                value[i] == '{' &&
-                i + 1 < value.size() &&
-                value[i + 1] == '{'
+                value[i] != '%' ||
+                i + 1 >= value.size() ||
+                value[i + 1] != '{'
             ) {
-                literal += '{';
-                i += 2;
-                continue;
-            }
-
-            if (value[i] != '{') {
-                if (
-                    value[i] == '}' &&
-                    i + 1 < value.size() &&
-                    value[i + 1] == '}'
-                ) {
-                    literal += '}';
-                    i += 2;
-                    continue;
-                }
-
                 literal += value[i++];
                 continue;
             }
@@ -1773,7 +1757,7 @@ Parser::parsePrimary() {
             hasInterpolation = true;
             flushLiteral();
 
-            const std::size_t expressionStart = i + 1;
+            const std::size_t expressionStart = i + 2;
             std::size_t expressionEnd = expressionStart;
             std::size_t braceDepth = 1;
 
@@ -1810,7 +1794,7 @@ Parser::parsePrimary() {
                         if (quote == '\0') {
                             if (slashCount % 4 == 1) {
                                 quote = escapedQuote;
-                                quoteDelimiterSize = 1;
+                        quoteDelimiterSize = 1;
                             }
                         }
                         else if (quote == escapedQuote) {
@@ -1818,7 +1802,7 @@ Parser::parsePrimary() {
                                 ((slashCount - 1) / 2) % 2 == 0
                             ) {
                                 quote = '\0';
-                                quoteDelimiterSize = 1;
+                        quoteDelimiterSize = 1;
                             }
                         }
 
@@ -1837,8 +1821,8 @@ Parser::parsePrimary() {
                             quoteDelimiterSize == 1 ||
                             (
                                 expressionEnd + 2 < value.size() &&
-                                value[expressionEnd + 1] == quote &&
-                                value[expressionEnd + 2] == quote
+                        value[expressionEnd + 1] == quote &&
+                        value[expressionEnd + 2] == quote
                             )
                         )
                     ) {

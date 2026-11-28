@@ -771,15 +771,24 @@ void registerRuntimeString(Runtime& runtime) {
         "stringLength",
         [](VM&, const std::vector<RegisterValue>& arguments)
             -> RegisterValue {
-            return KirSize{
-                static_cast<std::intptr_t>(
-                    utf8Length(
-                        std::get<std::string>(
-                            arguments.at(0)
-                        )
+            const std::size_t length =
+                utf8Length(
+                    std::get<std::string>(
+                        arguments.at(0)
                     )
+                );
+
+            if (
+                length > static_cast<std::size_t>(
+                    std::numeric_limits<std::int32_t>::max()
                 )
-            };
+            ) {
+                throw std::runtime_error(
+                    "stringLength result exceeds int range"
+                );
+            }
+
+            return static_cast<std::int32_t>(length);
         }
     );
 

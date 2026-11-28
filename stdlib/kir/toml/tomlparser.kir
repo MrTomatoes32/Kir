@@ -8,7 +8,7 @@ imp "kir/toml/tomlerror"
 
 pub class TomlParser {
     let source: string
-    let position: int
+    let position: size
     let line: int
     let column: int
 
@@ -17,7 +17,7 @@ pub class TomlParser {
 
     TomlParser(source: string) {
         this.source = source
-        this.position = 0
+        this.position = 0si
         this.line = 1
         this.column = 1
 
@@ -63,7 +63,7 @@ pub class TomlParser {
     }
 
     fun isEnd(): bool {
-        return this.position >= this.source.length()
+        return this.position >= stringLength(this.source)
     }
 
     fun peek(): string {
@@ -71,17 +71,17 @@ pub class TomlParser {
             return ""
         }
 
-        return this.source.substring(this.position, 1)
+        return stringSubstring(this.source, this.position, 1si)
     }
 
-    fun peekAt(offset: int): string {
+    fun peekAt(offset: size): string {
         let index = this.position + offset
 
-        if index < 0 || index >= this.source.length() {
+        if index >= stringLength(this.source) {
             return ""
         }
 
-        return this.source.substring(index, 1)
+        return stringSubstring(this.source, index, 1si)
     }
 
     fun advance(): string {
@@ -90,7 +90,7 @@ pub class TomlParser {
         }
 
         let c = this.peek()
-        this.position += 1
+        this.position += 1si
 
         if c == "\n" {
             this.line += 1
@@ -127,9 +127,11 @@ pub class TomlParser {
     fun consumeNewline() {
         if this.peek() == "\r" {
             this.advance()
+
             if this.peek() == "\n" {
                 this.advance()
             }
+
             return
         }
 
@@ -172,10 +174,11 @@ pub class TomlParser {
 
             let next: string[] = new string[keys.length + 1]
 
-            let i: int = 0
+            let i: size = 0si
+
             while i < keys.length {
                 next[i] = keys[i]
-                i += 1
+                i += 1si
             }
 
             next[i] = key
@@ -220,10 +223,10 @@ pub class TomlParser {
                 this.fail("Invalid bare key character")
             }
 
-            result += this.advance()
+            result = result + this.advance()
         }
 
-        if result.length() == 0 {
+        if stringLength(result) == 0si {
             this.fail("Expected key")
         }
 
@@ -243,21 +246,15 @@ pub class TomlParser {
     fun resolveTablePath(path: string[], create: bool): TomlValue {
         let table = this.currentTable
 
-        let i: int = 0
+        let i: size = 0si
 
-        while i < path.length - 1 {
+        while i < path.length - 1si {
             let key = path[i]
 
             if !table.containsKey(key) {
-                if !create {
-                    let child = tomlTable()
-                    table.putUnique(key, child)
-                    table = child
-                } else {
-                    let child = tomlTable()
-                    table.putUnique(key, child)
-                    table = child
-                }
+                let child = tomlTable()
+                table.putUnique(key, child)
+                table = child
             } else {
                 let child = table.get(key)
 
@@ -272,7 +269,7 @@ pub class TomlParser {
                 table = child
             }
 
-            i += 1
+            i += 1si
         }
 
         return table
@@ -305,7 +302,7 @@ pub class TomlParser {
         }
 
         let table = this.root
-        let i: int = 0
+        let i: size = 0si
 
         while i < path.length {
             let key = path[i]
@@ -313,7 +310,7 @@ pub class TomlParser {
             if !table.containsKey(key) {
                 let child = tomlTable()
 
-                if i == path.length - 1 {
+                if i == path.length - 1si {
                     child.markExplicit()
                 }
 
@@ -327,7 +324,7 @@ pub class TomlParser {
                 }
 
                 if child.isArray() {
-                    if !arrayTable && i == path.length - 1 {
+                    if !arrayTable && i == path.length - 1si {
                         this.fail("Invalid table declaration")
                     }
 
@@ -339,7 +336,7 @@ pub class TomlParser {
 
                     table = last
                 } else {
-                    if i == path.length - 1 {
+                    if i == path.length - 1si {
                         if child.tableExplicit {
                             this.fail("Table already declared")
                         }
@@ -355,7 +352,7 @@ pub class TomlParser {
                 }
             }
 
-            i += 1
+            i += 1si
         }
 
         if arrayTable {
@@ -370,9 +367,11 @@ pub class TomlParser {
             if !parent.containsKey(key) {
                 let values = tomlArray()
                 let item = tomlTable()
+
                 item.markExplicit()
                 values.append(item)
                 parent.putUnique(key, values)
+
                 this.currentTable = item
             } else {
                 let values = parent.get(key)
@@ -382,8 +381,10 @@ pub class TomlParser {
                 }
 
                 let item = tomlTable()
+
                 item.markExplicit()
                 values.append(item)
+
                 this.currentTable = item
             }
         } else {
@@ -393,9 +394,9 @@ pub class TomlParser {
 
     fun resolveHeaderParent(path: string[]): TomlValue {
         let table = this.root
-        let i: int = 0
+        let i: size = 0si
 
-        while i < path.length - 1 {
+        while i < path.length - 1si {
             let key = path[i]
 
             if !table.containsKey(key) {
@@ -413,7 +414,7 @@ pub class TomlParser {
             }
 
             table = child
-            i += 1
+            i += 1si
         }
 
         return table
@@ -429,10 +430,11 @@ pub class TomlParser {
 
             let next: string[] = new string[keys.length + 1]
 
-            let i: int = 0
+            let i: size = 0si
+
             while i < keys.length {
                 next[i] = keys[i]
-                i += 1
+                i += 1si
             }
 
             next[i] = key
@@ -461,7 +463,7 @@ pub class TomlParser {
             return this.parseArray()
         }
 
-        if c == "{{" {
+        if c == "{" {
             return this.parseInlineTable()
         }
 
@@ -473,7 +475,7 @@ pub class TomlParser {
 
         let multiline = false
 
-        if this.peek() == quote && this.peekAt(1) == quote {
+        if this.peek() == quote && this.peekAt(1si) == quote {
             this.advance()
             this.advance()
             multiline = true
@@ -493,13 +495,13 @@ pub class TomlParser {
                     return result
                 }
 
-                if this.peek() == quote && this.peekAt(1) == quote {
+                if this.peek() == quote && this.peekAt(1si) == quote {
                     this.advance()
                     this.advance()
                     return result
                 }
 
-                result += c
+                result = result + c
                 continue
             }
 
@@ -507,19 +509,19 @@ pub class TomlParser {
                 let escaped = this.advance()
 
                 if escaped == "b" {
-                    result += "\b"
+                    result = result + "\b"
                 } else if escaped == "t" {
-                    result += "\t"
+                    result = result + "\t"
                 } else if escaped == "n" {
-                    result += "\n"
+                    result = result + "\n"
                 } else if escaped == "f" {
-                    result += "\f"
+                    result = result + "\f"
                 } else if escaped == "r" {
-                    result += "\r"
+                    result = result + "\r"
                 } else if escaped == "\"" {
-                    result += "\""
+                    result = result + "\""
                 } else if escaped == "\\" {
-                    result += "\\"
+                    result = result + "\\"
                 } else {
                     this.fail("Invalid string escape")
                 }
@@ -531,7 +533,7 @@ pub class TomlParser {
                 this.fail("Newline in single-line string")
             }
 
-            result += c
+            result = result + c
         }
 
         this.fail("Unterminated string")
@@ -646,9 +648,9 @@ pub class TomlParser {
 
     fun resolveInlinePath(root: TomlValue, path: string[]): TomlValue {
         let table = root
-        let i: int = 0
+        let i: size = 0si
 
-        while i < path.length - 1 {
+        while i < path.length - 1si {
             let key = path[i]
 
             if !table.containsKey(key) {
@@ -665,7 +667,7 @@ pub class TomlParser {
                 table = child
             }
 
-            i += 1
+            i += 1si
         }
 
         return table
@@ -690,7 +692,7 @@ pub class TomlParser {
                 break
             }
 
-            token += this.advance()
+            token = token + this.advance()
         }
 
         if token == "true" {
@@ -708,7 +710,7 @@ pub class TomlParser {
         let normalized = this.removeUnderscores(token)
 
         if this.isIntegerToken(token) {
-            return tomlInteger(intParse(normalized))
+            return tomlInteger(longParse(normalized))
         }
 
         if this.isFloatToken(token) {
@@ -721,23 +723,26 @@ pub class TomlParser {
 
     fun removeUnderscores(value: string): string {
         let result = ""
-        let i: int = 0
+        let i: size = 0si
+        let valueLength: size = stringLength(value)
 
-        while i < value.length() {
-            let c = value.substring(i, 1)
+        while i < valueLength {
+            let c = stringSubstring(value, i, 1si)
 
             if c != "_" {
-                result += c
+                result = result + c
             }
 
-            i += 1
+            i += 1si
         }
 
         return result
     }
 
     fun isIntegerToken(value: string): bool {
-        if value.length() == 0 {
+        let valueLength: size = stringLength(value)
+
+        if valueLength == 0si {
             return false
         }
 
@@ -745,32 +750,32 @@ pub class TomlParser {
             return true
         }
 
-        if value.startsWith("0x") ||
-            value.startsWith("0o") ||
-            value.startsWith("0b") {
+        if stringStartsWith(value, "0x") ||
+            stringStartsWith(value, "0o") ||
+            stringStartsWith(value, "0b") {
             return true
         }
 
-        let start = 0
+        let start: size = 0si
 
-        if value.startsWith("+") || value.startsWith("-") {
-            start = 1
+        if stringStartsWith(value, "+") || stringStartsWith(value, "-") {
+            start = 1si
         }
 
-        if start >= value.length() {
+        if start >= valueLength {
             return false
         }
 
-        let i = start
+        let i: size = start
 
-        while i < value.length() {
-            let c = value.substring(i, 1)
+        while i < valueLength {
+            let c = stringSubstring(value, i, 1si)
 
             if c < "0" || c > "9" {
                 return false
             }
 
-            i += 1
+            i += 1si
         }
 
         return true
@@ -783,30 +788,46 @@ pub class TomlParser {
             return true
         }
 
-        return value.contains(".") || value.contains("e") || value.contains("E")
+        return stringContains(value, ".") ||
+            stringContains(value, "e") ||
+            stringContains(value, "E")
     }
 
     fun isDateToken(value: string): bool {
-        return value.length() >= 10 &&
-            value.substring(4, 1) == "-" &&
-            value.substring(7, 1) == "-"
+        return stringLength(value) >= 10si &&
+            stringSubstring(value, 4si, 1si) == "-" &&
+            stringSubstring(value, 7si, 1si) == "-"
     }
 
     fun parseDateToken(value: string): TomlValue {
-        let year = intParse(value.substring(0, 4))
-        let month = intParse(value.substring(5, 2))
-        let day = intParse(value.substring(8, 2))
+        let year = intParse(stringSubstring(value, 0si, 4si))
+        let month = intParse(stringSubstring(value, 5si, 2si))
+        let day = intParse(stringSubstring(value, 8si, 2si))
 
         if !isValidDate(year, month, day) {
             this.fail("Invalid TOML calendar date")
         }
 
-        if value.length() == 10 {
+        let valueLength: size = stringLength(value)
+
+        if valueLength == 10si {
             return tomlLocalDate(value)
         }
 
-        if value.contains("T") || value.contains("t") || value.contains(" ") {
-            if value.contains("Z") || value.contains("+") || value.contains("-") {
+        if stringContains(value, "T") ||
+            stringContains(value, "t") ||
+            stringContains(value, " ") {
+
+            let timePart = stringSubstring(
+                value,
+                11si,
+                valueLength - 11si
+            )
+
+            if stringContains(timePart, "Z") ||
+                stringContains(timePart, "z") ||
+                stringContains(timePart, "+") ||
+                stringContains(timePart, "-") {
                 return tomlOffsetDateTime(value)
             }
 

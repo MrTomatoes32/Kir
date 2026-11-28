@@ -17,7 +17,7 @@ pub class StringBuffer {
         return this.maxCapacity
     }
 
-    pub fun length(): size {
+    pub fun length(): int {
         return stringLength(this.value)
     }
 
@@ -26,10 +26,10 @@ pub class StringBuffer {
     }
 
     pub fun append(value: string) {
-        let currentLength: size = stringLength(this.value)
-        let addedLength: size = stringLength(value)
+        let currentLength: int = stringLength(this.value)
+        let addedLength: int = stringLength(value)
 
-        if (currentLength + addedLength <= this.maxCapacity) {
+        if currentLength + addedLength <= this.maxCapacity {
             this.value = stringConcat(this.value, value)
         }
     }
@@ -49,7 +49,7 @@ pub class StringBuffer {
     }
 
     pub fun set(value: string) {
-        if (stringLength(value) <= this.maxCapacity) {
+        if stringLength(value) <= this.maxCapacity {
             this.value = value
         }
     }

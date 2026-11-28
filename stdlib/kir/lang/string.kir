@@ -1,6 +1,6 @@
 pkg kir.lang
 
-pub extern fun stringLength(value: string): size
+pub extern fun stringLength(value: string): int
 pub extern fun stringEquals(left: string, right: string): bool
 pub extern fun stringContains(value: string, search: string): bool
 pub extern fun stringStartsWith(value: string, prefix: string): bool
@@ -25,7 +25,7 @@ pub fun isNotEmpty(value: string): bool {
     return stringLength(value) != 0
 }
 
-pub fun length(value: string): size {
+pub fun length(value: string): int {
     return stringLength(value)
 }
 
