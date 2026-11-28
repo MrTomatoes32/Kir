@@ -7,7 +7,7 @@ imp "kir/toml/tomlerror"
 pub class TomlTable {
     let value: TomlValue
 
-    pub TomlTable() {
+    TomlTable() {
         this.value = tomlTable()
     }
 

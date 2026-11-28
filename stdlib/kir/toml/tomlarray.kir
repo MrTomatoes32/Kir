@@ -6,7 +6,7 @@ imp "kir/toml/tomlerror"
 pub class TomlArray {
     let value: TomlValue
 
-    pub TomlArray() {
+    TomlArray() {
         this.value = tomlArray()
     }
 

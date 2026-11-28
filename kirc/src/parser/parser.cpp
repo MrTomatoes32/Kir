@@ -45,7 +45,20 @@ bool Parser::check(TokenKind kind) const {
 
 bool Parser::isNameToken() const {
     return check(TokenKind::Identifier) ||
-           check(TokenKind::Size);
+           check(TokenKind::Size) ||
+           check(TokenKind::USize) ||
+           check(TokenKind::Byte) ||
+           check(TokenKind::UByte) ||
+           check(TokenKind::Short) ||
+           check(TokenKind::UShort) ||
+           check(TokenKind::Int) ||
+           check(TokenKind::UInt) ||
+           check(TokenKind::Long) ||
+           check(TokenKind::ULong) ||
+           check(TokenKind::Float) ||
+           check(TokenKind::String) ||
+           check(TokenKind::Bool) ||
+           check(TokenKind::Char);
 }
 
 const Token& Parser::expectName() {

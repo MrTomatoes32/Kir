@@ -1,0 +1,161 @@
+pkg kir.toml
+
+imp "kir/toml/tomlvalue"
+imp "kir/toml/tomlparser"
+imp "kir/toml/tomlserial"
+imp "kir/toml/tomltable"
+imp "kir/toml/tomlarray"
+imp "kir/toml/tomlerror"
+
+imp "kir/io/reader"
+imp "kir/io/writer"
+imp "kir/os/file"
+
+pub fun parse(source: string): TomlValue {
+    return tomlParse(source)
+}
+
+pub fun parseFile(path: string): TomlValue {
+    return parse(readFile(path))
+}
+
+pub fun serialize(value: TomlValue): string {
+    return tomlSerialize(value)
+}
+
+pub fun serializeFile(path: string, value: TomlValue): bool {
+    let source = serialize(value)
+    return writeFile(path, source)
+}
+
+pub fun readFile(path: string): string {
+    if !fileExists(path) {
+        throw new TomlError(
+            "TOML file does not exist: " + path,
+            0,
+            0
+        )
+    }
+
+    if !fileIsFile(path) {
+        throw new TomlError(
+            "TOML path is not a file: " + path,
+            0,
+            0
+        )
+    }
+
+    if !fileIsReadable(path) {
+        throw new TomlError(
+            "TOML file is not readable: " + path,
+            0,
+            0
+        )
+    }
+
+    let reader = new Reader(path)
+
+    if !reader.isOpen() {
+        throw new TomlError(
+            "Cannot open TOML file: " + fileLastError(),
+            0,
+            0
+        )
+    }
+
+    let content = reader.readAll()
+
+    reader.close()
+
+    return content
+}
+
+pub fun writeFile(path: string, content: string): bool {
+    if fileIsDirectory(path) {
+        return false
+    }
+
+    if fileExists(path) && !fileIsWritable(path) {
+        return false
+    }
+
+    let writer = new Writer(path)
+
+    if !writer.isOpen() {
+        return false
+    }
+
+    if !writer.write(content) {
+        writer.close()
+        return false
+    }
+
+    if !writer.flush() {
+        writer.close()
+        return false
+    }
+
+    writer.close()
+
+    return true
+}
+
+pub fun lastError(): string {
+    return fileLastError()
+}
+
+pub fun newTable(): TomlTable {
+    return tomlNewTable()
+}
+
+pub fun tableFrom(value: TomlValue): TomlTable {
+    return tomlTableFrom(value)
+}
+
+pub fun newArray(): TomlArray {
+    return tomlNewArray()
+}
+
+pub fun arrayFrom(value: TomlValue): TomlArray {
+    return tomlArrayFrom(value)
+}
+
+pub fun string(value: string): TomlValue {
+    return tomlString(value)
+}
+
+pub fun integer(value: long): TomlValue {
+    return tomlInteger(value)
+}
+
+pub fun float(value: float): TomlValue {
+    return tomlFloat(value)
+}
+
+pub fun boolean(value: bool): TomlValue {
+    return tomlBoolean(value)
+}
+
+pub fun array(): TomlValue {
+    return tomlArray()
+}
+
+pub fun table(): TomlValue {
+    return tomlTable()
+}
+
+pub fun offsetDateTime(value: string): TomlValue {
+    return tomlOffsetDateTime(value)
+}
+
+pub fun localDateTime(value: string): TomlValue {
+    return tomlLocalDateTime(value)
+}
+
+pub fun localDate(value: string): TomlValue {
+    return tomlLocalDate(value)
+}
+
+pub fun localTime(value: string): TomlValue {
+    return tomlLocalTime(value)
+}
