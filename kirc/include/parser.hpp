@@ -33,7 +33,8 @@ private:
     );
 
     std::unique_ptr<ConstructorDeclaration> parseConstructor(
-        const std::string& className
+        const std::string& className,
+        Visibility visibility = Visibility::Private
     );
 
     std::unique_ptr<Statement> parseEnum(

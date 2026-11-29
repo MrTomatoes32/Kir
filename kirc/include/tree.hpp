@@ -311,6 +311,8 @@ struct ExternLibraryDeclaration : Statement {
 };
 
 struct ConstructorDeclaration : Statement {
+    Visibility visibility = Visibility::Private;
+
     std::string name;
     std::vector<FunctionParameter> parameters;
     std::vector<std::unique_ptr<Statement>> body;

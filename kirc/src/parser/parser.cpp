@@ -443,9 +443,9 @@ Parser::parseStatement() {
 
 std::unique_ptr<ConstructorDeclaration>
 Parser::parseConstructor(
-    const std::string& className
+    const std::string& className,
+    Visibility visibility
 ) {
-
     const Token& name =
         expect(TokenKind::Identifier);
 
@@ -461,15 +461,16 @@ Parser::parseConstructor(
     auto constructor =
         std::make_unique<ConstructorDeclaration>();
 
+    constructor->visibility =
+        visibility;
+
     constructor->name =
         name.text;
 
     expect(TokenKind::LParen);
 
     if (!check(TokenKind::RParen)) {
-
         while (true) {
-
             const Token& parameterName =
                 expect(TokenKind::Identifier);
 
@@ -484,7 +485,7 @@ Parser::parseConstructor(
                 parseType();
 
             constructor->parameters.push_back(
-                parameter
+                std::move(parameter)
             );
 
             if (!check(TokenKind::Comma)) {
@@ -557,7 +558,8 @@ Parser::parseClass(
 
             classDeclaration->constructors.push_back(
                 parseConstructor(
-                    classDeclaration->name
+                    classDeclaration->name,
+                    Visibility::Private
                 )
             );
 
@@ -565,25 +567,35 @@ Parser::parseClass(
         }
 
         if (check(TokenKind::Pub)) {
-
             advance();
 
-            if (check(TokenKind::Let)) {
+            if (
+                check(TokenKind::Identifier) &&
+                current().text == classDeclaration->name &&
+                position + 1 < tokens.size() &&
+                tokens[position + 1].kind == TokenKind::LParen
+            ) {
+                classDeclaration->constructors.push_back(
+                    parseConstructor(
+                        classDeclaration->name,
+                        Visibility::Public
+                    )
+                );
 
-                auto field =
+                continue;
+            }
+
+            if (check(TokenKind::Let)) {
+                classDeclaration->fields.push_back(
                     parseClassField(
                         Visibility::Public
-                    );
-
-                classDeclaration->fields.push_back(
-                    std::move(field)
+                    )
                 );
 
                 continue;
             }
 
             if (check(TokenKind::Fun)) {
-
                 auto method =
                     parseFunction(
                         Visibility::Public
@@ -604,44 +616,9 @@ Parser::parseClass(
                 DiagnosticKind::UnexpectedToken,
                 current().line,
                 current().column,
-                "Expected field or method after pub"
+                "Expected constructor, field or method after pub"
             );
         }
-
-        if (check(TokenKind::Let)) {
-
-            auto field =
-                parseClassField();
-
-            classDeclaration->fields.push_back(
-                std::move(field)
-            );
-
-            continue;
-        }
-
-        if (check(TokenKind::Fun)) {
-
-            auto method =
-                parseFunction();
-
-            classDeclaration->methods.push_back(
-                std::unique_ptr<FunctionDeclaration>(
-                    static_cast<FunctionDeclaration*>(
-                        method.release()
-                    )
-                )
-            );
-
-            continue;
-        }
-
-        throw CompilerError(
-            DiagnosticKind::UnexpectedToken,
-            current().line,
-            current().column,
-            "Expected field, constructor, or method in class"
-        );
     }
 
     expect(TokenKind::RBrace);

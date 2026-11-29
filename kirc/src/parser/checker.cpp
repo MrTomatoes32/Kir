@@ -6338,6 +6338,39 @@ TypeChecker::checkNewExpression(
         );
     }
 
+    const auto locationIt =
+        constructorLocations.find(selected);
+
+    if (locationIt == constructorLocations.end()) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Constructor declaration location not found"
+        );
+    }
+
+    const DeclarationLocation& location =
+        locationIt->second;
+
+    if (
+        !canAccess(
+            selected->visibility,
+            location.packageName,
+            location.moduleName,
+            &classDeclaration
+        )
+    ) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Constructor '" +
+                classDeclaration.name +
+                "' is private and cannot be accessed here"
+        );
+    }
+
     Type result;
 
     result.valueType =
