@@ -5672,6 +5672,42 @@ TypeChecker::checkMemberAccessExpression(
             const FieldInfo& field =
                 binaryEnum.fields[fieldIt->second];
 
+            std::string packageName =
+                KirPath::toGenericUtf8(
+                    KirPath::fromUtf8(
+                        enumInfo.location.moduleName
+                    ).parent_path()
+                );
+
+            for (
+                char& character :
+                packageName
+            ) {
+                if (character == '/') {
+                    character = '.';
+                }
+            }
+
+            if (
+                !canAccessEnum(
+                    field.visibility,
+                    packageName,
+                    enumInfo.location.moduleName,
+                    nullptr
+                )
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Enum field '" +
+                        resolvedObjectType.className +
+                        "." +
+                        expression.member +
+                        "' is not accessible"
+                );
+            }
+
             return {
                 field.type,
                 false,
@@ -6016,6 +6052,14 @@ TypeChecker::checkNewExpression(
                 const ::FunctionInfo& function :
                 binaryModule->functions
             ) {
+                if (
+                    !canAccessBinaryFunction(
+                        function,
+                        *binaryModule
+                    )
+                ) {
+                    continue;
+                }
                 if (
                     function.ownerClass !=
                     expression.className

@@ -193,12 +193,16 @@ struct FieldInfo {
     std::uint16_t index = 0;
 
     Type type;
+
+    Visibility visibility = Visibility::Private;
 };
 
 struct ClassInfo {
     std::string name;
 
     std::uint16_t id = 0;
+
+    Visibility visibility = Visibility::Private;
 
     bool hasBaseClass = false;
     std::uint16_t baseClassId = 0;

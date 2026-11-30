@@ -666,6 +666,9 @@ Bytecode BytecodeGenerator::generate(
                     info.name =
                         classDeclaration->name;
 
+                    info.visibility =
+                        Visibility::Private;
+
                     info.ownerClass =
                         classDeclaration->name;
 
@@ -751,6 +754,8 @@ Bytecode BytecodeGenerator::generate(
 
                     info.name =
                         constructor->name;
+                    info.visibility =
+                        constructor->visibility;
 
                     info.ownerClass =
                         classDeclaration->name;
@@ -6883,6 +6888,9 @@ std::uint16_t BytecodeGenerator::registerClass(
     info.name =
         classDeclaration.name;
 
+    info.visibility =
+        classDeclaration.visibility;
+
     info.specializationKey =
         classDeclaration.name;
 
@@ -6930,7 +6938,8 @@ std::uint16_t BytecodeGenerator::registerClass(
             info.fields.push_back({
                 baseField.name,
                 fieldIndex,
-                baseField.type
+                baseField.type,
+                baseField.visibility
             });
 
             info.fieldIndices.emplace(
@@ -6982,6 +6991,9 @@ std::uint16_t BytecodeGenerator::registerClass(
 
         fieldInfo.type =
             field->type;
+
+        fieldInfo.visibility =
+            field->visibility;
 
         info.fields.push_back(
             fieldInfo
@@ -7149,7 +7161,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
         FieldInfo fieldInfo{
             field.name,
             fieldIndex,
-            field.type
+            field.type,
+            field.visibility
         };
 
         enumInfo.fields.push_back(
