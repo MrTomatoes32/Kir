@@ -1450,6 +1450,175 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         );
     }
 
+    if (
+        input.peek() !=
+        std::char_traits<char>::eof()
+    ) {
+        char visibilityMetadataMagic[4];
+
+        input.read(
+            visibilityMetadataMagic,
+            sizeof(visibilityMetadataMagic)
+        );
+
+        if (
+            !input ||
+            visibilityMetadataMagic[0] != 'K' ||
+            visibilityMetadataMagic[1] != 'I' ||
+            visibilityMetadataMagic[2] != 'R' ||
+            visibilityMetadataMagic[3] != 'V'
+        ) {
+            throw std::runtime_error(
+                "Invalid BKIR visibility metadata section: " +
+                KirPath::toUtf8(path)
+            );
+        }
+
+        const std::uint32_t classMetadataCount =
+            readUInt32(input);
+
+        if (
+            classMetadataCount !=
+            module.classes.size()
+        ) {
+            throw std::runtime_error(
+                "Class visibility metadata count mismatch: " +
+                KirPath::toUtf8(path)
+            );
+        }
+
+        for (
+            std::uint32_t i = 0;
+            i < classMetadataCount;
+            ++i
+        ) {
+            const std::uint8_t visibility =
+                readUInt8(input);
+
+            switch (visibility) {
+                case 0:
+                    module.classes[i].visibility =
+                        Visibility::Private;
+                    break;
+
+                case 1:
+                    module.classes[i].visibility =
+                        Visibility::Public;
+                    break;
+
+                default:
+                    throw std::runtime_error(
+                        "Invalid class visibility in BKIR file: " +
+                        KirPath::toUtf8(path)
+                    );
+            }
+
+            const std::uint32_t fieldCount =
+                readUInt32(input);
+
+            if (
+                fieldCount !=
+                module.classes[i].fields.size()
+            ) {
+                throw std::runtime_error(
+                    "Class field visibility metadata count mismatch: " +
+                    KirPath::toUtf8(path)
+                );
+            }
+
+            for (
+                std::uint32_t j = 0;
+                j < fieldCount;
+                ++j
+            ) {
+                const std::uint8_t fieldVisibility =
+                    readUInt8(input);
+
+                switch (fieldVisibility) {
+                    case 0:
+                        module.classes[i].fields[j].visibility =
+                            Visibility::Private;
+                        break;
+
+                    case 1:
+                        module.classes[i].fields[j].visibility =
+                            Visibility::Public;
+                        break;
+
+                    default:
+                        throw std::runtime_error(
+                            "Invalid class field visibility in BKIR file: " +
+                            KirPath::toUtf8(path)
+                        );
+                }
+            }
+        }
+
+        const std::uint32_t enumMetadataCount =
+            readUInt32(input);
+
+        if (
+            enumMetadataCount !=
+            module.enums.size()
+        ) {
+            throw std::runtime_error(
+                "Enum visibility metadata count mismatch: " +
+                KirPath::toUtf8(path)
+            );
+        }
+
+        for (
+            std::uint32_t i = 0;
+            i < enumMetadataCount;
+            ++i
+        ) {
+            const std::uint32_t fieldCount =
+                readUInt32(input);
+
+            if (
+                fieldCount !=
+                module.enums[i].fields.size()
+            ) {
+                throw std::runtime_error(
+                    "Enum field visibility metadata count mismatch: " +
+                    KirPath::toUtf8(path)
+                );
+            }
+
+            for (
+                std::uint32_t j = 0;
+                j < fieldCount;
+                ++j
+            ) {
+                const std::uint8_t fieldVisibility =
+                    readUInt8(input);
+
+                switch (fieldVisibility) {
+                    case 0:
+                        module.enums[i].fields[j].visibility =
+                            Visibility::Private;
+                        break;
+
+                    case 1:
+                        module.enums[i].fields[j].visibility =
+                            Visibility::Public;
+                        break;
+
+                    default:
+                        throw std::runtime_error(
+                            "Invalid enum field visibility in BKIR file: " +
+                            KirPath::toUtf8(path)
+                        );
+                }
+            }
+        }
+    }
+    else if (input.bad()) {
+        throw std::runtime_error(
+            "Failed while reading visibility metadata"
+        );
+    }
+
     if (genericSourceFound) {
         Lexer lexer(genericSource);
 

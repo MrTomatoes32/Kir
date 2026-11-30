@@ -1261,6 +1261,192 @@ void Encoder::write(
         );
     }
 
+    const char visibilityMetadataMagic[4] = {
+        'K',
+        'I',
+        'R',
+        'V'
+    };
+
+    output.write(
+        visibilityMetadataMagic,
+        sizeof(visibilityMetadataMagic)
+    );
+
+    if (
+        bytecode.classes.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many classes in visibility metadata"
+        );
+    }
+
+    const std::uint32_t classMetadataCount =
+        static_cast<std::uint32_t>(
+            bytecode.classes.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(
+            &classMetadataCount
+        ),
+        sizeof(classMetadataCount)
+    );
+
+    for (
+        const ClassInfo& classInfo :
+        bytecode.classes
+    ) {
+        std::uint8_t visibility;
+
+        switch (classInfo.visibility) {
+            case Visibility::Private:
+                visibility = 0;
+                break;
+
+            case Visibility::Public:
+                visibility = 1;
+                break;
+
+            default:
+                throw std::runtime_error(
+                    "Invalid class visibility"
+                );
+        }
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &visibility
+            ),
+            sizeof(visibility)
+        );
+
+        if (
+            classInfo.fields.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                "Too many fields in class visibility metadata"
+            );
+        }
+
+        const std::uint32_t fieldCount =
+            static_cast<std::uint32_t>(
+                classInfo.fields.size()
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &fieldCount
+            ),
+            sizeof(fieldCount)
+        );
+
+        for (
+            const FieldInfo& field :
+            classInfo.fields
+        ) {
+            switch (field.visibility) {
+                case Visibility::Private:
+                    visibility = 0;
+                    break;
+
+                case Visibility::Public:
+                    visibility = 1;
+                    break;
+
+                default:
+                    throw std::runtime_error(
+                        "Invalid field visibility"
+                    );
+            }
+
+            output.write(
+                reinterpret_cast<const char*>(
+                    &visibility
+                ),
+                sizeof(visibility)
+            );
+        }
+    }
+
+    if (
+        bytecode.enums.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many enums in visibility metadata"
+        );
+    }
+
+    const std::uint32_t enumMetadataCount =
+        static_cast<std::uint32_t>(
+            bytecode.enums.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(
+            &enumMetadataCount
+        ),
+        sizeof(enumMetadataCount)
+    );
+
+    for (
+        const EnumInfo& enumInfo :
+        bytecode.enums
+    ) {
+        if (
+            enumInfo.fields.size() >
+            std::numeric_limits<std::uint32_t>::max()
+        ) {
+            throw std::runtime_error(
+                "Too many enum fields in visibility metadata"
+            );
+        }
+
+        const std::uint32_t fieldCount =
+            static_cast<std::uint32_t>(
+                enumInfo.fields.size()
+            );
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &fieldCount
+            ),
+            sizeof(fieldCount)
+        );
+
+        for (
+            const FieldInfo& field :
+            enumInfo.fields
+        ) {
+            std::uint8_t visibility;
+
+            switch (field.visibility) {
+                case Visibility::Private:
+                    visibility = 0;
+                    break;
+
+                case Visibility::Public:
+                    visibility = 1;
+                    break;
+
+                default:
+                    throw std::runtime_error(
+                        "Invalid enum field visibility"
+                    );
+            }
+
+            output.write(
+                reinterpret_cast<const char*>(
+                    &visibility
+                ),
+                sizeof(visibility)
+            );
+        }
+    }
+
     if (!output) {
         throw std::runtime_error(
             "failed while writing bytecode"
