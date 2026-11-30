@@ -5964,15 +5964,15 @@ TypeChecker::checkNewExpression(
 
                 if (binaryClass != nullptr) {
                     throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous imported class '" +
-                        expression.className +
-                        "'"
-            )
-        );
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Ambiguous imported class '" +
+                            expression.className +
+                            "'"
+                        )
+                    );
                 }
 
                 binaryModule =
@@ -6014,6 +6014,16 @@ TypeChecker::checkNewExpression(
             if (
                 !expression.typeArguments.empty()
             ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Generic arguments are not "
+                    "supported for imported binary class '" +
+                    expression.className +
+                    "'"
+                );
+            }
 
             std::vector<ExpressionInfo> arguments;
             arguments.reserve(
@@ -6026,13 +6036,13 @@ TypeChecker::checkNewExpression(
             ) {
                 if (argument == nullptr) {
                     throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Constructor argument cannot be null expression"
-            )
-        );
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Constructor argument cannot be null expression"
+                        )
+                    );
                 }
 
                 ExpressionInfo argumentInfo =
@@ -6060,6 +6070,7 @@ TypeChecker::checkNewExpression(
                 ) {
                     continue;
                 }
+
                 if (
                     function.ownerClass !=
                     expression.className
@@ -6107,15 +6118,15 @@ TypeChecker::checkNewExpression(
 
                 if (selected != nullptr) {
                     throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous constructor for imported class '" +
-                        expression.className +
-                        "'"
-            )
-        );
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Ambiguous constructor for imported class '" +
+                            expression.className +
+                            "'"
+                        )
+                    );
                 }
 
                 selected =
@@ -6124,19 +6135,19 @@ TypeChecker::checkNewExpression(
 
             if (selected == nullptr) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "No matching constructor for imported class '" +
-                    expression.className +
-                    "' with " +
-                    std::to_string(
-                        arguments.size()
-                    ) +
-                    " arguments"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "No matching constructor for imported class '" +
+                        expression.className +
+                        "' with " +
+                        std::to_string(
+                            arguments.size()
+                        ) +
+                        " arguments"
+                    )
+                );
             }
 
             Type result;
@@ -6176,20 +6187,21 @@ TypeChecker::checkNewExpression(
             0,
             std::string("Type error: ") + (
                 "Class '" +
-            expression.className +
-            "' expects " +
-            std::to_string(
-                classDeclaration.genericParameters.size()
-            ) +
-            " generic argument(s), got " +
-            std::to_string(
-                expression.typeArguments.size()
-            )
+                expression.className +
+                "' expects " +
+                std::to_string(
+                    classDeclaration.genericParameters.size()
+                ) +
+                " generic argument(s), got " +
+                std::to_string(
+                    expression.typeArguments.size()
+                )
             )
         );
     }
 
     Type objectType;
+
     objectType.valueType =
         ValueType::Object;
 
@@ -6233,13 +6245,13 @@ TypeChecker::checkNewExpression(
     ) {
         if (argument == nullptr) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Constructor argument cannot be null expression"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Constructor argument cannot be null expression"
+                )
+            );
         }
 
         ExpressionInfo argumentInfo =
@@ -6357,15 +6369,15 @@ TypeChecker::checkNewExpression(
             score == bestScore
         ) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous constructor for class '" +
-                classDeclaration.name +
-                "'"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous constructor for class '" +
+                    classDeclaration.name +
+                    "'"
+                )
+            );
         }
     }
 
@@ -6376,12 +6388,12 @@ TypeChecker::checkNewExpression(
             0,
             std::string("Type error: ") + (
                 "No matching constructor for class '" +
-            classDeclaration.name +
-            "' with " +
-            std::to_string(
-                arguments.size()
-            ) +
-            " arguments"
+                classDeclaration.name +
+                "' with " +
+                std::to_string(
+                    arguments.size()
+                ) +
+                " arguments"
             )
         );
     }
@@ -6441,7 +6453,6 @@ TypeChecker::checkNewExpression(
         false,
         std::nullopt
     };
-}
 }
 
 TypeChecker::ExpressionInfo
