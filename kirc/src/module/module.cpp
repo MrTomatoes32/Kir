@@ -1380,6 +1380,76 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         );
     }
 
+    if (
+        input.peek() !=
+        std::char_traits<char>::eof()
+    ) {
+        char functionMetadataMagic[4];
+
+        input.read(
+            functionMetadataMagic,
+            sizeof(functionMetadataMagic)
+        );
+
+        if (
+            !input ||
+            functionMetadataMagic[0] != 'K' ||
+            functionMetadataMagic[1] != 'I' ||
+            functionMetadataMagic[2] != 'R' ||
+            functionMetadataMagic[3] != 'F'
+        ) {
+            throw std::runtime_error(
+                "Invalid BKIR function metadata section: " +
+                KirPath::toUtf8(path)
+            );
+        }
+
+        const std::uint32_t functionMetadataCount =
+            readUInt32(input);
+
+        if (
+            functionMetadataCount !=
+            module.functions.size()
+        ) {
+            throw std::runtime_error(
+                "Function visibility metadata count mismatch: " +
+                KirPath::toUtf8(path)
+            );
+        }
+
+        for (
+            std::uint32_t i = 0;
+            i < functionMetadataCount;
+            ++i
+        ) {
+            const std::uint8_t visibility =
+                readUInt8(input);
+
+            switch (visibility) {
+                case 0:
+                    module.functions[i].visibility =
+                        Visibility::Private;
+                    break;
+
+                case 1:
+                    module.functions[i].visibility =
+                        Visibility::Public;
+                    break;
+
+                default:
+                    throw std::runtime_error(
+                        "Invalid function visibility in BKIR file: " +
+                        KirPath::toUtf8(path)
+                    );
+            }
+        }
+    }
+    else if (input.bad()) {
+        throw std::runtime_error(
+            "Failed while reading function visibility metadata"
+        );
+    }
+
     if (genericSourceFound) {
         Lexer lexer(genericSource);
 
