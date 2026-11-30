@@ -1,6 +1,8 @@
 #include "checker.hpp"
 #include "error.hpp"
 
+#include "path.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -539,9 +541,9 @@ void TypeChecker::checkProgram(
         }
         else {
             alias =
-                std::filesystem::path(
-                    import->path
-                ).stem().string();
+                KirPath::toUtf8(
+                    KirPath::fromUtf8(import->path).stem()
+                );
         }
 
         if (alias.empty()) {
@@ -672,9 +674,9 @@ void TypeChecker::prepareModules(
             module.enums
         ) {
             std::string packageName =
-                std::filesystem::path(
-                    module.moduleName
-                ).parent_path().generic_string();
+                KirPath::toGenericUtf8(
+                    KirPath::fromUtf8(module.moduleName).parent_path()
+                );
 
             for (
                 char& character :
@@ -728,9 +730,9 @@ void TypeChecker::prepareModules(
             module.globals
         ) {
             std::string packageName =
-                std::filesystem::path(
-                    global.moduleName
-                ).parent_path().generic_string();
+                KirPath::toGenericUtf8(
+                    KirPath::fromUtf8(module.moduleName).parent_path()
+                );
 
             for (
                 char& character :
@@ -1514,12 +1516,11 @@ bool TypeChecker::sameConstructorSignature(
 std::string TypeChecker::moduleNameFromPath(
     const std::string& modulePath
 ) {
-    const std::filesystem::path path(
-        modulePath
-    );
+    const std::filesystem::path path =
+        KirPath::fromUtf8(modulePath);
 
     const std::string filename =
-        path.stem().string();
+        KirPath::toUtf8(path.stem());
 
     if (filename.empty()) {
         return "";
@@ -1529,12 +1530,9 @@ std::string TypeChecker::moduleNameFromPath(
 
     bool first = true;
 
-    for (
-        const auto& component :
-        path.parent_path()
-    ) {
+    for (const auto& component : path.parent_path()) {
         const std::string value =
-            component.string();
+            KirPath::toUtf8(component);
 
         if (
             value.empty() ||
@@ -1597,12 +1595,10 @@ std::string TypeChecker::resolveImportedModuleName(
             continue;
         }
 
-        const std::filesystem::path path(
-            modulePath
-        );
-
         const std::string normalized =
-            path.generic_string();
+            KirPath::toGenericUtf8(
+                KirPath::fromUtf8(modulePath)
+            );
 
         std::string expected =
             import.path;
@@ -1657,12 +1653,10 @@ std::string TypeChecker::resolveImportedModuleName(
             const auto& [modulePath, module] :
             *binaryModuleGraph
         ) {
-            const std::filesystem::path path(
-                modulePath
-            );
-
             const std::string normalized =
-                path.generic_string();
+                KirPath::toGenericUtf8(
+                    KirPath::fromUtf8(modulePath)
+                );
 
             std::string expected =
                 import.path;
@@ -1718,9 +1712,9 @@ std::string TypeChecker::moduleNameFromProgram(
     }
 
     const std::string filename =
-        std::filesystem::path(
-            modulePath
-        ).stem().string();
+        KirPath::toUtf8(
+            KirPath::fromUtf8(modulePath).stem()
+        );
 
     if (filename.empty()) {
         return "";
@@ -2698,9 +2692,11 @@ void TypeChecker::checkVariableDeclaration(
                             }
 
                             std::string packageName =
-                                std::filesystem::path(
-                                    binaryModule.moduleName
-                                ).parent_path().generic_string();
+                                KirPath::toGenericUtf8(
+                                    KirPath::fromUtf8(
+                                        binaryModule.moduleName
+                                    ).parent_path()
+                                );
 
                             for (
                                 char& character :

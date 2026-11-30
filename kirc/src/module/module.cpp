@@ -2,6 +2,7 @@
 
 #include "lexer.hpp"
 #include "parser.hpp"
+#include "path.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -630,6 +631,26 @@ const std::string& binaryGenericSourceMarker() {
     return marker;
 }
 
+std::filesystem::path getKirHomePath() {
+#ifdef _WIN32
+    const wchar_t* value = _wgetenv(L"KIR_HOME");
+
+    if (value == nullptr || *value == L'\0') {
+        return {};
+    }
+
+    return std::filesystem::path(value);
+#else
+    const char* value = std::getenv("KIR_HOME");
+
+    if (value == nullptr || *value == '\0') {
+        return {};
+    }
+
+    return KirPath::fromUtf8(value);
+#endif
+}
+
 }
 
 ModuleLoader::ModuleLoader(
@@ -673,13 +694,12 @@ ModuleLoader::load(
     std::filesystem::path absolutePath;
 
     if (entryFile.is_absolute()) {
-        absolutePath =
-            entryFile.lexically_normal();
+        absolutePath = entryFile.lexically_normal();
     }
     else {
-        absolutePath =
-            (sourceRoot / entryFile)
-                .lexically_normal();
+        absolutePath = (
+            sourceRoot / entryFile
+        ).lexically_normal();
     }
 
     const std::string moduleName =
@@ -688,22 +708,21 @@ ModuleLoader::load(
     if (!std::filesystem::exists(absolutePath)) {
         throw std::runtime_error(
             "Entry module file not found: " +
-            absolutePath.string()
+            KirPath::toUtf8(absolutePath)
         );
     }
 
     if (!std::filesystem::is_regular_file(absolutePath)) {
         throw std::runtime_error(
             "Entry module path is not a file: " +
-            absolutePath.string()
+            KirPath::toUtf8(absolutePath)
         );
     }
 
     loadingStack.push_back(moduleName);
 
     try {
-        auto program =
-            parseFile(absolutePath);
+        auto program = parseFile(absolutePath);
 
         validatePackage(
             *program,
@@ -724,7 +743,7 @@ ModuleLoader::load(
         if (!inserted) {
             throw std::runtime_error(
                 "Module is already loaded: " +
-                absolutePath.string()
+                KirPath::toUtf8(absolutePath)
             );
         }
 
@@ -763,28 +782,20 @@ ModuleLoader::resolveModulePath(
 
         if (length == 0) {
             throw std::runtime_error(
-                "Invalid import path: " +
-                importPath
+                "Invalid import path: " + importPath
             );
         }
 
         const std::string component =
-            importPath.substr(
-                start,
-                length
-            );
+            importPath.substr(start, length);
 
-        if (
-            component == "." ||
-            component == ".."
-        ) {
+        if (component == "." || component == "..") {
             throw std::runtime_error(
-                "Invalid import path: " +
-                importPath
+                "Invalid import path: " + importPath
             );
         }
 
-        relativePath /= component;
+        relativePath /= KirPath::fromUtf8(component);
 
         if (separator == std::string::npos) {
             break;
@@ -799,37 +810,29 @@ ModuleLoader::resolveModulePath(
             const std::filesystem::path path =
                 root / relativePath;
 
-            const std::filesystem::path binaryPath =
-                path.string() + ".bkir";
+            std::filesystem::path binaryPath = path;
+            binaryPath += ".bkir";
 
-            if (
-                std::filesystem::exists(
-                    binaryPath
-                )
-            ) {
+            if (std::filesystem::exists(binaryPath)) {
                 return binaryPath.lexically_normal();
             }
 
-            const std::filesystem::path sourcePath =
-                path.string() + ".kir";
+            std::filesystem::path sourcePath = path;
+            sourcePath += ".kir";
 
-            if (
-                std::filesystem::exists(
-                    sourcePath
-                )
-            ) {
+            if (std::filesystem::exists(sourcePath)) {
                 return sourcePath.lexically_normal();
             }
 
             return {};
         };
 
-    if (const char* kirHome =
-            std::getenv("KIR_HOME")) {
+    const std::filesystem::path kirHome =
+        getKirHomePath();
 
+    if (!kirHome.empty()) {
         const std::filesystem::path stdlibRoot =
-            std::filesystem::path(kirHome) /
-            "stdlib";
+            kirHome / "stdlib";
 
         const std::filesystem::path stdlibPath =
             resolveFromRoot(stdlibRoot);
@@ -846,12 +849,12 @@ ModuleLoader::resolveModulePath(
         return localPath;
     }
 
-    const std::filesystem::path fallbackPath =
+    std::filesystem::path fallbackPath =
         sourceRoot / relativePath;
 
-    return std::filesystem::path(
-        fallbackPath.string() + ".kir"
-    ).lexically_normal();
+    fallbackPath += ".kir";
+
+    return fallbackPath.lexically_normal();
 }
 
 std::string
@@ -871,14 +874,15 @@ ModuleLoader::parseFile(
 ) {
     if (!std::filesystem::exists(path)) {
         throw std::runtime_error(
-            "Module file not found: " + path.string()
+            "Module file not found: " +
+            KirPath::toUtf8(path)
         );
     }
 
     if (!std::filesystem::is_regular_file(path)) {
         throw std::runtime_error(
             "Module path is not a file: " +
-            path.string()
+            KirPath::toUtf8(path)
         );
     }
 
@@ -890,7 +894,7 @@ ModuleLoader::parseFile(
     if (!input) {
         throw std::runtime_error(
             "Cannot open module file: " +
-            path.string()
+            KirPath::toUtf8(path)
         );
     }
 
@@ -911,12 +915,10 @@ ModuleLoader::parseFile(
     std::unique_ptr<Program> program =
         parser.parse();
 
-    program->sourceText =
-        sourceText;
+    program->sourceText = sourceText;
 
     return program;
 }
-
 
 ModuleInfo ModuleLoader::loadBinaryModule(
     const std::filesystem::path& path,
@@ -930,7 +932,7 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     if (!input) {
         throw std::runtime_error(
             "Cannot open binary module file: " +
-            path.string()
+            KirPath::toUtf8(path)
         );
     }
 
@@ -952,7 +954,7 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     ) {
         throw std::runtime_error(
             "Invalid BKIR file: " +
-            path.string()
+            KirPath::toUtf8(path)
         );
     }
 
@@ -1202,7 +1204,7 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         ) {
             throw std::runtime_error(
                 "Invalid BKIR enum metadata section: " +
-                path.string()
+                KirPath::toUtf8(path)
             );
         }
 
@@ -1482,7 +1484,7 @@ void ModuleLoader::loadImports(
                     if (!inserted) {
                         throw std::runtime_error(
                             "Generic module is already loaded: " +
-                            importedPath.string()
+                            KirPath::toUtf8(importedPath)
                         );
                     }
 
@@ -1649,7 +1651,7 @@ void ModuleLoader::validatePackage(
         if (length == 0) {
             throw std::runtime_error(
                 "Invalid package declaration in '" +
-                absolutePath.string() +
+                KirPath::toUtf8(absolutePath) +
                 "'"
             );
         }
@@ -1672,7 +1674,7 @@ void ModuleLoader::validatePackage(
                 "Invalid package declaration '" +
                 program.packageName +
                 "' in '" +
-                absolutePath.string() +
+                KirPath::toUtf8(absolutePath) +
                 "'"
             );
         }
@@ -1778,12 +1780,9 @@ ModuleLoader::packageFromPath(
 
     bool first = true;
 
-    for (
-        const auto& component :
-        parent
-    ) {
+    for (const auto& component : parent) {
         const std::string value =
-            component.string();
+            KirPath::toUtf8(component);
 
         if (
             value.empty() ||
@@ -1808,7 +1807,7 @@ std::string
 ModuleLoader::normalizePath(
     const std::filesystem::path& path
 ) {
-    return path
-        .lexically_normal()
-        .generic_string();
+    return KirPath::toGenericUtf8(
+        path.lexically_normal()
+    );
 }

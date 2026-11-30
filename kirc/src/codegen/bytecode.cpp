@@ -1,5 +1,7 @@
 #include "bytecode.hpp"
 
+#include "path.hpp"
+
 #include <algorithm>
 #include <limits>
 #include <sstream>
@@ -116,9 +118,9 @@ std::string graphModuleName(
     }
 
     const std::string filename =
-        std::filesystem::path(
-            modulePath
-        ).stem().string();
+        KirPath::toUtf8(
+            KirPath::fromUtf8(modulePath).stem()
+        );
 
     if (filename.empty()) {
         return "";
@@ -2205,9 +2207,9 @@ void BytecodeGenerator::setModuleContext(
         }
         else {
             alias =
-                std::filesystem::path(
-                    import->path
-                ).stem().string();
+                KirPath::toUtf8(
+                    KirPath::fromUtf8(import->path).stem()
+                );
         }
 
         if (alias.empty()) {
@@ -2274,9 +2276,9 @@ std::string BytecodeGenerator::resolveImportedModuleName(
             }
 
             const std::string normalized =
-                std::filesystem::path(
-                    modulePath
-                ).generic_string();
+                KirPath::toGenericUtf8(
+                    KirPath::fromUtf8(modulePath)
+                );
 
             const std::string suffix =
                 "/" + expected;
@@ -2333,9 +2335,9 @@ std::string BytecodeGenerator::resolveImportedModuleName(
             *binaryModuleGraph
         ) {
             const std::string normalized =
-                std::filesystem::path(
-                    modulePath
-                ).generic_string();
+                KirPath::toGenericUtf8(
+                    KirPath::fromUtf8(modulePath)
+                );
 
             if (
                 normalized ==

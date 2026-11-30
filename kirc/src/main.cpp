@@ -1,17 +1,71 @@
-
 #include "module.hpp"
 #include "checker.hpp"
 #include "bytecode.hpp"
 #include "encoder.hpp"
 #include "error.hpp"
+#include "path.hpp"
 
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 static constexpr const char* KIRC_VERSION = "0.1.0";
+
+#ifdef _WIN32
+static std::string wideToUtf8(const wchar_t* value) {
+    if (value == nullptr) {
+        return {};
+    }
+
+    const int size = WideCharToMultiByte(
+        CP_UTF8,
+        WC_ERR_INVALID_CHARS,
+        value,
+        -1,
+        nullptr,
+        0,
+        nullptr,
+        nullptr
+    );
+
+    if (size == 0) {
+        throw std::runtime_error(
+            "Failed to convert command-line argument to UTF-8"
+        );
+    }
+
+    std::string result(
+        static_cast<std::size_t>(size),
+        '\0'
+    );
+
+    if (WideCharToMultiByte(
+        CP_UTF8,
+        WC_ERR_INVALID_CHARS,
+        value,
+        -1,
+        result.data(),
+        size,
+        nullptr,
+        nullptr
+    ) == 0) {
+        throw std::runtime_error(
+            "Failed to convert command-line argument to UTF-8"
+        );
+    }
+
+    result.pop_back();
+    return result;
+}
+#endif
 
 static void printHelp() {
     std::cout
@@ -24,10 +78,10 @@ static void printHelp() {
         << "  kirc -v | -version\n"
         << "  kirc -h | -help\n\n"
         << "Options:\n"
-        << "  -c <files...>   Compile Kir source files\n"
-        << "  -check <files...> Check sources without generating bytecode\n"
-        << "  -v, -version    Show compiler version\n"
-        << "  -h, -help       Show this help message\n";
+        << "  -c <files...>      Compile Kir source files\n"
+        << "  -check <files...>  Check sources without generating bytecode\n"
+        << "  -v, -version       Show compiler version\n"
+        << "  -h, -help          Show this help message\n";
 }
 
 static std::string getSourceLine(
@@ -37,18 +91,14 @@ static std::string getSourceLine(
     std::ifstream file(path);
 
     if (!file) {
-        return "";
+        return {};
     }
 
     std::string sourceLine;
 
-    for (
-        int currentLine = 1;
-        currentLine <= line;
-        ++currentLine
-    ) {
+    for (int currentLine = 1; currentLine <= line; ++currentLine) {
         if (!std::getline(file, sourceLine)) {
-            return "";
+            return {};
         }
     }
 
@@ -89,7 +139,7 @@ static std::filesystem::path getOutputPath(
 
     std::filesystem::path outputPath =
         outputDirectory /
-        std::filesystem::path(modulePath).filename();
+        KirPath::fromUtf8(modulePath).filename();
 
     if (outputPath.extension() == ".kir") {
         outputPath.replace_extension(".bkir");
@@ -105,12 +155,9 @@ static std::string getCanonicalModuleName(
     const std::string& modulePath
 ) {
     std::string moduleName;
-
     std::size_t start = 0;
 
-    while (
-        start < program.packageName.size()
-    ) {
+    while (start < program.packageName.size()) {
         const std::size_t separator =
             program.packageName.find('.', start);
 
@@ -124,10 +171,7 @@ static std::string getCanonicalModuleName(
         }
 
         moduleName +=
-            program.packageName.substr(
-                start,
-                length
-            );
+            program.packageName.substr(start, length);
 
         if (separator == std::string::npos) {
             break;
@@ -136,13 +180,12 @@ static std::string getCanonicalModuleName(
         start = separator + 1;
     }
 
-    const std::string filename =
-        std::filesystem::path(
-            modulePath
-        ).stem().string();
+    const std::string filename = KirPath::toUtf8(
+        KirPath::fromUtf8(modulePath).stem()
+    );
 
     if (filename.empty()) {
-        return "";
+        return {};
     }
 
     if (!moduleName.empty()) {
@@ -178,16 +221,13 @@ static bool compileFile(
 
         BytecodeGenerator generator;
 
-        for (
-            const auto& [modulePath, module] :
-            loader.getModules()
-        ) {
+        for (const auto& [modulePath, module] : loader.getModules()) {
             if (module == nullptr) {
                 continue;
             }
 
             if (
-                std::filesystem::path(modulePath).extension() ==
+                KirPath::fromUtf8(modulePath).extension() ==
                 ".bkir"
             ) {
                 continue;
@@ -222,7 +262,7 @@ static bool compileFile(
 
             Encoder::write(
                 bytecode,
-                outputPath.string()
+                KirPath::toUtf8(outputPath)
             );
         }
 
@@ -241,7 +281,7 @@ static bool compileFile(
                 DiagnosticSeverity::Error,
                 error.kind(),
                 error.message(),
-                inputPath.string(),
+                KirPath::toUtf8(inputPath),
                 sourceLine,
                 error.line(),
                 error.column()
@@ -255,7 +295,7 @@ static bool compileFile(
             << (checkOnly
                     ? "check failed: "
                     : "compilation failed: ")
-            << inputPath.string()
+            << KirPath::toUtf8(inputPath)
             << ": "
             << error.what()
             << '\n';
@@ -264,13 +304,16 @@ static bool compileFile(
     }
 }
 
-int main(int argc, char* argv[]) {
-    if (argc < 2) {
+static int run(
+    const std::vector<std::string>& arguments,
+    const std::vector<std::filesystem::path>& paths
+) {
+    if (arguments.size() < 2) {
         printHelp();
         return 1;
     }
 
-    const std::string option = argv[1];
+    const std::string& option = arguments[1];
 
     if (option == "-v" || option == "-version") {
         std::cout
@@ -297,10 +340,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    if (argc < 3) {
-        std::cerr
-            << "kirc: missing input files\n";
-
+    if (arguments.size() < 3) {
+        std::cerr << "kirc: missing input files\n";
         printHelp();
         return 1;
     }
@@ -311,8 +352,8 @@ int main(int argc, char* argv[]) {
 
         std::vector<std::filesystem::path> inputFiles;
 
-        for (int i = 2; i < argc; ++i) {
-            const std::filesystem::path path = argv[i];
+        for (std::size_t i = 2; i < arguments.size(); ++i) {
+            const std::filesystem::path& path = paths[i];
 
             std::error_code error;
 
@@ -331,22 +372,14 @@ int main(int argc, char* argv[]) {
         }
 
         if (inputFiles.empty()) {
-            std::cerr
-                << "kirc: no .kir source files found\n";
-
+            std::cerr << "kirc: no .kir source files found\n";
             return 1;
         }
 
         bool success = true;
 
         for (const auto& inputPath : inputFiles) {
-            if (
-                !compileFile(
-                    inputPath,
-                    sourceRoot,
-                    checkOnly
-                )
-            ) {
+            if (!compileFile(inputPath, sourceRoot, checkOnly)) {
                 success = false;
             }
         }
@@ -365,3 +398,47 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 }
+
+#ifdef _WIN32
+
+int wmain(int argc, wchar_t* argv[]) {
+    try {
+        std::vector<std::string> arguments;
+        std::vector<std::filesystem::path> paths;
+
+        arguments.reserve(argc);
+        paths.reserve(argc);
+
+        for (int i = 0; i < argc; ++i) {
+            arguments.push_back(wideToUtf8(argv[i]));
+            paths.emplace_back(argv[i]);
+        }
+
+        return run(arguments, paths);
+    }
+    catch (const std::exception& error) {
+        std::cerr << "kirc: " << error.what() << '\n';
+        return 1;
+    }
+}
+
+#else
+
+int main(int argc, char* argv[]) {
+    std::vector<std::string> arguments;
+    std::vector<std::filesystem::path> paths;
+
+    arguments.reserve(argc);
+    paths.reserve(argc);
+
+    for (int i = 0; i < argc; ++i) {
+        arguments.emplace_back(argv[i]);
+        paths.push_back(
+            KirPath::fromUtf8(arguments.back())
+        );
+    }
+
+    return run(arguments, paths);
+}
+
+#endif

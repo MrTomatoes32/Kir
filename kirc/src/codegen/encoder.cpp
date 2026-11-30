@@ -1,5 +1,7 @@
 #include "encoder.hpp"
 
+#include "path.hpp"
+
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -151,7 +153,7 @@ void Encoder::write(
     const std::string& outputPath
 ) {
     std::ofstream output(
-        outputPath,
+        KirPath::fromUtf8(outputPath),
         std::ios::binary
     );
 
