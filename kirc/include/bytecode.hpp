@@ -147,7 +147,7 @@ struct GlobalVariableInfo {
 
 struct FunctionInfo {
     std::string name;
-    
+
     std::string ownerClass;
     bool isConstructor = false;
 
@@ -170,6 +170,8 @@ struct FunctionInfo {
     std::vector<Type> genericArguments;
 
     std::string specializationKey;
+
+    Visibility visibility = Visibility::Private;
 };
 
 inline constexpr char moduleInitializerFunctionName[] =
@@ -1001,6 +1003,11 @@ private:
         const std::string& declarationPackage,
         const std::string& declarationModule,
         const ClassDeclaration* declarationClass
+    ) const;
+
+    bool canAccessBinaryFunction(
+        const ::FunctionInfo& function,
+        const ModuleInfo& module
     ) const;
 
     bool canAccessEnum(

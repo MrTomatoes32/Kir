@@ -1008,6 +1008,9 @@ Bytecode BytecodeGenerator::generate(
                     info.name =
                         function.name;
 
+                    info.visibility =
+                        function.visibility;
+
                     info.address = 0;
 
                     info.parameterCount =
@@ -1186,6 +1189,9 @@ Bytecode BytecodeGenerator::generate(
                     info.name =
                         method->name;
 
+                    info.visibility =
+                        method->visibility;
+
                     info.ownerClass =
                         classDeclaration->name;
 
@@ -1319,6 +1325,9 @@ Bytecode BytecodeGenerator::generate(
                         enumDeclaration->
                             constructor->
                             name;
+
+                    info.visibility =
+                        enumDeclaration->constructor->visibility;
 
                     info.address = 0;
 
@@ -5214,6 +5223,14 @@ BytecodeGenerator::expressionInfo(
                         module.functions
                     ) {
                         if (
+                            !canAccessBinaryFunction(
+                                candidate,
+                                module
+                            )
+                        ) {
+                            continue;
+                        }
+                        if (
                             candidate.name !=
                                 identifier->name ||
                             !candidate.ownerClass.empty() ||
@@ -8214,6 +8231,34 @@ bool BytecodeGenerator::canAccess(
         currentPackageName &&
         declarationModule ==
         currentModuleName
+    );
+}
+
+bool BytecodeGenerator::canAccessBinaryFunction(
+    const ::FunctionInfo& function,
+    const ModuleInfo& module
+) const {
+    std::string packageName =
+        KirPath::toGenericUtf8(
+            KirPath::fromUtf8(
+                module.moduleName
+            ).parent_path()
+        );
+
+    for (
+        char& character :
+        packageName
+    ) {
+        if (character == '/') {
+            character = '.';
+        }
+    }
+
+    return canAccess(
+        function.visibility,
+        packageName,
+        module.moduleName,
+        nullptr
     );
 }
 

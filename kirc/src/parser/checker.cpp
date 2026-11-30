@@ -2224,6 +2224,14 @@ void TypeChecker::checkExpressionStatement(
                 bool hasMatchingFunction = false;
 
                 for (const ::FunctionInfo& function : binaryModule.functions) {
+                    if (
+                        !canAccessBinaryFunction(
+                            function,
+                            binaryModule
+                        )
+                    ) {
+                        continue;
+                    }
                     if (function.name != identifier->name ||
                         function.parameterTypes.size() != arguments.size()) {
                         continue;
@@ -8854,6 +8862,14 @@ TypeChecker::resolveBinaryMethod(
 
         for (const ::FunctionInfo& function : result.module->functions) {
             if (
+                !canAccessBinaryFunction(
+                    function,
+                    *result.module
+                )
+            ) {
+    continue;
+}
+            if (
                 function.ownerClass != classInfo->name ||
                 function.name != methodName ||
                 function.isConstructor
@@ -8989,6 +9005,22 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
             }
 
             if (
+                !canAccessBinaryFunction(
+                    function,
+                    module
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                function.ownerClass.size() != 0 ||
+                function.isConstructor
+            ) {
+                continue;
+            }
+
+            if (
                 function.parameterTypes.size() !=
                 arguments.size()
             ) {
@@ -9019,17 +9051,17 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
 
             if (selected != nullptr) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous call to overloaded function '" +
-                    name +
-                    "' in module '" +
-                    moduleName +
-                    "'"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Ambiguous call to overloaded function '" +
+                        name +
+                        "' in module '" +
+                        moduleName +
+                        "'"
+                    )
+                );
             }
 
             selected = &function;
@@ -9044,24 +9076,24 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
             0,
             0,
             std::string("Type error: ") + (
-                "No matching function '" +
-            name +
-            "' in module '" +
-            moduleName +
-            "'"
+                "No accessible function '" +
+                name +
+                "' in module '" +
+                moduleName +
+                "'"
             )
         );
     }
 
     throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Binary module not found: " +
-        moduleName
-            )
-        );
+        DiagnosticKind::TypeMismatch,
+        0,
+        0,
+        std::string("Type error: ") + (
+            "Binary module not found: " +
+            moduleName
+        )
+    );
 }
 
 const FunctionDeclaration& TypeChecker::resolveFunction(
@@ -10866,6 +10898,34 @@ bool TypeChecker::canAccess(
         currentImports.find(
             declarationModule
         ) != currentImports.end()
+    );
+}
+
+bool TypeChecker::canAccessBinaryFunction(
+    const ::FunctionInfo& function,
+    const ModuleInfo& module
+) const {
+    std::string packageName =
+        KirPath::toGenericUtf8(
+            KirPath::fromUtf8(
+                module.moduleName
+            ).parent_path()
+        );
+
+    for (
+        char& character :
+        packageName
+    ) {
+        if (character == '/') {
+            character = '.';
+        }
+    }
+
+    return canAccess(
+        function.visibility,
+        packageName,
+        module.moduleName,
+        nullptr
     );
 }
 

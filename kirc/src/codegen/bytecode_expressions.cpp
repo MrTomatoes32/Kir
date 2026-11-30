@@ -2806,6 +2806,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     module.functions
                 ) {
                     if (
+                            !canAccessBinaryFunction(
+                                candidate,
+                                module
+                            )
+                        ) {
+                            continue;
+                        }
+                    if (
                         candidate.name !=
                             identifier->name ||
                         !candidate.ownerClass.empty() ||
@@ -2916,6 +2924,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 const ::FunctionInfo& candidate :
                 binaryModule->functions
             ) {
+                if (
+                    !canAccessBinaryFunction(
+                candidate,
+                    *binaryModule
+                        )
+                    ) {
+                        continue;
+                    }
                 if (
                     candidate.name !=
                     importedFunctionName

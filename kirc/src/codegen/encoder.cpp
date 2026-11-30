@@ -1199,6 +1199,68 @@ void Encoder::write(
         }
     }
 
+    const char functionMetadataMagic[4] = {
+        'K',
+        'I',
+        'R',
+        'F'
+    };
+
+    output.write(
+        functionMetadataMagic,
+        sizeof(functionMetadataMagic)
+    );
+
+    if (
+        bytecode.functions.size() >
+        std::numeric_limits<std::uint32_t>::max()
+    ) {
+        throw std::runtime_error(
+            "Too many functions in visibility metadata"
+        );
+    }
+
+    const std::uint32_t functionMetadataCount =
+        static_cast<std::uint32_t>(
+            bytecode.functions.size()
+        );
+
+    output.write(
+        reinterpret_cast<const char*>(
+            &functionMetadataCount
+        ),
+        sizeof(functionMetadataCount)
+    );
+
+    for (
+        const FunctionInfo& function :
+        bytecode.functions
+    ) {
+        std::uint8_t visibility;
+
+        switch (function.visibility) {
+            case Visibility::Private:
+                visibility = 0;
+                break;
+
+            case Visibility::Public:
+                visibility = 1;
+                break;
+
+            default:
+                throw std::runtime_error(
+                    "Invalid function visibility"
+                );
+        }
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &visibility
+            ),
+            sizeof(visibility)
+        );
+    }
+
     if (!output) {
         throw std::runtime_error(
             "failed while writing bytecode"

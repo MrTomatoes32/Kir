@@ -575,6 +575,11 @@ private:
         const ClassDeclaration* declarationClass
     ) const;
 
+    bool canAccessBinaryFunction(
+        const ::FunctionInfo& function,
+        const ModuleInfo& module
+    ) const;
+
     bool canAccessEnum(
         Visibility visibility,
         const std::string& declarationPackage,
