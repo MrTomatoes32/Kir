@@ -10,7 +10,7 @@ pub class HashSet<T> {
     let capacity: int
     let usedCount: int
 
-    HashSet() {
+    pub HashSet() {
         this.capacity = 16
         this.count = 0
         this.usedCount = 0

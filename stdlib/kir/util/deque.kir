@@ -8,7 +8,7 @@ pub class Deque<T> {
     let count: int
     let capacity: int
 
-    Deque() {
+    pub Deque() {
         this.capacity = 4
         this.head = 0
         this.count = 0

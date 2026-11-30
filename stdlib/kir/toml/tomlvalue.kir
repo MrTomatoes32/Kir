@@ -35,7 +35,7 @@ pub class TomlValue {
     pub let tableInline: bool
     pub let tableSealed: bool
 
-    TomlValue(
+    pub TomlValue(
         kind: TomlValueKind,
         stringValue: string,
         integerValue: long,

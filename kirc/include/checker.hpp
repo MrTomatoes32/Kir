@@ -427,6 +427,12 @@ private:
         const std::vector<ExpressionInfo>& arguments
     ) const;
 
+    BinaryMethodResolution resolveBinaryEnumMethod(
+        const ::EnumInfo& enumInfo,
+        const std::string& methodName,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
     const ::FunctionInfo& resolveBinaryFunction(
         const std::string& name,
         const std::vector<ExpressionInfo>& arguments,

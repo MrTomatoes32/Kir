@@ -1434,6 +1434,11 @@ Bytecode BytecodeGenerator::generate(
                     info.visibility =
                         method->visibility;
 
+                    info.ownerClass =
+                        enumDeclaration->name;
+
+                    info.isConstructor = false;
+
                     info.address = 0;
 
                     info.parameterCount =

@@ -15,7 +15,7 @@ pub class TomlParser {
     let root: TomlValue
     let currentTable: TomlValue
 
-    TomlParser(source: string) {
+    pub TomlParser(source: string) {
         this.source = source
         this.position = 0
         this.line = 1

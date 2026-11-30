@@ -11,7 +11,7 @@ pub class SemVer {
     pub let prerelease: string
     pub let build: string
 
-    SemVer(
+    pub SemVer(
         major: long,
         minor: long,
         patch: long,

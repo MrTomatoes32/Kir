@@ -7,11 +7,11 @@ imp "kir/toml/tomlerror"
 pub class TomlTable {
     let value: TomlValue
 
-    TomlTable() {
+    pub TomlTable() {
         this.value = tomlTable()
     }
 
-    TomlTable(value: TomlValue) {
+    pub TomlTable(value: TomlValue) {
         if !value.isTable() {
             throw new TomlError("TOML value is not a table", 0, 0)
         }

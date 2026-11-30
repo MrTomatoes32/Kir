@@ -5,7 +5,7 @@ imp "kir/lang/object"
 pub class Exception: Object {
     pub let message: string
 
-    Exception(message: string) {
+    pub Exception(message: string) {
         this.message = message
     }
 
@@ -15,49 +15,49 @@ pub class Exception: Object {
 }
 
 pub class RuntimeException: Exception {
-    RuntimeException(message: string) {
+    pub RuntimeException(message: string) {
         this.message = message
     }
 }
 
 pub class IOException: Exception {
-    IOException(message: string) {
+    pub IOException(message: string) {
         this.message = message
     }
 }
 
 pub class IllegalArgumentException: Exception {
-    IllegalArgumentException(message: string) {
+    pub IllegalArgumentException(message: string) {
         this.message = message
     }
 }
 
 pub class IllegalStateException: Exception {
-    IllegalStateException(message: string) {
+    pub IllegalStateException(message: string) {
         this.message = message
     }
 }
 
 pub class NullPointerException: Exception {
-    NullPointerException(message: string) {
+    pub NullPointerException(message: string) {
         this.message = message
     }
 }
 
 pub class IndexOutOfBoundsException: Exception {
-    IndexOutOfBoundsException(message: string) {
+    pub IndexOutOfBoundsException(message: string) {
         this.message = message
     }
 }
 
 pub class ArithmeticException: Exception {
-    ArithmeticException(message: string) {
+    pub ArithmeticException(message: string) {
         this.message = message
     }
 }
 
 pub class UnsupportedOperationException: Exception {
-    UnsupportedOperationException(message: string) {
+    pub UnsupportedOperationException(message: string) {
         this.message = message
     }
 }

@@ -8,7 +8,7 @@ pub class Queue<T> {
     let count: int
     let capacity: int
 
-    Queue() {
+    pub Queue() {
         this.capacity = 4
         this.head = 0
         this.count = 0

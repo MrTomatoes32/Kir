@@ -7,7 +7,7 @@ class LinkedListNode<T> {
     pub let previous: LinkedListNode<T>?
     pub let next: LinkedListNode<T>?
 
-    LinkedListNode(value: T) {
+    pub LinkedListNode(value: T) {
         this.value = value
         this.previous = null
         this.next = null
@@ -19,7 +19,7 @@ pub class LinkedList<T> {
     let tail: LinkedListNode<T>?
     let count: int
 
-    LinkedList() {
+    pub LinkedList() {
         this.head = null
         this.tail = null
         this.count = 0

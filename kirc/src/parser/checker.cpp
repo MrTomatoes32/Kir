@@ -2422,16 +2422,36 @@ void TypeChecker::checkExpressionStatement(
                 object.type.className
             ) != enums.end()
         ) {
-            const EnumDeclaration& enumDeclaration =
-                lookupEnum(
+            const EnumInfo& enumInfo =
+                lookupEnumInfo(
                     object.type.className
                 );
 
-            resolveEnumMethod(
-                enumDeclaration,
-                memberAccess->member,
-                arguments
-            );
+            if (enumInfo.declaration != nullptr) {
+                resolveEnumMethod(
+                    *enumInfo.declaration,
+                    memberAccess->member,
+                    arguments
+                );
+            }
+            else if (
+                enumInfo.binaryDeclaration != nullptr
+            ) {
+                resolveBinaryEnumMethod(
+                    *enumInfo.binaryDeclaration,
+                    memberAccess->member,
+                    arguments
+                );
+            }
+            else {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Invalid enum declaration: " +
+                        object.type.className
+                );
+            }
 
             return;
         }
@@ -8492,25 +8512,63 @@ TypeChecker::checkCallExpression(
                 receiverType.className
             ) != enums.end()
         ) {
-            const EnumDeclaration& enumDeclaration =
-                lookupEnum(
+            const EnumInfo& enumInfo =
+                lookupEnumInfo(
                     receiverType.className
                 );
 
-            resolveEnumMethod(
-                enumDeclaration,
-                memberAccess->member,
-                arguments
-            );
+            if (enumInfo.declaration != nullptr) {
+                resolveEnumMethod(
+                    *enumInfo.declaration,
+                    memberAccess->member,
+                    arguments
+                );
 
-            return {
-                Type{
-                    ValueType::Int,
-                    false
-                },
-                false,
-                std::nullopt
-            };
+                return {
+                    Type{
+                        ValueType::Int,
+                        false
+                    },
+                    false,
+                    std::nullopt
+                };
+            }
+
+            if (
+                enumInfo.binaryDeclaration != nullptr
+            ) {
+                const BinaryMethodResolution method =
+                    resolveBinaryEnumMethod(
+                        *enumInfo.binaryDeclaration,
+                        memberAccess->member,
+                        arguments
+                    );
+
+                if (!method.function->hasReturnType) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Method '" +
+                            method.function->name +
+                            "' has no return type and cannot be used as an expression"
+                    );
+                }
+
+                return {
+                    method.function->returnType,
+                    false,
+                    std::nullopt
+                };
+            }
+
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: Invalid enum declaration: " +
+                    receiverType.className
+            );
         }
 
         bool hasGenericSourceDeclaration = false;
@@ -9014,6 +9072,167 @@ TypeChecker::resolveBinaryMethod(
             0,
             "Type error: No matching binary method '" +
                 className +
+                "." +
+                methodName +
+                "'"
+        );
+    }
+
+    result.function = selected;
+
+    return result;
+}
+
+TypeChecker::BinaryMethodResolution
+TypeChecker::resolveBinaryEnumMethod(
+    const ::EnumInfo& enumInfo,
+    const std::string& methodName,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    BinaryMethodResolution result;
+
+    if (binaryModuleGraph == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Binary module graph is not available"
+        );
+    }
+
+    for (
+        const auto& [modulePath, module] :
+        *binaryModuleGraph
+    ) {
+        (void)modulePath;
+
+        bool enumFound = false;
+
+        for (
+            const ::EnumInfo& candidate :
+            module.enums
+        ) {
+            if (&candidate == &enumInfo) {
+                enumFound = true;
+                break;
+            }
+        }
+
+        if (enumFound) {
+            result.module = &module;
+            break;
+        }
+    }
+
+    if (result.module == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Binary metadata for enum '" +
+                enumInfo.name +
+                "' was not found"
+        );
+    }
+
+    const ::FunctionInfo* selected = nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    for (
+        const ::FunctionInfo& function :
+        result.module->functions
+    ) {
+        if (
+            function.ownerClass != enumInfo.name ||
+            function.name != methodName ||
+            function.isConstructor
+        ) {
+            continue;
+        }
+
+        if (
+            !canAccessBinaryFunction(
+                function,
+                *result.module
+            )
+        ) {
+            continue;
+        }
+
+        if (
+            function.parameterTypes.size() !=
+            arguments.size() + 1
+        ) {
+            continue;
+        }
+
+        int score = 0;
+        bool matches = true;
+
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& target =
+                function.parameterTypes[i + 1];
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (
+                !isAssignable(
+                    target,
+                    argument
+                )
+            ) {
+                matches = false;
+                break;
+            }
+
+            if (argument.isNullLiteral) {
+                ++score;
+                continue;
+            }
+
+            if (!sameType(target, argument.type)) {
+                ++score;
+            }
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (score < bestScore) {
+            bestScore = score;
+            selected = &function;
+            continue;
+        }
+
+        if (score == bestScore) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: Ambiguous call to binary enum method '" +
+                    enumInfo.name +
+                    "." +
+                    methodName +
+                    "'"
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: No matching binary enum method '" +
+                enumInfo.name +
                 "." +
                 methodName +
                 "'"

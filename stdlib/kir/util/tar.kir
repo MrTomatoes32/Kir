@@ -56,7 +56,7 @@ fun temporaryTarPath(archivePath: string): string {
 pub class TarWriter {
     let handle: size
 
-    TarWriter(archivePath: string) {
+    pub TarWriter(archivePath: string) {
         this.handle = tarWriterOpen(archivePath)
 
         if (this.handle == 0) {
@@ -141,7 +141,7 @@ pub class TarWriter {
 pub class TarReader {
     let handle: size
 
-    TarReader(archivePath: string) {
+    pub TarReader(archivePath: string) {
         this.handle = tarReaderOpen(archivePath)
 
         if (this.handle == 0) {
