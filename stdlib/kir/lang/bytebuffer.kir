@@ -7,7 +7,7 @@ imp "kir/util/exception"
 pub class ByteBuffer {
     let buffer: Buffer
 
-    ByteBuffer(capacity: size) {
+    pub ByteBuffer(capacity: size) {
         if (capacity < 0) {
             throw new IllegalArgumentException("Buffer capacity cannot be negative")
         }

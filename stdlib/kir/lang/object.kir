@@ -20,5 +20,5 @@ pub class Object {
         return objectToString(this)
     }
     
-    Object() {}
+    pub Object() {}
 }

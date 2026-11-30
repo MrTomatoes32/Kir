@@ -8,7 +8,7 @@ pub class StringBuffer {
     let value: string
     let maxCapacity: size
 
-    StringBuffer(capacity: size) {
+    pub StringBuffer(capacity: size) {
         this.value = ""
         this.maxCapacity = capacity
     }

@@ -42,7 +42,7 @@ My goal is to make Kir simple to write, comfortable to use, and capable of runni
 - Platform-sized integer types: `size` and `usize`
 - Built-in `float`, `string`, `char`, and `bool` types
 - Nullable types and `null` values
-- Variables declared with `let`
+- Variables declared with `let` and `const`
 - Functions with typed parameters and return types
 - Function and method overloading
 - Generic functions, classes, and methods

@@ -5,7 +5,7 @@ imp "kir/os/file"
 pub class Reader {
     let stream: FileStream
 
-    Reader(path: string) {
+    pub Reader(path: string) {
         this.stream = new FileStream(path, "r")
     }
 

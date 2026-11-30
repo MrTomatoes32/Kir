@@ -7,7 +7,7 @@ imp "kir/lang/char"
 pub class CharBuffer {
     let buffer: Buffer
 
-    CharBuffer(capacity: size) {
+    pub CharBuffer(capacity: size) {
         let elementSize: size = 4
         this.buffer = new Buffer(capacity * elementSize)
     }

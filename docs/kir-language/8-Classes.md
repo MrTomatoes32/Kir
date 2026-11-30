@@ -1,49 +1,44 @@
 # Classes
 
-Classes allow you to combine data and functions into a single type.
+Classes define object types that combine fields, constructors, and methods. An object is created with the `new` expression.
 
-In Kir, a class can contain fields, constructors, and methods. You can create objects from a class using the `new` keyword.
+This document describes the class syntax and behavior currently represented by the Kir compiler.
 
 ## Declaring a Class
 
-Use the `class` keyword to declare a class.
+Use `class` to declare a class.
 
 ```kir
 class Player {
-    let health: int = 100
-
     Player() {}
 }
 ```
 
-This declares a class named `Player` with a field named `health`.
-
-A class defines the structure and behavior of its objects.
-
-By default, a class has private visibility. Use `pub` to make it accessible outside its package.
+A class is private by default. Add `pub` before `class` to make the class public:
 
 ```kir
 pub class Player {
-    Player() {}
+    pub Player() {}
 }
 ```
 
+A public class can be referenced from another module when it is imported and its visibility rules allow access.
+
 ## Creating Objects
 
-Use the `new` keyword to create an object from a class.
+Use `new` followed by the class name and constructor arguments.
 
 ```kir
 imp "kir/io/println"
 
-class Player {
-    let health: int = 100
+pub class Player {
+    pub let health: int = 100
 
-    Player() {}
+    pub Player() {}
 }
 
 fun main() {
     let player: Player = new Player()
-
     println(player.health)
 }
 ```
@@ -54,48 +49,124 @@ Output:
 100
 ```
 
-The expression `new Player()` creates a new `Player` object.
+The result of `new Player()` is an object whose type is `Player`.
 
-You can store the object in a variable and access its fields using the dot operator (`.`).
+A constructor must be declared explicitly. The compiler does not synthesize a default constructor for a class that has no constructor declaration.
 
-## Fields
+## Constructors
 
-Fields store data inside objects.
-
-Declare a field using `let`. A field can have an explicit type or use type inference.
-
-```kir
-class Player {
-    let health: int = 100
-    let name: string = "Player"
-    let speed = 5
-
-    Player() {}
-}
-```
-
-In this example, the class contains three fields:
-
-- `health` stores an integer.
-- `name` stores a string.
-- `speed` uses type inference.
-
-Fields are mutable by default. You can change their values through an object.
+A constructor has the same name as its class. It can accept typed parameters and initialize fields through `this`.
 
 ```kir
 imp "kir/io/println"
 
-class Player {
-    let health: int = 100
+pub class Player {
+    pub let health: int
 
+    pub Player(health: int) {
+        this.health = health
+    }
+}
+
+fun main() {
+    let player: Player = new Player(75)
+    println(player.health)
+}
+```
+
+Output:
+
+```text
+75
+```
+
+`this` refers to the current object.
+
+### Constructor Visibility
+
+A constructor is private by default. Put `pub` before the constructor name to make it public.
+
+```kir
+pub class Player {
     Player() {}
+}
+```
+
+The constructor above is private. Code outside the class cannot call it.
+
+```kir
+pub class Player {
+    pub Player() {}
+}
+```
+
+The constructor above is public and can be called from code that can access the class.
+
+This distinction matters when creating objects with `new`: the selected constructor must be accessible from the call site.
+
+### Constructor Parameters and Overloads
+
+Constructor parameters use the `name: Type` form.
+
+```kir
+pub class Point {
+    pub let x: int
+    pub let y: int
+
+    pub Point(x: int, y: int) {
+        this.x = x
+        this.y = y
+    }
+}
+```
+
+A class can declare multiple constructors with different parameter lists. The compiler selects a matching constructor based on the arguments passed to `new`.
+
+```kir
+pub class Message {
+    pub let text: string
+
+    pub Message() {
+        this.text = ""
+    }
+
+    pub Message(text: string) {
+        this.text = text
+    }
+}
+```
+
+## Fields
+
+Fields store data in an object. Declare a field with `let`.
+
+A field can have an explicit type and an optional initializer. If the type is omitted, an initializer is required so that the compiler can infer the field type.
+
+```kir
+pub class Player {
+    pub let health: int = 100
+    pub let name: string = "Player"
+    pub let speed = 5
+
+    pub Player() {}
+}
+```
+
+Fields are mutable: their values can be assigned after object creation, provided the assignment has a compatible type.
+
+```kir
+imp "kir/io/println"
+
+pub class Player {
+    pub let health: int = 100
+
+    pub Player() {}
 }
 
 fun main() {
     let player: Player = new Player()
 
     player.health = 50
-
     println(player.health)
 }
 ```
@@ -106,131 +177,35 @@ Output:
 50
 ```
 
-## Constructors
+### Field Visibility
 
-Constructors initialize objects when they are created.
-
-A constructor uses the same name as its class and can accept parameters.
+In the current class parser, field declarations inside a class are accepted with the `pub` modifier:
 
 ```kir
-imp "kir/io/println"
+pub class Player {
+    pub let health: int = 100
 
-class Player {
-    let health: int
-
-    Player(health: int) {
-        this.health = health
-    }
-}
-
-fun main() {
-    let player: Player = new Player(75)
-
-    println(player.health)
+    pub Player() {}
 }
 ```
 
-Output:
-
-```text
-75
-```
-
-The constructor receives `75` and assigns it to the object's `health` field.
-
-The `this` keyword refers to the current object.
-
-A constructor without parameters can be declared using an empty parameter list:
-
-```kir
-class Player {
-    Player() {}
-}
-```
-
-If a class has no explicitly declared constructors, Kir generates a default constructor without parameters.
+Do not omit `pub` from a field declaration in the current compiler grammar.
 
 ## Methods
 
-Methods are functions declared inside a class. They can access the fields of an object and perform operations on its data.
+Methods are functions declared inside a class. A method can read and modify the object's fields and can return a value.
 
 ```kir
 imp "kir/io/println"
 
-class Player {
-    let health: int = 100
-
-    Player() {}
-
-    fun damage(amount: int) {
-        this.health = this.health - amount
-    }
-}
-
-fun main() {
-    let player: Player = new Player()
-
-    player.damage(25)
-
-    println(player.health)
-}
-```
-
-Output:
-
-```text
-75
-```
-
-The method `damage` subtracts the specified amount from the player's health.
-
-Call a method using the object name, a dot, and the method name.
-
-## Returning Values from Methods
-
-Methods can return values using `return`.
-
-```kir
-imp "kir/io/println"
-
-class Calculator {
-    Calculator() {}
-
-    fun add(a: int, b: int): int {
-        return a + b
-    }
-}
-
-fun main() {
-    let calculator: Calculator = new Calculator()
-
-    let result: int = calculator.add(10, 5)
-
-    println(result)
-}
-```
-
-Output:
-
-```text
-15
-```
-
-The return type is declared after the parameter list using `:`.
-
-## Public Members
-
-Class fields and methods have private visibility by default.
-
-Use `pub` to make a field or method public.
-
-```kir
-imp "kir/io/println"
-
-class Player {
+pub class Player {
     pub let health: int = 100
 
-    Player() {}
+    pub Player() {}
+
+    pub fun damage(amount: int) {
+        this.health = this.health - amount
+    }
 
     pub fun getHealth(): int {
         return this.health
@@ -240,7 +215,7 @@ class Player {
 fun main() {
     let player: Player = new Player()
 
-    println(player.health)
+    player.damage(25)
     println(player.getHealth())
 }
 ```
@@ -248,31 +223,46 @@ fun main() {
 Output:
 
 ```text
-100
-100
+75
 ```
 
-The `pub` modifier allows members to be accessed outside their declaring class, subject to the language's visibility rules.
+Declare a method with `fun`. Parameters use `name: Type`, and the return type follows the parameter list after `:`.
+
+A method without an explicit return type does not declare a return value.
+
+### Method Visibility
+
+In the current class parser, methods inside a class are accepted with the `pub` modifier:
+
+```kir
+pub class Player {
+    pub Player() {}
+
+    pub fun getHealth(): int {
+        return 100
+    }
+}
+```
+
+Do not omit `pub` from a method declaration in the current compiler grammar.
 
 ## Inheritance
 
-Inheritance allows a class to extend another class.
-
-Use `:` followed by the base class name to declare inheritance.
+A class can inherit from one base class. Write `:` followed by the base class name.
 
 ```kir
 imp "kir/io/println"
 
-class Animal {
-    Animal() {}
+pub class Animal {
+    pub Animal() {}
 
     pub fun speak() {
         println("Animal sound")
     }
 }
 
-class Dog: Animal {
-    Dog() {}
+pub class Dog: Animal {
+    pub Dog() {}
 
     pub fun bark() {
         println("Woof!")
@@ -287,41 +277,33 @@ fun main() {
 }
 ```
 
-Output:
+`Dog` inherits the accessible methods of `Animal`. The compiler resolves inherited methods through the base-class chain.
 
-```text
-Animal sound
-Woof!
-```
+Kir supports single inheritance: a class declaration names at most one base class.
 
-The `Dog` class extends `Animal` and can use its inherited methods.
-
-Kir supports single inheritance: a class can have one base class.
+The compiler checks the class hierarchy and rejects a class that inherits from itself or participates in an inheritance cycle.
 
 ## Generic Classes
 
-Generic classes allow you to use type parameters when defining a class.
-
-Declare generic parameters inside angle brackets (`<` and `>`).
+A class can declare generic type parameters after its name.
 
 ```kir
 imp "kir/io/println"
 
-class Box<T> {
-    let value: T
+pub class Box<T> {
+    pub let value: T
 
-    Box(value: T) {
+    pub Box(value: T) {
         this.value = value
     }
 
-    fun getValue(): T {
+    pub fun getValue(): T {
         return this.value
     }
 }
 
 fun main() {
     let box: Box<int> = new Box<int>(42)
-
     println(box.getValue())
 }
 ```
@@ -332,24 +314,76 @@ Output:
 42
 ```
 
-The type parameter `T` represents a type supplied when the class is used.
+`T` is a generic type parameter. `Box<int>` is the class instantiated with `int` as its type argument.
 
-Here, `Box<int>` stores an integer.
+The number of supplied type arguments must match the number of generic parameters declared by the class.
 
-Generic classes can be useful when implementing reusable data structures and utilities.
+## Methods with Generic Parameters
+
+Methods can declare their own generic parameters.
+
+```kir
+pub class Converter {
+    pub Converter() {}
+
+    pub fun identity<T>(value: T): T {
+        return value
+    }
+}
+```
+
+The method's generic parameter is declared after the method name and is separate from any generic parameters declared by the class.
+
+## The `this` Expression
+
+Use `this` inside a class method or constructor to refer to the current object.
+
+```kir
+pub class Counter {
+    pub let value: int = 0
+
+    pub Counter() {}
+
+    pub fun increment() {
+        this.value = this.value + 1
+    }
+}
+```
+
+It is useful when a parameter or local name is the same as a field name, and when explicitly accessing the current object's members.
+
+## Class Visibility and Member Access
+
+Visibility is controlled with `pub`.
+
+- A class is private by default; `pub class` makes it public.
+- A constructor is private by default; `pub` makes it public.
+- Fields and methods are declared with `pub` in the current class parser.
+- Private constructors can be called only from the declaring class context.
+- Public members can be accessed when the class itself is accessible.
+
+Visibility is checked by the compiler. A declaration being present in source code does not automatically make it accessible from every module.
+
+## Current Implementation Boundaries
+
+The following points are important when writing class code for the current compiler:
+
+- A class must declare a constructor; no implicit zero-argument constructor is generated.
+- Class inheritance is single inheritance.
+- The class parser currently accepts class fields and methods in `pub` form. Private field/method declaration syntax is not accepted by the current parser.
+- Class inheritance syntax names a base class directly; generic base-class syntax is not part of the class declaration grammar shown by the current parser.
+- Do not assume that features such as interfaces, abstract classes, `override`, `final`, static members, or nested classes are supported by this class syntax.
 
 ## Complete Example
-
-This example combines fields, constructors, methods, and object creation.
 
 ```kir
 imp "kir/io/println"
 
-class Player {
+pub class Player {
     pub let name: string
     pub let health: int
 
-    Player(name: string, health: int) {
+    pub Player(name: string, health: int) {
         this.name = name
         this.health = health
     }
@@ -364,7 +398,7 @@ class Player {
 }
 
 fun main() {
-    let player: Player = new Player("Steve", 100)
+    let player: Player = new Player("Alex", 100)
 
     println(player.name)
     println(player.health)
@@ -379,25 +413,10 @@ fun main() {
 Output:
 
 ```text
-Steve
+Alex
 100
 70
 true
 ```
 
-The program creates a player, displays its initial state, applies damage, and checks whether the player is still alive.
-
-## That's It!
-
-Classes let you combine data and behavior into reusable types.
-
-- Use `class` to declare a class.
-- Use `pub class` to expose a class outside its package.
-- Use `let` to declare fields.
-- Use constructors to initialize objects.
-- Use methods to define object behavior.
-- Use `new` to create objects.
-- Use `this` to refer to the current object.
-- Use `pub` to expose fields and methods.
-- Use `:` to declare inheritance.
-- Use generic parameters to create reusable classes.
+This example declares a public class, initializes its fields through a public constructor, modifies its state through a method, and reads the resulting values.

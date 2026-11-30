@@ -12,11 +12,9 @@ let score = 100
 let message = "Hello!"
 ```
 
-In the last two examples, the compiler infers the types automatically. You don't need to write `: int` or `: string` when the compiler can determine the type from the initializer.
+In the last two examples, the compiler infers the types automatically.
 
 ## Basic Types
-
-Kir provides built-in types for integers, floating-point numbers, text, and boolean values.
 
 | Type | Description |
 |---|---|
@@ -35,8 +33,6 @@ Kir provides built-in types for integers, floating-point numbers, text, and bool
 | `bool` | Boolean value |
 | `char` | Character |
 
-Example:
-
 ```kir
 let age: int = 16
 let temperature: float = 20.5
@@ -47,11 +43,7 @@ let letter: char = 'K'
 
 ## Integer Types
 
-Integer types represent whole numbers, such as `42`, `-10`, or `1000`.
-
 Signed integer types can represent negative and positive values. Unsigned integer types represent only non-negative values.
-
-The integer types differ in their bit width and supported value range.
 
 | Type | Minimum | Maximum |
 |---|---:|---:|
@@ -64,18 +56,7 @@ The integer types differ in their bit width and supported value range.
 | `long` | -2⁶³ | 2⁶³ − 1 |
 | `ulong` | 0 | 2⁶⁴ − 1 |
 
-For most ordinary integer values, `int` is a suitable choice. Use another integer type when you need a different range or width.
-
-```kir
-let age: int = 16
-let temperature: short = -5
-let population: long = 5000000000
-let flags: uint = 100u
-```
-
 ### Integer Literal Suffixes
-
-Kir supports suffixes that let you specify the type of an integer literal.
 
 | Suffix | Type |
 |---|---|
@@ -89,8 +70,6 @@ Kir supports suffixes that let you specify the type of an integer literal.
 | `ul` | `ulong` |
 | `si` | `size` |
 | `usi` | `usize` |
-
-Examples:
 
 ```kir
 let a = 10b
@@ -109,19 +88,11 @@ let j = 100usi
 
 The suffix determines the literal's integer type. Kir checks integer literals during compilation and rejects values outside the supported range.
 
-
 ### Integer Literal Bases
 
-Kir supports four number systems for writing integer literals:
+Kir supports decimal, hexadecimal, binary, and octal integer literals.
 
-- Decimal (base 10)
-- Hexadecimal (base 16)
-- Binary (base 2)
-- Octal (base 8)
-
-#### Decimal
-
-Decimal is the default number system. Integer literals without a prefix are interpreted as decimal numbers.
+Decimal:
 
 ```kir
 let a = 100
@@ -129,11 +100,7 @@ let b = 1000
 let c = 1000000
 ```
 
-#### Hexadecimal
-
-Use the `0x` or `0X` prefix to write a hexadecimal integer literal.
-
-Hexadecimal digits range from `0` to `9` and `A` to `F` (case-insensitive).
+Hexadecimal uses the `0x` or `0X` prefix:
 
 ```kir
 let a = 0xFF
@@ -141,11 +108,7 @@ let b = 0x1A2B
 let c = 0XDEAD
 ```
 
-#### Binary
-
-Use the `0b` or `0B` prefix to write a binary integer literal.
-
-Binary digits can only be `0` and `1`.
+Binary uses the `0b` or `0B` prefix:
 
 ```kir
 let a = 0b1010
@@ -153,11 +116,7 @@ let b = 0b11110000
 let c = 0B10101010
 ```
 
-#### Octal
-
-Use the `0o` or `0O` prefix to write an octal integer literal.
-
-Octal digits range from `0` to `7`.
+Octal uses the `0o` or `0O` prefix:
 
 ```kir
 let a = 0o755
@@ -167,19 +126,16 @@ let c = 0O777
 
 ### Numeric Separators
 
-Kir supports underscores (`_`) as numeric separators to improve the readability of integer literals.
-
-Separators can be used in decimal, hexadecimal, binary, and octal literals.
+Underscores (`_`) can be used as separators in numeric literals.
 
 ```kir
 let decimal = 1_000_000
-
 let hexadecimal = 0xFF_FF
 let binary = 0b1010_0101
 let octal = 0o7_55
 ```
 
-Underscores must appear between valid digits. They cannot appear at the beginning or end of a literal, immediately after a base prefix, or consecutively.
+Separators must appear between valid digits. They cannot appear at the beginning or end of a literal, immediately after a base prefix, or consecutively.
 
 Invalid examples:
 
@@ -195,20 +151,17 @@ The compiler rejects invalid numeric literals during lexical analysis.
 
 ### Combining Bases and Integer Suffixes
 
-Integer suffixes can be used with hexadecimal, binary, and octal literals to specify their integer type.
+Integer suffixes can be used with hexadecimal, binary, and octal literals.
 
 ```kir
 let a = 0xFFu
 let b = 0b1010ub
 let c = 0o755s
 let d = 0x1234ul
-
 let e = 0b11111111usi
 ```
 
 The prefix determines the number system, while the suffix determines the integer type.
-
-The compiler validates the resulting value against the supported range of the selected type.
 
 ## Size Types
 
@@ -220,11 +173,10 @@ Kir provides `size` and `usize` for values related to sizes, lengths, and capaci
 ```kir
 let length: size = 100
 let capacity: usize = 256
-
 let bufferSize = 1024usi
 ```
 
-Their supported ranges depend on the compiler's current implementation and pointer-width configuration.
+Their supported ranges depend on the compiler's pointer-width configuration.
 
 ## Floating-Point Numbers
 
@@ -240,27 +192,14 @@ Floating-point literals can contain a decimal point. Kir also supports the `f` s
 
 ## Boolean Values
 
-The `bool` type has two possible values:
-
-- `true`
-- `false`
-
-Boolean values are commonly used for conditions and logical expressions.
+The `bool` type has two possible values: `true` and `false`.
 
 ```kir
 let isReady: bool = true
 let isFinished = false
 ```
 
-You can use a boolean expression in an `if` statement:
-
-```kir
-if isReady {
-    println("Ready")
-} else {
-    println("Not ready")
-}
-```
+Boolean values are commonly used in conditions and logical expressions.
 
 ## Strings and Characters
 
@@ -273,43 +212,62 @@ let letter: char = 'K'
 
 String literals use double quotes, while character literals use single quotes.
 
-Strings can be concatenated with the `+` operator:
+Strings can be concatenated with the `+` operator.
 
 ```kir
 let first: string = "Hello"
 let second: string = " Kir"
-
 let message = first + second
-println(message)
 ```
 
 The resulting string is `Hello Kir`.
 
-### String interpolation
+### Multiline Strings
 
-You can place an expression inside `{}` to insert its value into a string:
+Kir supports triple-quoted string literals using `"""`.
+
+```kir
+let message = """
+Hello,
+Welcome to Kir!
+This is a multiline string.
+"""
+```
+
+Triple-quoted strings can contain line breaks and ordinary double quotes without terminating the string. The closing delimiter is another sequence of three double quotes.
+
+### String Interpolation
+
+Kir supports string interpolation using `%{}`. Place an expression inside `%{}` to insert its value into a string.
 
 ```kir
 let name: string = "Kir"
 let number: int = 42
 
-let message = "Hello, {name}"
-let result = "Number: {number + 8}"
+let message = "Hello, %{name}"
+let result = "Number: %{number + 8}"
 ```
 
-Kir converts primitive values to text automatically. Interpolation supports integer types, `float`, `string`, `bool`, and `char`. A null value is rendered as `null`. Arrays, functions, and objects are not supported.
+Interpolation expressions are evaluated and their values are converted to text.
 
-Use doubled braces to write literal braces:
+The parser recognizes `%{` as the interpolation opener. Ordinary `{}` characters do not start interpolation.
+
+You can also use expressions inside interpolation:
 
 ```kir
-let example = "{{name}}"
+let a = 10
+let b = 20
+
+let result = "Result: %{a + b}"
 ```
 
-The resulting string is `{name}`.
+The resulting string is `Result: 30`.
+
+**Implementation note:** the exact set of values supported by interpolation depends on the compiler's conversion implementation. Do not assume arbitrary objects, arrays, or functions can be interpolated.
 
 ## Type Inference
 
-You don't always need to specify a variable's type. When a variable has an initializer, Kir can infer its type from the expression.
+When a variable has an initializer, Kir can infer its type from the expression.
 
 ```kir
 let number = 42
@@ -326,15 +284,9 @@ You can also specify the type explicitly:
 let number: int = 42
 ```
 
-Both approaches are supported. Type inference makes declarations shorter, while explicit types make the intended type visible in the source code.
-
-The compiler checks types in both cases.
-
 A type cannot always be inferred. For example, `null` alone does not provide enough information to determine a variable's type.
 
 ## Nullable Types
-
-A nullable type can represent either a value of its underlying type or `null`.
 
 Append `?` to a type to make it nullable.
 
@@ -342,15 +294,11 @@ Append `?` to a type to make it nullable.
 let name: string? = null
 ```
 
-Here, `string?` represents a nullable string.
-
-Nullable types are distinct from their non-nullable counterparts. Not every operation accepts nullable operands. For example, binary expressions reject nullable operands where a non-nullable type is required.
+A nullable type can represent either a value of its underlying type or `null`. Nullable types are distinct from their non-nullable counterparts, and not every operation accepts nullable operands.
 
 ## Arrays
 
-An array stores multiple values of the same element type.
-
-Declare an array type by adding `[]` after the element type.
+An array stores multiple values of the same element type. Declare an array type by adding `[]` after the element type.
 
 ```kir
 let numbers: int[] = [1, 2, 3]
@@ -359,7 +307,7 @@ let names: string[] = ["Kir", "KVM"]
 
 Kir can infer an array's element type when its elements provide enough information.
 
-An empty array has no elements from which to infer a type, so you must specify its element type explicitly.
+An empty array has no elements from which to infer a type, so specify its element type explicitly:
 
 ```kir
 let numbers: int[] = []
@@ -377,23 +325,14 @@ Array dimensions must have type `int`. Negative integer literal dimensions are r
 
 Types are not limited to built-in types. You can also use types declared in your program, including classes and enums.
 
-A declared class can be used as a variable's type:
-
 ```kir
 let player: Player = new Player()
-```
-
-The `Player` class and its constructor must be declared in the program.
-
-Enums can also be used as types:
-
-```kir
 let state: State = State.Running
 ```
 
-The enum and its members must be declared before they can be used.
+The class, enum, and their members must be declared before they can be used.
 
-### Generic Types
+## Generic Types
 
 Generic types accept type arguments. For example, `Box<int>` represents the generic type `Box` instantiated with `int` as its type argument.
 
@@ -407,28 +346,17 @@ The generic class and its constructor must support the specified type arguments.
 
 Kir checks whether types are compatible before allowing operations.
 
-Two values being numeric does not automatically mean they can be used together in every expression.
-
-For example, arithmetic operands must have the same non-nullable type:
-
 ```kir
 let a: int = 10
 let b: int = 5
-
 let result = a + b
 ```
 
-Both operands are `int`, so the expression is valid.
+Both operands are `int`, so the expression is valid. An `int` and a `long` cannot be combined in every arithmetic expression merely because both are integer types.
 
-An `int` and a `long` cannot be combined in the same arithmetic expression merely because both are integer types. Their types must be made compatible.
-
-Bitwise operators also require integer operands of the same type.
-
-The `%` operator does not support `float` operands.
+Bitwise operators also require compatible integer operands. The `%` operator does not support `float` operands.
 
 ## Putting It Together
-
-The following example uses several built-in types in one program:
 
 ```kir
 imp "kir/io/println"
@@ -439,13 +367,13 @@ fun main() {
     let language: string = "Kir"
     let isReady: bool = true
 
+    let message = "Language: %{language}"
+
     println(count)
     println(ratio)
-    println(language)
+    println(message)
     println(isReady)
 }
 ```
 
-Each variable stores a different kind of value, but all of them can be used in the same program.
-
-Choosing appropriate types helps the compiler detect incompatible operations and makes the code easier to understand.
+Choosing appropriate types helps the compiler detect incompatible operations and makes code easier to understand.

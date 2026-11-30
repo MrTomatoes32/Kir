@@ -7,7 +7,7 @@ imp "kir/util/exception"
 pub class IntBuffer {
     let buffer: Buffer
 
-    IntBuffer(capacity: size) {
+    pub IntBuffer(capacity: size) {
         let elementSize: size = 4
         let maxCapacity: size = 536870911
 

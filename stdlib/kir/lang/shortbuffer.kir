@@ -6,7 +6,7 @@ imp "kir/lang/types"
 pub class ShortBuffer {
     let buffer: Buffer
 
-    ShortBuffer(capacity: size) {
+    pub ShortBuffer(capacity: size) {
         let elementSize: size = 2
         let byteCapacity: size = capacity * elementSize
         this.buffer = new Buffer(byteCapacity)

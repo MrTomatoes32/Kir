@@ -167,7 +167,7 @@ pub fun joinPath(directory: string, name: string): string {
 pub class File {
     let location: string
 
-    File(path: string) {
+    pub File(path: string) {
         this.location = path
     }
 
@@ -292,7 +292,7 @@ pub class File {
 pub class DirectoryIterator {
     let handle: size
 
-    DirectoryIterator(path: string) {
+    pub DirectoryIterator(path: string) {
         this.handle = fileOpenDirectory(path)
     }
 
@@ -331,7 +331,7 @@ pub class DirectoryIterator {
 pub class FileStream {
     let handle: size
 
-    FileStream(path: string, mode: string) {
+    pub FileStream(path: string, mode: string) {
         this.handle = fileStreamOpen(path, mode)
     }
 

@@ -748,69 +748,17 @@ Parser::parseEnum(
         !check(TokenKind::RBrace) &&
         !isAtEnd()
     ) {
+        Visibility memberVisibility =
+            Visibility::Private;
 
         if (check(TokenKind::Pub)) {
-
             advance();
 
-            if (check(TokenKind::Let)) {
-
-                advance();
-
-                const Token& fieldName =
-                    expect(TokenKind::Identifier);
-
-                expect(TokenKind::Colon);
-
-                auto field =
-                    std::make_unique<VariableDeclaration>();
-
-                field->visibility =
-                    Visibility::Public;
-
-                field->name =
-                    fieldName.text;
-
-                field->hasExplicitType = true;
-
-                field->type =
-                    parseType();
-
-                enumDeclaration->fields.push_back(
-                    std::move(field)
-                );
-
-                continue;
-            }
-
-            if (check(TokenKind::Fun)) {
-
-                auto method =
-                    parseFunction(
-                        Visibility::Public
-                    );
-
-                enumDeclaration->methods.push_back(
-                    std::unique_ptr<FunctionDeclaration>(
-                        static_cast<FunctionDeclaration*>(
-                            method.release()
-                        )
-                    )
-                );
-
-                continue;
-            }
-
-            throw CompilerError(
-                DiagnosticKind::UnexpectedToken,
-                current().line,
-                current().column,
-                "Expected field or method after pub in enum"
-            );
+            memberVisibility =
+                Visibility::Public;
         }
 
         if (check(TokenKind::Let)) {
-
             advance();
 
             const Token& fieldName =
@@ -822,7 +770,7 @@ Parser::parseEnum(
                 std::make_unique<VariableDeclaration>();
 
             field->visibility =
-                Visibility::Private;
+                memberVisibility;
 
             field->name =
                 fieldName.text;
@@ -839,18 +787,19 @@ Parser::parseEnum(
             continue;
         }
 
-        if (check(TokenKind::Identifier) &&
+        if (
+            check(TokenKind::Identifier) &&
             current().text == enumDeclaration->name &&
             position + 1 < tokens.size() &&
-            tokens[position + 1].kind == TokenKind::LParen) {
-
+            tokens[position + 1].kind == TokenKind::LParen
+        ) {
             advance();
 
             auto constructor =
                 std::make_unique<FunctionDeclaration>();
 
             constructor->visibility =
-                Visibility::Private;
+                memberVisibility;
 
             constructor->name =
                 enumDeclaration->name;
@@ -858,9 +807,7 @@ Parser::parseEnum(
             expect(TokenKind::LParen);
 
             if (!check(TokenKind::RParen)) {
-
                 while (true) {
-
                     const Token& parameterName =
                         expect(TokenKind::Identifier);
 
@@ -898,9 +845,10 @@ Parser::parseEnum(
         }
 
         if (check(TokenKind::Fun)) {
-
             auto method =
-                parseFunction();
+                parseFunction(
+                    memberVisibility
+                );
 
             enumDeclaration->methods.push_back(
                 std::unique_ptr<FunctionDeclaration>(
@@ -917,7 +865,9 @@ Parser::parseEnum(
             DiagnosticKind::UnexpectedToken,
             current().line,
             current().column,
-            "Expected field, constructor, or method in enum"
+            memberVisibility == Visibility::Public
+                ? "Expected field, constructor, or method after pub in enum"
+                : "Expected field, constructor, or method in enum"
         );
     }
 

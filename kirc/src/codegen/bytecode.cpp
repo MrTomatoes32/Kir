@@ -1431,6 +1431,9 @@ Bytecode BytecodeGenerator::generate(
                     info.name =
                         method->name;
 
+                    info.visibility =
+                        method->visibility;
+
                     info.address = 0;
 
                     info.parameterCount =

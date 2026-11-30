@@ -33,7 +33,7 @@ pub extern fun bufferedStreamClose(handle: size)
 pub class Buffer {
     let handle: size
 
-    Buffer(capacity: size) {
+    pub Buffer(capacity: size) {
         this.handle = bufferCreate(capacity)
     }
 
@@ -112,7 +112,7 @@ pub class Buffer {
 pub class BufferedStream {
     let handle: size
 
-    BufferedStream(path: string, mode: string, bufferSize: size) {
+    pub BufferedStream(path: string, mode: string, bufferSize: size) {
         this.handle = bufferedStreamOpen(path, mode, bufferSize)
     }
 

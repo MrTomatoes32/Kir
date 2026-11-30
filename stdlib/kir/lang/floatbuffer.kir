@@ -7,7 +7,7 @@ pub class FloatBuffer {
     let count: int
     let capacity: int
 
-    FloatBuffer(initialCapacity: int) {
+    pub FloatBuffer(initialCapacity: int) {
         if initialCapacity < 0 {
             throw new IllegalArgumentException(
                 "FloatBuffer capacity cannot be negative"

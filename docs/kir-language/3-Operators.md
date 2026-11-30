@@ -4,8 +4,6 @@ Operators are used to perform operations on values. In Kir, you can use them to 
 
 ## Arithmetic Operators
 
-Arithmetic operators are used for mathematical calculations.
-
 | Operator | Description |
 |---|---|
 | `+` | Addition |
@@ -49,9 +47,7 @@ Output:
 
 The `%` operator returns the remainder after division. For example, `10 % 3` gives `1`.
 
-Arithmetic operands must have compatible types. Kir does not automatically convert between different numeric types. For example, an `int` and a `long` cannot be combined in the same arithmetic expression without making their types compatible.
-
-The `%` operator does not support `float` operands.
+Arithmetic operands must have compatible types. Kir does not automatically convert between different numeric types. The `%` operator does not support `float` operands.
 
 ## Comparison Operators
 
@@ -95,9 +91,7 @@ true
 false
 ```
 
-Comparison expressions are useful when checking conditions or making decisions.
-
-Comparison operands must have compatible types. Integer literals can also be compared with integer variables when their values fit the variable's type.
+Comparison expressions are useful when checking conditions or making decisions. Comparison operands must have compatible types.
 
 ## Logical Operators
 
@@ -106,7 +100,7 @@ Logical operators work with boolean expressions.
 | Operator | Description |
 |---|---|
 | `&&` | Logical AND |
-| `\|\|` | Logical OR |
+| `||` | Logical OR |
 | `!` | Logical NOT |
 
 Example:
@@ -132,15 +126,11 @@ true
 false
 ```
 
-The operators work as follows:
-
 - `&&` returns `true` when both operands are true.
 - `||` returns `true` when at least one operand is true.
 - `!` reverses a boolean value.
 
-You can also combine logical operators to create more complex expressions.
-
-For example, NOR and NAND can be expressed using existing logical operators:
+NOR and NAND can be expressed using existing logical operators:
 
 ```kir
 let nor = !(true || false)
@@ -156,7 +146,7 @@ Bitwise operators perform operations on individual bits of integer values.
 | Operator | Description |
 |---|---|
 | `&` | Bitwise AND |
-| `\|` | Bitwise OR |
+| `|` | Bitwise OR |
 | `^` | Bitwise XOR |
 | `~` | Bitwise NOT |
 | `<<` | Left shift |
@@ -180,11 +170,72 @@ fun main() {
 }
 ```
 
-Bitwise operators work with integer values.
+Bitwise operators work with integer values. Both operands of a binary bitwise operation must have compatible integer types. The `~` operator is unary.
 
-Both operands of a binary bitwise operation must have compatible integer types.
+## Increment and Decrement Operators
 
-The `~` operator is unary, meaning that it operates on a single integer value.
+Kir supports increment and decrement operators.
+
+| Operator | Description |
+|---|---|
+| `++` | Increments a value by one |
+| `--` | Decrements a value by one |
+
+Both operators support prefix and postfix forms.
+
+### Prefix Form
+
+Place the operator before the operand:
+
+```kir
+imp "kir/io/println"
+
+fun main() {
+    let number: int = 10
+
+    ++number
+    println(number)
+
+    --number
+    println(number)
+}
+```
+
+Output:
+
+```text
+11
+10
+```
+
+### Postfix Form
+
+Place the operator after the operand:
+
+```kir
+imp "kir/io/println"
+
+fun main() {
+    let number: int = 10
+
+    number++
+    println(number)
+
+    number--
+    println(number)
+}
+```
+
+Output:
+
+```text
+11
+10
+```
+
+Increment and decrement require a non-nullable numeric operand. The operand must be a modifiable variable, class field, or array element. They cannot be applied to nullable values or non-numeric types.
+
+The prefix and postfix forms are both supported as expressions. Their exact result-value behavior should be checked against the compiler's expression/code-generation implementation before documenting it as equivalent to C or C++.
 
 ## Assignment Operators
 
@@ -205,11 +256,9 @@ let b: int = 10
 let result: int = a + b
 ```
 
-Here, `result` receives the value of `a + b`.
-
 ### Compound Assignment Operators
 
-Kir also supports compound assignment operators. They combine an operation with assignment.
+Kir supports compound assignment operators.
 
 | Operator | Equivalent operation |
 |---|---|
@@ -219,7 +268,7 @@ Kir also supports compound assignment operators. They combine an operation with 
 | `/=` | `a = a / b` |
 | `%=` | `a = a % b` |
 | `&=` | `a = a & b` |
-| `\|=` | `a = a \| b` |
+| `|=` | `a = a | b` |
 | `^=` | `a = a ^ b` |
 | `<<=` | `a = a << b` |
 | `>>=` | `a = a >> b` |
@@ -259,7 +308,7 @@ Compound assignment operators modify the existing variable. Their operands must 
 
 ## String Concatenation
 
-The `+` operator can also join strings together.
+The `+` operator can join strings together.
 
 ```kir
 imp "kir/io/println"
@@ -282,33 +331,25 @@ Hello Kir
 
 Both operands must have compatible types. Kir does not automatically convert values between types during string concatenation.
 
-For example, combining an `int` and a `string` directly is not supported.
+Use string interpolation when you need to insert values into a string:
+
+```kir
+let language = "Kir"
+let message = "Hello, %{language}"
+```
 
 ## Type Compatibility
 
-Kir performs static type checking when compiling expressions.
-
-Two values being numeric does not automatically mean that they can be used together.
-
-For example:
+Kir performs static type checking when compiling expressions. Two values being numeric does not automatically mean they can be used together.
 
 ```kir
 let a: int = 10
 let b: int = 5
-
 let result = a + b
 ```
 
-This works because both operands have compatible types.
-
-However, an expression combining an `int` and a `long` is not automatically accepted.
-
-Bitwise operations also require compatible integer operands.
-
-Make sure the operands have compatible types before using an operator.
+This works because both operands have compatible types. An expression combining an `int` and a `long` is not automatically accepted.
 
 ## That's It!
 
-Operators let you perform calculations, compare values, manipulate bits, and build complex expressions.
-
-Kir checks operand types during compilation to help prevent invalid operations and type mismatches.
+Operators let you perform calculations, compare values, manipulate bits, modify variables, and build complex expressions. Kir checks operand types during compilation to help prevent invalid operations and type mismatches.

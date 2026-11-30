@@ -2470,6 +2470,15 @@ void TypeChecker::checkExpressionStatement(
                     binaryModule.functions
                 ) {
                     if (
+                        !canAccessBinaryFunction(
+                            function,
+                            binaryModule
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    if (
                         function.ownerClass !=
                         object.type.className
                     ) {
@@ -2514,17 +2523,17 @@ void TypeChecker::checkExpressionStatement(
 
                     if (selected != nullptr) {
                         throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Ambiguous method '" +
-                            object.type.className +
-                            "." +
-                            memberAccess->member +
-                            "'"
-            )
-        );
+                            DiagnosticKind::TypeMismatch,
+                            0,
+                            0,
+                            std::string("Type error: ") + (
+                                "Ambiguous method '" +
+                                object.type.className +
+                                "." +
+                                memberAccess->member +
+                                "'"
+                            )
+                        );
                     }
 
                     selected = &function;
