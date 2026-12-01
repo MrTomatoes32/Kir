@@ -48,7 +48,7 @@ My goal is to make Kir simple to write, comfortable to use, and capable of runni
 - Generic functions, classes, and methods
 - Classes with fields, constructors, and methods
 - Single inheritance
-- Enums with constants, associated arguments, fields, and methods
+- Enums with constants, associated arguments, fields, constructors and methods
 - Arrays with literals, allocation, indexing, and length operations
 - Conditional statements: `if`, `else if`, and `else`
 - `while` loops and range-based `for` loops
@@ -67,7 +67,6 @@ My goal is to make Kir simple to write, comfortable to use, and capable of runni
 - Custom bytecode format: `.bkir`
 - Dedicated compiler, `kirc`, and virtual machine, `kvm`
 - Modular compilation and bytecode execution
-- Built-in `print()` and `println()` functions
 - Cross-platform language design
 
 ## Getting Started

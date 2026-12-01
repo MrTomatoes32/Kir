@@ -1288,7 +1288,7 @@ Bytecode BytecodeGenerator::generate(
                         )
                     ) {
                         BytecodeError::error(
-            DiagnosticKind::DuplicateFunction,
+                            DiagnosticKind::DuplicateFunction,
                             "Duplicate enum constructor registration"
                         );
                     }
@@ -1300,7 +1300,7 @@ Bytecode BytecodeGenerator::generate(
                         >::max()
                     ) {
                         BytecodeError::error(
-            DiagnosticKind::InvalidBytecode,
+                            DiagnosticKind::InvalidBytecode,
                             "Function count limit exceeded"
                         );
                     }
@@ -1314,7 +1314,7 @@ Bytecode BytecodeGenerator::generate(
                         >::max()
                     ) {
                         BytecodeError::error(
-            DiagnosticKind::WrongArgumentCount,
+                            DiagnosticKind::WrongArgumentCount,
                             "Too many enum constructor parameters"
                         );
                     }
@@ -1332,7 +1332,14 @@ Bytecode BytecodeGenerator::generate(
                             name;
 
                     info.visibility =
-                        enumDeclaration->constructor->visibility;
+                        enumDeclaration->
+                            constructor->
+                            visibility;
+
+                    info.ownerClass =
+                        enumDeclaration->name;
+
+                    info.isConstructor = true;
 
                     info.address = 0;
 
