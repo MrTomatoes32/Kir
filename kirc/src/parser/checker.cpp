@@ -4783,43 +4783,128 @@ void TypeChecker::checkEnumConstant(
             0,
             std::string("Type error: ") + (
                 "Enum constant cannot have the same name as enum '" +
-            enumDeclaration.name +
-            "'"
+                enumDeclaration.name +
+                "'"
             )
         );
     }
 
     if (
+        constant.hasNumericValue
+    ) {
+        if (
+            constant.numericValue == nullptr
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Enum numeric constant requires a value"
+            );
+        }
+
+        if (
+            !constant.arguments.empty()
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Numeric enum constant cannot have constructor arguments"
+            );
+        }
+
+        if (
+            constant.hasExplicitNumericType &&
+            (
+                constant.numericType.isArray ||
+                !isIntegerValueType(
+                    constant.numericType.valueType
+                )
+            )
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Numeric enum constant requires an integer type"
+            );
+        }
+
+        const ExpressionInfo value =
+            checkExpression(
+                *constant.numericValue,
+                constant.hasExplicitNumericType
+                    ? &constant.numericType
+                    : nullptr
+            );
+
+        if (
+            value.isNullLiteral ||
+            value.type.isArray ||
+            !isIntegerValueType(
+                value.type.valueType
+            )
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Numeric enum constant requires an integer value"
+            );
+        }
+
+        if (
+            constant.hasExplicitNumericType &&
+            !sameType(
+                constant.numericType,
+                value.type
+            )
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Numeric enum constant type mismatch"
+            );
+        }
+
+        return;
+    }
+
+    if (
         enumDeclaration.constructor == nullptr
     ) {
-        if (!constant.arguments.empty()) {
+        if (
+            !constant.arguments.empty()
+        ) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Enum constant '" +
-                enumDeclaration.name +
-                "." +
-                constant.name +
-                "' has arguments but enum has no constructor"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Enum constant '" +
+                    enumDeclaration.name +
+                    "." +
+                    constant.name +
+                    "' has arguments but enum has no constructor"
+                )
+            );
         }
 
         for (
             const std::unique_ptr<Expression>& argument :
             constant.arguments
         ) {
-            if (argument == nullptr) {
+            if (
+                argument == nullptr
+            ) {
                 throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Enum constant contains an invalid argument"
-            )
-        );
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Enum constant contains an invalid argument"
+                );
             }
 
             checkExpression(
@@ -4843,17 +4928,17 @@ void TypeChecker::checkEnumConstant(
             0,
             std::string("Type error: ") + (
                 "Enum constant '" +
-            enumDeclaration.name +
-            "." +
-            constant.name +
-            "' expects " +
-            std::to_string(
-                constructor.parameters.size()
-            ) +
-            " constructor argument(s), got " +
-            std::to_string(
-                constant.arguments.size()
-            )
+                enumDeclaration.name +
+                "." +
+                constant.name +
+                "' expects " +
+                std::to_string(
+                    constructor.parameters.size()
+                ) +
+                " constructor argument(s), got " +
+                std::to_string(
+                    constant.arguments.size()
+                )
             )
         );
     }
@@ -4867,17 +4952,11 @@ void TypeChecker::checkEnumConstant(
             constant.arguments[i] == nullptr
         ) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Enum constant '" +
-                enumDeclaration.name +
-                "." +
-                constant.name +
-                "' contains an invalid argument"
-            )
-        );
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Enum constant contains an invalid argument"
+            );
         }
 
         const ExpressionInfo argument =
@@ -4893,28 +4972,28 @@ void TypeChecker::checkEnumConstant(
             )
         ) {
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Enum constant '" +
-                enumDeclaration.name +
-                "." +
-                constant.name +
-                "' argument " +
-                std::to_string(i + 1) +
-                " cannot use " +
-                (
-                    argument.isNullLiteral
-                        ? std::string("null")
-                        : typeName(argument.type)
-                ) +
-                "; expected " +
-                typeName(
-                    constructor.parameters[i].type
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Enum constant '" +
+                    enumDeclaration.name +
+                    "." +
+                    constant.name +
+                    "' argument " +
+                    std::to_string(i + 1) +
+                    " cannot use " +
+                    (
+                        argument.isNullLiteral
+                            ? std::string("null")
+                            : typeName(argument.type)
+                    ) +
+                    "; expected " +
+                    typeName(
+                        constructor.parameters[i].type
+                    )
                 )
-            )
-        );
+            );
         }
     }
 }
@@ -5532,11 +5611,32 @@ TypeChecker::checkMemberAccessExpression(
                 enumType.isArray = false;
                 enumType.className = identifier->name;
 
-                if (selected->declaration != nullptr) {
-                    lookupEnumConstant(
-                        *selected->declaration,
-                        expression.member
-                    );
+                if (
+                    selected->declaration != nullptr
+                ) {
+                    const EnumConstant& constant =
+                        lookupEnumConstant(
+                            *selected->declaration,
+                            expression.member
+                        );
+
+                    if (
+                        constant.hasNumericValue
+                    ) {
+                        const ExpressionInfo numericValue =
+                            checkExpression(
+                                *constant.numericValue,
+                                constant.hasExplicitNumericType
+                                    ? &constant.numericType
+                                    : nullptr
+                            );
+
+                        return {
+                            numericValue.type,
+                            false,
+                            numericValue.integerLiteral
+                        };
+                    }
                 } else if (
                     selected->binaryDeclaration != nullptr
                 ) {

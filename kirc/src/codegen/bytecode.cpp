@@ -3004,11 +3004,29 @@ void BytecodeGenerator::collectGlobalVariables(
 
             Type variableType;
 
-            variableType.valueType =
-                ValueType::Object;
+            if (
+                constant.hasNumericValue
+            ) {
+                if (
+                    constant.hasExplicitNumericType
+                ) {
+                    variableType =
+                        constant.numericType;
+                }
+                else {
+                    variableType =
+                        expressionInfo(
+                            *constant.numericValue
+                        ).type;
+                }
+            }
+            else {
+                variableType.valueType =
+                    ValueType::Object;
 
-            variableType.className =
-                enumDeclaration->name;
+                variableType.className =
+                    enumDeclaration->name;
+            }
 
             const std::uint16_t index =
                 static_cast<std::uint16_t>(
@@ -3266,6 +3284,31 @@ void BytecodeGenerator::generateModule(
                         DiagnosticKind::CodegenError,
                         "Internal error: enum constant storage not registered"
                     );
+                }
+
+                if (
+                    constant.hasNumericValue
+                ) {
+                    const Type& numericType =
+                        bytecode.globals[
+                            globalIt->second
+                        ].type;
+
+                    const std::uint8_t valueRegister =
+                        generateExpression(
+                            *constant.numericValue,
+                            &numericType
+                        );
+
+                    bytecode.instructions.push_back({
+                        OpCode::STORE_GLOBAL,
+                        0,
+                        valueRegister,
+                        0,
+                        globalIt->second
+                    });
+
+                    continue;
                 }
 
                 const std::uint8_t objectRegister =

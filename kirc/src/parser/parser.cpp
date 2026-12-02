@@ -627,7 +627,6 @@ Parser::parseClass(
 }
 
 EnumConstant Parser::parseEnumConstant() {
-
     EnumConstant constant;
 
     const Token& name =
@@ -636,19 +635,59 @@ EnumConstant Parser::parseEnumConstant() {
     constant.name =
         name.text;
 
-    if (check(TokenKind::LParen)) {
-
+    if (
+        check(TokenKind::Colon)
+    ) {
         advance();
 
-        if (!check(TokenKind::RParen)) {
+        constant.hasExplicitNumericType =
+            true;
 
+        constant.numericType =
+            parseType();
+    }
+
+    if (
+        check(TokenKind::Eq)
+    ) {
+        advance();
+
+        constant.hasNumericValue =
+            true;
+
+        constant.numericValue =
+            parseExpression();
+
+        return constant;
+    }
+
+    if (
+        constant.hasExplicitNumericType
+    ) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Enum numeric type requires an assigned value"
+        );
+    }
+
+    if (
+        check(TokenKind::LParen)
+    ) {
+        advance();
+
+        if (
+            !check(TokenKind::RParen)
+        ) {
             while (true) {
-
                 constant.arguments.push_back(
                     parseExpression()
                 );
 
-                if (!check(TokenKind::Comma)) {
+                if (
+                    !check(TokenKind::Comma)
+                ) {
                     break;
                 }
 

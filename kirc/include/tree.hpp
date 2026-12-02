@@ -334,7 +334,15 @@ struct ClassDeclaration : Statement {
 
 struct EnumConstant {
     std::string name;
+
     std::vector<std::unique_ptr<Expression>> arguments;
+
+    bool hasNumericValue = false;
+    bool hasExplicitNumericType = false;
+
+    Type numericType;
+
+    std::unique_ptr<Expression> numericValue;
 };
 
 struct EnumDeclaration : Statement {
