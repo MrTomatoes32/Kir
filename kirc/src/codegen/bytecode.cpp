@@ -7218,49 +7218,46 @@ std::uint16_t BytecodeGenerator::registerEnum(
     enumInfo.visibility =
         enumDeclaration.visibility;
 
+    const std::uint16_t variantFieldIndex = 0;
+
+    Type variantFieldType;
+
+    variantFieldType.valueType =
+        ValueType::Int;
+
+    variantFieldType.nullable =
+        false;
+
+    FieldInfo variantField{
+        enumVariantFieldName,
+        variantFieldIndex,
+        variantFieldType,
+        Visibility::Private
+    };
+
+    enumInfo.fields.push_back(
+        variantField
+    );
+
+    enumInfo.fieldIndices.emplace(
+        enumVariantFieldName,
+        variantFieldIndex
+    );
+
+    runtimeInfo.fields.push_back(
+        variantField
+    );
+
+    runtimeInfo.fieldIndices.emplace(
+        enumVariantFieldName,
+        variantFieldIndex
+    );
+
     for (
         std::size_t i = 0;
         i < enumDeclaration.fields.size();
         ++i
     ) {
-        const std::uint16_t variantFieldIndex =
-            static_cast<std::uint16_t>(
-                enumInfo.fields.size()
-            );
-
-        Type variantFieldType;
-
-        variantFieldType.valueType =
-            ValueType::Int;
-
-        variantFieldType.nullable =
-            false;
-
-        FieldInfo variantField{
-            enumVariantFieldName,
-            variantFieldIndex,
-            variantFieldType,
-            Visibility::Private
-        };
-
-        enumInfo.fields.push_back(
-            variantField
-        );
-
-        enumInfo.fieldIndices.emplace(
-            enumVariantFieldName,
-            variantFieldIndex
-        );
-
-        runtimeInfo.fields.push_back(
-            variantField
-        );
-
-        runtimeInfo.fieldIndices.emplace(
-            enumVariantFieldName,
-            variantFieldIndex
-        );
-
         const VariableDeclaration& field =
             *enumDeclaration.fields[i];
 
@@ -7268,18 +7265,18 @@ std::uint16_t BytecodeGenerator::registerEnum(
             field.initializer != nullptr
         ) {
             BytecodeError::error(
-            DiagnosticKind::CodegenError,
+                DiagnosticKind::CodegenError,
                 "Enum field '" +
-                enumDeclaration.name +
-                "." +
-                field.name +
-                "' cannot have an initializer"
+                    enumDeclaration.name +
+                    "." +
+                    field.name +
+                    "' cannot have an initializer"
             );
         }
 
         const std::uint16_t fieldIndex =
             static_cast<std::uint16_t>(
-                i
+                i + 1
             );
 
         if (
@@ -7288,12 +7285,12 @@ std::uint16_t BytecodeGenerator::registerEnum(
             )
         ) {
             BytecodeError::error(
-            DiagnosticKind::CodegenError,
+                DiagnosticKind::CodegenError,
                 "Field '" +
-                enumDeclaration.name +
-                "." +
-                field.name +
-                "' already declared"
+                    enumDeclaration.name +
+                    "." +
+                    field.name +
+                    "' already declared"
             );
         }
 
