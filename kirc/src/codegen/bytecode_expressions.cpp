@@ -2614,6 +2614,252 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         );
 
     if (
+        member != nullptr &&
+        member->object != nullptr
+    ) {
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    member->object.get()
+                )
+        ) {
+            const auto variableIt =
+                variables.find(
+                    identifier->name
+                );
+
+            const auto enumDeclarationIt =
+                enumDeclarations.find(
+                    identifier->name
+                );
+
+            const auto enumIndexIt =
+                enums.find(
+                    identifier->name
+                );
+
+            if (
+                variableIt == variables.end() &&
+                enumDeclarationIt != enumDeclarations.end() &&
+                enumIndexIt != enums.end()
+            ) {
+                const EnumDeclaration* declaration =
+                    enumDeclarationIt->second;
+
+                if (declaration == nullptr) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Enum declaration is null"
+                    );
+                }
+
+                const EnumInfo& enumInfo =
+                    bytecode.enums[
+                        enumIndexIt->second
+                    ];
+
+                const auto variantIt =
+                    enumInfo.constantIndices.find(
+                        member->member
+                    );
+
+                if (
+                    variantIt ==
+                    enumInfo.constantIndices.end()
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidFunctionCall,
+                        "Unknown enum variant '" +
+                            declaration->name +
+                            "." +
+                            member->member +
+                            "'"
+                    );
+                }
+
+                const auto constantIt =
+                    std::find_if(
+                        declaration->constants.begin(),
+                        declaration->constants.end(),
+                        [&member](
+                            const EnumConstant& constant
+                        ) {
+                            return constant.name ==
+                                member->member;
+                        }
+                    );
+
+                if (
+                    constantIt ==
+                    declaration->constants.end()
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Enum constant declaration not found"
+                    );
+                }
+
+                if (
+                    constantIt->hasNumericValue
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidFunctionCall,
+                        "Numeric enum constants cannot be called"
+                    );
+                }
+
+                if (
+                    declaration->constructor == nullptr
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidConstructorCall,
+                        "Enum has no constructor"
+                    );
+                }
+
+                const FunctionInfo& constructor =
+                    bytecode.functions[
+                        enumInfo.constructorFunctionIndex
+                    ];
+
+                if (
+                    constructor.parameterCount !=
+                    expression.arguments.size() + 1
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::WrongArgumentCount,
+                        "Wrong enum constructor argument count"
+                    );
+                }
+
+                if (
+                    constructor.parameterTypes.size() !=
+                    expression.arguments.size() + 1
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::InvalidConstructorCall,
+                        "Invalid enum constructor metadata"
+                    );
+                }
+
+                const std::uint8_t objectRegister =
+                    allocateRegister();
+
+                bytecode.instructions.push_back({
+                    OpCode::NEW_OBJECT,
+                    objectRegister,
+                    0,
+                    0,
+                    enumInfo.id
+                });
+
+                const std::uint8_t variantRegister =
+                    allocateRegister();
+
+                const std::uint16_t variantConstant =
+                    bytecode.constantPool.add(
+                        static_cast<std::int32_t>(
+                            variantIt->second
+                        )
+                    );
+
+                bytecode.instructions.push_back({
+                    OpCode::LOAD_CONST,
+                    variantRegister,
+                    0,
+                    0,
+                    variantConstant
+                });
+
+                const auto variantFieldIt =
+                    enumInfo.fieldIndices.find(
+                        enumVariantFieldName
+                    );
+
+                if (
+                    variantFieldIt ==
+                    enumInfo.fieldIndices.end()
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Enum variant field is missing"
+                    );
+                }
+
+                bytecode.instructions.push_back({
+                    OpCode::SET_FIELD,
+                    0,
+                    objectRegister,
+                    variantRegister,
+                    variantFieldIt->second
+                });
+
+                std::vector<std::uint8_t> argumentRegisters;
+
+                argumentRegisters.reserve(
+                    expression.arguments.size() + 1
+                );
+
+                argumentRegisters.push_back(
+                    objectRegister
+                );
+
+                for (
+                    std::size_t i = 0;
+                    i < expression.arguments.size();
+                    ++i
+                ) {
+                    argumentRegisters.push_back(
+                        generateExpression(
+                            *expression.arguments[i],
+                            &constructor.parameterTypes[i + 1]
+                        )
+                    );
+                }
+
+                std::vector<std::uint8_t> callRegisters;
+
+                callRegisters.reserve(
+                    argumentRegisters.size()
+                );
+
+                for (
+                    const std::uint8_t sourceRegister :
+                    argumentRegisters
+                ) {
+                    const std::uint8_t destinationRegister =
+                        allocateRegister();
+
+                    bytecode.instructions.push_back({
+                        OpCode::MOVE,
+                        destinationRegister,
+                        sourceRegister
+                    });
+
+                    callRegisters.push_back(
+                        destinationRegister
+                    );
+                }
+
+                const std::uint8_t constructorResult =
+                    allocateRegister();
+
+                bytecode.instructions.push_back({
+                    OpCode::CALL,
+                    constructorResult,
+                    callRegisters.front(),
+                    static_cast<std::uint8_t>(
+                        callRegisters.size()
+                    ),
+                    enumInfo.constructorFunctionIndex
+                });
+
+                return objectRegister;
+            }
+        }
+    }
+
+    if (
         const auto* identifier =
             dynamic_cast<const Identifier*>(
                 expression.callee.get()

@@ -219,6 +219,9 @@ struct ClassInfo {
     std::string specializationKey;
 };
 
+inline constexpr char enumVariantFieldName[] =
+    "\x01kir.enum.variant";
+
 struct EnumConstantInfo {
     std::string name;
 

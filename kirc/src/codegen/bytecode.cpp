@@ -3322,6 +3322,49 @@ void BytecodeGenerator::generateModule(
                     enumInfo.id
                 });
 
+                const auto variantIt =
+                    enumInfo.constantIndices.find(
+                        constant.name
+                    );
+
+                if (
+                    variantIt ==
+                    enumInfo.constantIndices.end()
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Enum variant index not found"
+                    );
+                }
+
+                const std::uint8_t variantRegister =
+                    allocateRegister();
+
+                const std::uint16_t variantConstant =
+                    bytecode.constantPool.add(
+                        static_cast<std::int32_t>(
+                            variantIt->second
+                        )
+                    );
+
+                bytecode.instructions.push_back({
+                    OpCode::LOAD_CONST,
+                    variantRegister,
+                    0,
+                    0,
+                    variantConstant
+                });
+
+                bytecode.instructions.push_back({
+                    OpCode::SET_FIELD,
+                    0,
+                    objectRegister,
+                    variantRegister,
+                    enumInfo.fieldIndices.at(
+                        enumVariantFieldName
+                    )
+                });
+
                 std::vector<std::uint8_t> argumentRegisters;
 
                 argumentRegisters.reserve(
@@ -7143,14 +7186,14 @@ std::uint16_t BytecodeGenerator::registerEnum(
         runtimeClassId;
 
     if (
-        enumDeclaration.fields.size() >
+        enumDeclaration.fields.size() >=
         std::numeric_limits<std::uint16_t>::max()
     ) {
         BytecodeError::error(
             DiagnosticKind::InvalidDeclaration,
             "Too many fields in enum '" +
-            enumDeclaration.name +
-            "'"
+                enumDeclaration.name +
+                "'"
         );
     }
 
@@ -7180,6 +7223,44 @@ std::uint16_t BytecodeGenerator::registerEnum(
         i < enumDeclaration.fields.size();
         ++i
     ) {
+        const std::uint16_t variantFieldIndex =
+            static_cast<std::uint16_t>(
+                enumInfo.fields.size()
+            );
+
+        Type variantFieldType;
+
+        variantFieldType.valueType =
+            ValueType::Int;
+
+        variantFieldType.nullable =
+            false;
+
+        FieldInfo variantField{
+            enumVariantFieldName,
+            variantFieldIndex,
+            variantFieldType,
+            Visibility::Private
+        };
+
+        enumInfo.fields.push_back(
+            variantField
+        );
+
+        enumInfo.fieldIndices.emplace(
+            enumVariantFieldName,
+            variantFieldIndex
+        );
+
+        runtimeInfo.fields.push_back(
+            variantField
+        );
+
+        runtimeInfo.fieldIndices.emplace(
+            enumVariantFieldName,
+            variantFieldIndex
+        );
+
         const VariableDeclaration& field =
             *enumDeclaration.fields[i];
 

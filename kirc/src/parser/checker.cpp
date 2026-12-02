@@ -8293,6 +8293,218 @@ TypeChecker::checkCallExpression(
                     memberAccess->object.get()
                 )
         ) {
+            bool isShadowed = false;
+
+            for (
+                auto scope = scopes.rbegin();
+                scope != scopes.rend();
+                ++scope
+            ) {
+                if (
+                    scope->find(identifier->name) !=
+                    scope->end()
+                ) {
+                    isShadowed = true;
+                    break;
+                }
+            }
+
+            if (
+                !isShadowed &&
+                currentClass != nullptr
+            ) {
+                for (
+                    const auto& field :
+                    currentClass->fields
+                ) {
+                    if (
+                        field != nullptr &&
+                        field->name == identifier->name
+                    ) {
+                        isShadowed = true;
+                        break;
+                    }
+                }
+            }
+
+            if (
+                !isShadowed &&
+                currentEnum != nullptr
+            ) {
+                for (
+                    const EnumConstant& constant :
+                    currentEnum->constants
+                ) {
+                    if (
+                        constant.name == identifier->name
+                    ) {
+                        isShadowed = true;
+                        break;
+                    }
+                }
+            }
+
+            if (
+                !isShadowed &&
+                globalVariables.find(identifier->name) !=
+                    globalVariables.end()
+            ) {
+                isShadowed = true;
+            }
+
+            if (
+                !isShadowed &&
+                currentImportAliases.find(identifier->name) !=
+                    currentImportAliases.end()
+            ) {
+                isShadowed = true;
+            }
+
+            const auto enumIt =
+                enums.find(identifier->name);
+
+            if (
+                !isShadowed &&
+                enumIt != enums.end()
+            ) {
+                const EnumInfo& enumInfo =
+                    lookupEnumInfo(
+                        identifier->name
+                    );
+
+                if (
+                    enumInfo.declaration == nullptr
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Enum constructors from binary modules "
+                        "are not supported here"
+                    );
+                }
+
+                const EnumDeclaration& declaration =
+                    *enumInfo.declaration;
+
+                const EnumConstant& constant =
+                    lookupEnumConstant(
+                        declaration,
+                        memberAccess->member
+                    );
+
+                if (
+                    constant.hasNumericValue
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Numeric enum constant '" +
+                            declaration.name +
+                            "." +
+                            constant.name +
+                            "' cannot be called"
+                    );
+                }
+
+                if (
+                    !expression.typeArguments.empty()
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Enum constructors do not support "
+                        "type arguments"
+                    );
+                }
+
+                if (
+                    declaration.constructor == nullptr
+                ) {
+                    if (!arguments.empty()) {
+                        throw CompilerError(
+                            DiagnosticKind::TypeMismatch,
+                            0,
+                            0,
+                            "Type error: Enum '" +
+                                declaration.name +
+                                "' has no constructor"
+                        );
+                    }
+                }
+                else {
+                    const FunctionDeclaration& constructor =
+                        *declaration.constructor;
+
+                    if (
+                        constructor.parameters.size() !=
+                        expression.arguments.size()
+                    ) {
+                        throw CompilerError(
+                            DiagnosticKind::TypeMismatch,
+                            0,
+                            0,
+                            "Type error: Wrong enum constructor argument count"
+                        );
+                    }
+
+                    for (
+                        std::size_t i = 0;
+                        i < expression.arguments.size();
+                        ++i
+                    ) {
+                        const ExpressionInfo argument =
+                            checkExpression(
+                                *expression.arguments[i],
+                                &constructor.parameters[i].type
+                            );
+
+                        if (
+                            !isAssignable(
+                                constructor.parameters[i].type,
+                                argument
+                            )
+                        ) {
+                            throw CompilerError(
+                                DiagnosticKind::TypeMismatch,
+                                0,
+                                0,
+                                "Type error: Invalid enum constructor argument"
+                            );
+                        }
+                    }
+                }
+
+                Type resultType;
+
+                resultType.valueType =
+                    ValueType::Object;
+
+                resultType.nullable =
+                    false;
+
+                resultType.isArray =
+                    false;
+
+                resultType.className =
+                    declaration.name;
+
+                return {
+                    resultType,
+                    false,
+                    std::nullopt
+                };
+            }
+        }
+
+        if (
+            const auto* identifier =
+                dynamic_cast<const Identifier*>(
+                    memberAccess->object.get()
+                )
+        ) {
             bool isLocalVariable = false;
 
             for (
