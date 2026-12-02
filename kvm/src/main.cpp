@@ -1,5 +1,6 @@
 #include "vm.hpp"
 #include "linker.hpp"
+#include "path.hpp"
 
 #include <charconv>
 #include <cstddef>
@@ -11,7 +12,66 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 static constexpr const char* KVM_VERSION = "0.1.0";
+
+#ifdef _WIN32
+
+static std::string wideToUtf8(
+    const wchar_t* value
+) {
+    if (value == nullptr) {
+        return {};
+    }
+
+    const int size = WideCharToMultiByte(
+        CP_UTF8,
+        WC_ERR_INVALID_CHARS,
+        value,
+        -1,
+        nullptr,
+        0,
+        nullptr,
+        nullptr
+    );
+
+    if (size == 0) {
+        throw std::runtime_error(
+            "Failed to convert command-line argument to UTF-8"
+        );
+    }
+
+    std::string result(
+        static_cast<std::size_t>(size),
+        '\0'
+    );
+
+    if (
+        WideCharToMultiByte(
+            CP_UTF8,
+            WC_ERR_INVALID_CHARS,
+            value,
+            -1,
+            result.data(),
+            size,
+            nullptr,
+            nullptr
+        ) == 0
+    ) {
+        throw std::runtime_error(
+            "Failed to convert command-line argument to UTF-8"
+        );
+    }
+
+    result.pop_back();
+
+    return result;
+}
+
+#endif
 
 static void printHelp() {
     std::cout
@@ -64,7 +124,10 @@ static bool parsePositiveSize(
     return true;
 }
 
-int main(int argc, char* argv[]) {
+static int run(
+    const std::vector<std::string>& commandArguments,
+    const std::vector<std::filesystem::path>& paths
+) {
     unsigned int wordSizeBits = sizeof(void*) * 8;
 
     std::size_t gcThreshold = 1024;
@@ -76,8 +139,13 @@ int main(int argc, char* argv[]) {
 
     int argIndex = 1;
 
-    for (; argIndex < argc; ++argIndex) {
-        const std::string argument = argv[argIndex];
+    for (
+        ;
+        static_cast<std::size_t>(argIndex) < commandArguments.size();
+        ++argIndex
+    ) {
+        const std::string& argument =
+            commandArguments[argIndex];
 
         if (!optionsEnded && argument == "--") {
             optionsEnded = true;
@@ -166,9 +234,13 @@ int main(int argc, char* argv[]) {
         break;
     }
 
-    for (; argIndex < argc; ++argIndex) {
+    for (
+        ;
+        static_cast<std::size_t>(argIndex) < commandArguments.size();
+        ++argIndex
+    ) {
         const std::filesystem::path path =
-            argv[argIndex];
+            paths[argIndex];
 
         if (
             path.extension() == ".bkir" &&
@@ -209,8 +281,16 @@ int main(int argc, char* argv[]) {
 
         std::vector<std::string> arguments;
 
-        for (int i = argIndex; i < argc; ++i) {
-            arguments.emplace_back(argv[i]);
+        std::vector<std::string> programArguments;
+
+        for (
+            std::size_t i = static_cast<std::size_t>(argIndex);
+            i < commandArguments.size();
+            ++i
+        ) {
+            programArguments.emplace_back(
+                commandArguments[i]
+            );
         }
 
         VM vm(
@@ -219,7 +299,7 @@ int main(int argc, char* argv[]) {
             gcStress
         );
 
-        vm.run(bytecode, arguments);
+        vm.run(bytecode, programArguments);
 
         return 0;
     }
@@ -232,3 +312,67 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 }
+
+#ifdef _WIN32
+
+int wmain(
+    int argc,
+    wchar_t* argv[]
+) {
+    try {
+        std::vector<std::string> arguments;
+        std::vector<std::filesystem::path> paths;
+
+        arguments.reserve(argc);
+        paths.reserve(argc);
+
+        for (int i = 0; i < argc; ++i) {
+            arguments.push_back(
+                wideToUtf8(argv[i])
+            );
+
+            paths.emplace_back(argv[i]);
+        }
+
+        return run(
+            arguments,
+            paths
+        );
+    }
+    catch (const std::exception& error) {
+        std::cerr
+            << "kvm: "
+            << error.what()
+            << '\n';
+
+        return 1;
+    }
+}
+
+#else
+
+int main(
+    int argc,
+    char* argv[]
+) {
+    std::vector<std::string> arguments;
+    std::vector<std::filesystem::path> paths;
+
+    arguments.reserve(argc);
+    paths.reserve(argc);
+
+    for (int i = 0; i < argc; ++i) {
+        arguments.emplace_back(argv[i]);
+
+        paths.push_back(
+            KirPath::fromUtf8(arguments.back())
+        );
+    }
+
+    return run(
+        arguments,
+        paths
+    );
+}
+
+#endif

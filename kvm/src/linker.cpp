@@ -1,5 +1,6 @@
 #include "linker.hpp"
 #include "decoder.hpp"
+#include "path.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -24,7 +25,7 @@ static std::filesystem::path resolveImportPath(
     const std::string& moduleName
 ) {
     const std::filesystem::path rawPath =
-        moduleName;
+        KirPath::fromUtf8(moduleName);
 
     std::string slashPath =
         moduleName;
@@ -82,7 +83,7 @@ static std::filesystem::path resolveImportPath(
             candidates.push_back(
                 directory /
                 (
-                    rawPath.filename().string() +
+                    KirPath::toUtf8(rawPath.filename()) +
                     ".bkir"
                 )
             );
@@ -111,7 +112,7 @@ static std::filesystem::path resolveImportPath(
         "Cannot find imported module '" +
         moduleName +
         "' from '" +
-        baseDirectory.string() +
+        KirPath::toUtf8(baseDirectory) +
         "'"
     );
 }
@@ -131,7 +132,7 @@ static std::size_t loadModule(
         normalizePath(path);
 
     const std::string key =
-        normalized.string();
+        KirPath::toUtf8(normalized);
 
     if (
         loading.find(key) !=
@@ -161,9 +162,7 @@ static std::size_t loadModule(
         normalized;
 
     module.bytecode =
-        readBytecode(
-            normalized.string()
-        );
+        readBytecode(normalized);
 
     const std::size_t index =
         modules.size();
@@ -237,9 +236,9 @@ static std::size_t findImportedModule(
         );
 
     const std::string key =
-        normalizePath(
-            importPath
-        ).string();
+        KirPath::toUtf8(
+            normalizePath(importPath)
+        );
 
     const auto iterator =
         moduleIndices.find(key);
@@ -745,7 +744,7 @@ static void appendModuleInitializers(
             ) {
                 throw std::runtime_error(
                     "Multiple module initializers found in '" +
-                    modules[moduleIndex].path.string() +
+                    KirPath::toUtf8(modules[moduleIndex].path) +
                     "'"
                 );
             }
@@ -1380,7 +1379,7 @@ static Bytecode linkBytecode(
                     "Imported class stub '" +
                     import.ownerClass +
                     "' not found in module '" +
-                    modules[moduleIndex].path.string() +
+                    KirPath::toUtf8(modules[moduleIndex].path) +
                     "'"
                 );
             }

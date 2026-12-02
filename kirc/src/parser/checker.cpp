@@ -10,6 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <iostream>
+#include <unordered_set>
 
 namespace {
 
@@ -4586,6 +4587,30 @@ void TypeChecker::checkEnum(
             field->name,
             field.get()
         );
+    }
+
+    std::unordered_set<std::string> constantNames;
+
+    for (
+        const EnumConstant& constant :
+        statement.constants
+    ) {
+        if (
+            !constantNames.emplace(
+                constant.name
+            ).second
+        ) {
+            throw CompilerError(
+                DiagnosticKind::DuplicateEnumValue,
+                0,
+                0,
+                "Duplicate enum constant '" +
+                    statement.name +
+                    "." +
+                    constant.name +
+                    "'"
+            );
+        }
     }
 
     for (

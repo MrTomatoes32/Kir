@@ -793,6 +793,19 @@ Parser::parseEnum(
             position + 1 < tokens.size() &&
             tokens[position + 1].kind == TokenKind::LParen
         ) {
+            if (
+                enumDeclaration->constructor != nullptr
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::InvalidConstructor,
+                    current().line,
+                    current().column,
+                    "Duplicate constructor in enum '" +
+                        enumDeclaration->name +
+                        "'"
+                );
+            }
+
             advance();
 
             auto constructor =

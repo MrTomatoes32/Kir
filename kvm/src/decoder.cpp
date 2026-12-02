@@ -1,4 +1,5 @@
 #include "decoder.hpp"
+#include "path.hpp"
 
 #include <cstdint>
 #include <fstream>
@@ -538,7 +539,7 @@ static GlobalVariableInfo readGlobal(
 }
 
 Bytecode readBytecode(
-    const std::string& path
+    const std::filesystem::path& path
 ) {
     std::ifstream input(
         path,
@@ -547,7 +548,8 @@ Bytecode readBytecode(
 
     if (!input) {
         throw std::runtime_error(
-            "cannot open file: " + path
+            "cannot open file: " +
+            KirPath::toUtf8(path)
         );
     }
 

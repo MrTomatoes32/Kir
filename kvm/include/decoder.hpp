@@ -2,8 +2,8 @@
 
 #include "bytecode.hpp"
 
-#include <string>
+#include <filesystem>
 
 Bytecode readBytecode(
-    const std::string& path
+    const std::filesystem::path& path
 );
