@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -29,11 +30,14 @@ T getArgument(
     std::size_t index,
     const char* functionName
 ) {
-    const T* value = std::get_if<T>(&arguments.at(index));
+    const T* value = std::get_if<T>(
+        &arguments.at(index)
+    );
 
     if (value == nullptr) {
         throw std::runtime_error(
-            std::string(functionName) + " received an argument with an invalid type"
+            std::string(functionName) +
+            " received an argument with an invalid type"
         );
     }
 
@@ -52,11 +56,37 @@ std::uint16_t getFunctionIndex(
     );
 }
 
+template<typename... Args>
+RegisterValue startThread(
+    VM& vm,
+    const std::vector<RegisterValue>& arguments,
+    const char* functionName,
+    Args&&... threadArguments
+) {
+    checkArgumentCount(
+        arguments,
+        sizeof...(Args) + 1,
+        functionName
+    );
+
+    return vm.startThread(
+        getFunctionIndex(
+            arguments,
+            0,
+            functionName
+        ),
+        {
+            std::forward<Args>(threadArguments)...
+        }
+    );
+}
+
 void registerThreadStartFunctions(Runtime& runtime) {
     runtime.registerFunction(
         "kvmThreadStart",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 1, "kvmThreadStart");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStart"),
                 {}
@@ -68,9 +98,16 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartInt",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartInt");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartInt"),
-                {getArgument<std::int32_t>(arguments, 1, "kvmThreadStartInt")}
+                {
+                    getArgument<std::int32_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartInt"
+                    )
+                }
             );
         }
     );
@@ -79,9 +116,16 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartLong",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartLong");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartLong"),
-                {getArgument<std::int64_t>(arguments, 1, "kvmThreadStartLong")}
+                {
+                    getArgument<std::int64_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartLong"
+                    )
+                }
             );
         }
     );
@@ -90,9 +134,16 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartUInt",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartUInt");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartUInt"),
-                {getArgument<std::uint32_t>(arguments, 1, "kvmThreadStartUInt")}
+                {
+                    getArgument<std::uint32_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartUInt"
+                    )
+                }
             );
         }
     );
@@ -101,9 +152,16 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartULong",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartULong");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartULong"),
-                {getArgument<std::uint64_t>(arguments, 1, "kvmThreadStartULong")}
+                {
+                    getArgument<std::uint64_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartULong"
+                    )
+                }
             );
         }
     );
@@ -112,9 +170,16 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartFloat",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartFloat");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartFloat"),
-                {getArgument<double>(arguments, 1, "kvmThreadStartFloat")}
+                {
+                    getArgument<double>(
+                        arguments,
+                        1,
+                        "kvmThreadStartFloat"
+                    )
+                }
             );
         }
     );
@@ -123,9 +188,16 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartBool",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartBool");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartBool"),
-                {getArgument<bool>(arguments, 1, "kvmThreadStartBool")}
+                {
+                    getArgument<bool>(
+                        arguments,
+                        1,
+                        "kvmThreadStartBool"
+                    )
+                }
             );
         }
     );
@@ -134,9 +206,16 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartChar",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartChar");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartChar"),
-                {getArgument<char32_t>(arguments, 1, "kvmThreadStartChar")}
+                {
+                    getArgument<char32_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartChar"
+                    )
+                }
             );
         }
     );
@@ -145,9 +224,34 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartString",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 2, "kvmThreadStartString");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartString"),
-                {getArgument<std::string>(arguments, 1, "kvmThreadStartString")}
+                {
+                    getArgument<std::string>(
+                        arguments,
+                        1,
+                        "kvmThreadStartString"
+                    )
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "kvmThreadStartObject",
+        [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
+            checkArgumentCount(arguments, 2, "kvmThreadStartObject");
+
+            return vm.startThread(
+                getFunctionIndex(arguments, 0, "kvmThreadStartObject"),
+                {
+                    getArgument<ObjectReference>(
+                        arguments,
+                        1,
+                        "kvmThreadStartObject"
+                    )
+                }
             );
         }
     );
@@ -156,11 +260,20 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartInt2",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 3, "kvmThreadStartInt2");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartInt2"),
                 {
-                    getArgument<std::int32_t>(arguments, 1, "kvmThreadStartInt2"),
-                    getArgument<std::int32_t>(arguments, 2, "kvmThreadStartInt2")
+                    getArgument<std::int32_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartInt2"
+                    ),
+                    getArgument<std::int32_t>(
+                        arguments,
+                        2,
+                        "kvmThreadStartInt2"
+                    )
                 }
             );
         }
@@ -170,12 +283,25 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartInt3",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 4, "kvmThreadStartInt3");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartInt3"),
                 {
-                    getArgument<std::int32_t>(arguments, 1, "kvmThreadStartInt3"),
-                    getArgument<std::int32_t>(arguments, 2, "kvmThreadStartInt3"),
-                    getArgument<std::int32_t>(arguments, 3, "kvmThreadStartInt3")
+                    getArgument<std::int32_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartInt3"
+                    ),
+                    getArgument<std::int32_t>(
+                        arguments,
+                        2,
+                        "kvmThreadStartInt3"
+                    ),
+                    getArgument<std::int32_t>(
+                        arguments,
+                        3,
+                        "kvmThreadStartInt3"
+                    )
                 }
             );
         }
@@ -185,13 +311,30 @@ void registerThreadStartFunctions(Runtime& runtime) {
         "kvmThreadStartInt4",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 5, "kvmThreadStartInt4");
+
             return vm.startThread(
                 getFunctionIndex(arguments, 0, "kvmThreadStartInt4"),
                 {
-                    getArgument<std::int32_t>(arguments, 1, "kvmThreadStartInt4"),
-                    getArgument<std::int32_t>(arguments, 2, "kvmThreadStartInt4"),
-                    getArgument<std::int32_t>(arguments, 3, "kvmThreadStartInt4"),
-                    getArgument<std::int32_t>(arguments, 4, "kvmThreadStartInt4")
+                    getArgument<std::int32_t>(
+                        arguments,
+                        1,
+                        "kvmThreadStartInt4"
+                    ),
+                    getArgument<std::int32_t>(
+                        arguments,
+                        2,
+                        "kvmThreadStartInt4"
+                    ),
+                    getArgument<std::int32_t>(
+                        arguments,
+                        3,
+                        "kvmThreadStartInt4"
+                    ),
+                    getArgument<std::int32_t>(
+                        arguments,
+                        4,
+                        "kvmThreadStartInt4"
+                    )
                 }
             );
         }
@@ -207,9 +350,15 @@ void registerRuntimeThread(Runtime& runtime) {
         "kvmThreadJoin",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 1, "kvmThreadJoin");
+
             vm.joinThread(
-                getArgument<std::uint32_t>(arguments, 0, "kvmThreadJoin")
+                getArgument<std::uint32_t>(
+                    arguments,
+                    0,
+                    "kvmThreadJoin"
+                )
             );
+
             return NullValue{};
         }
     );
@@ -218,9 +367,15 @@ void registerRuntimeThread(Runtime& runtime) {
         "kvmThreadDetach",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 1, "kvmThreadDetach");
+
             vm.detachThread(
-                getArgument<std::uint32_t>(arguments, 0, "kvmThreadDetach")
+                getArgument<std::uint32_t>(
+                    arguments,
+                    0,
+                    "kvmThreadDetach"
+                )
             );
+
             return NullValue{};
         }
     );
@@ -229,8 +384,13 @@ void registerRuntimeThread(Runtime& runtime) {
         "kvmThreadIsAlive",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 1, "kvmThreadIsAlive");
+
             return vm.isThreadAlive(
-                getArgument<std::uint32_t>(arguments, 0, "kvmThreadIsAlive")
+                getArgument<std::uint32_t>(
+                    arguments,
+                    0,
+                    "kvmThreadIsAlive"
+                )
             );
         }
     );
@@ -239,8 +399,13 @@ void registerRuntimeThread(Runtime& runtime) {
         "kvmThreadIsFinished",
         [](VM& vm, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 1, "kvmThreadIsFinished");
+
             return vm.isThreadFinished(
-                getArgument<std::uint32_t>(arguments, 0, "kvmThreadIsFinished")
+                getArgument<std::uint32_t>(
+                    arguments,
+                    0,
+                    "kvmThreadIsFinished"
+                )
             );
         }
     );
@@ -249,8 +414,13 @@ void registerRuntimeThread(Runtime& runtime) {
         "kvmThreadSleep",
         [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 1, "kvmThreadSleep");
+
             const std::int32_t milliseconds =
-                getArgument<std::int32_t>(arguments, 0, "kvmThreadSleep");
+                getArgument<std::int32_t>(
+                    arguments,
+                    0,
+                    "kvmThreadSleep"
+                );
 
             if (milliseconds < 0) {
                 throw std::runtime_error(
@@ -261,6 +431,7 @@ void registerRuntimeThread(Runtime& runtime) {
             std::this_thread::sleep_for(
                 std::chrono::milliseconds(milliseconds)
             );
+
             return NullValue{};
         }
     );
@@ -269,8 +440,13 @@ void registerRuntimeThread(Runtime& runtime) {
         "kvmThreadSleepMicros",
         [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 1, "kvmThreadSleepMicros");
+
             const std::int64_t microseconds =
-                getArgument<std::int64_t>(arguments, 0, "kvmThreadSleepMicros");
+                getArgument<std::int64_t>(
+                    arguments,
+                    0,
+                    "kvmThreadSleepMicros"
+                );
 
             if (microseconds < 0) {
                 throw std::runtime_error(
@@ -281,6 +457,7 @@ void registerRuntimeThread(Runtime& runtime) {
             std::this_thread::sleep_for(
                 std::chrono::microseconds(microseconds)
             );
+
             return NullValue{};
         }
     );
@@ -289,7 +466,9 @@ void registerRuntimeThread(Runtime& runtime) {
         "kvmThreadYield",
         [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
             checkArgumentCount(arguments, 0, "kvmThreadYield");
+
             std::this_thread::yield();
+
             return NullValue{};
         }
     );
@@ -297,9 +476,18 @@ void registerRuntimeThread(Runtime& runtime) {
     runtime.registerFunction(
         "kvmThreadHardwareConcurrency",
         [](VM&, const std::vector<RegisterValue>& arguments) -> RegisterValue {
-            checkArgumentCount(arguments, 0, "kvmThreadHardwareConcurrency");
-            const unsigned int count = std::thread::hardware_concurrency();
-            return static_cast<std::uint32_t>(count == 0 ? 1 : count);
+            checkArgumentCount(
+                arguments,
+                0,
+                "kvmThreadHardwareConcurrency"
+            );
+
+            const unsigned int count =
+                std::thread::hardware_concurrency();
+
+            return static_cast<std::uint32_t>(
+                count == 0 ? 1 : count
+            );
         }
     );
 }

@@ -1,5 +1,7 @@
 pkg kir.os
 
+imp "kir/lang/object"
+
 pub extern fun kvmThreadStart(function: (): int): uint
 pub extern fun kvmThreadStartInt(function: (int): int, argument: int): uint
 pub extern fun kvmThreadStartLong(function: (long): int, argument: long): uint
@@ -9,6 +11,7 @@ pub extern fun kvmThreadStartFloat(function: (float): int, argument: float): uin
 pub extern fun kvmThreadStartBool(function: (bool): int, argument: bool): uint
 pub extern fun kvmThreadStartChar(function: (char): int, argument: char): uint
 pub extern fun kvmThreadStartString(function: (string): int, argument: string): uint
+pub extern fun kvmThreadStartObject(function: (Object): int, argument: Object): uint
 
 pub extern fun kvmThreadStartInt2(function: (int, int): int, first: int, second: int): uint
 pub extern fun kvmThreadStartInt3(function: (int, int, int): int, first: int, second: int, third: int): uint

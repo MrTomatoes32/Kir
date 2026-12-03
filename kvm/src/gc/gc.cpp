@@ -2,6 +2,7 @@
 #include "vm.hpp"
 
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -17,7 +18,11 @@ void GC::setThreshold(std::size_t threshold) {
         );
     }
 
-    gcThreshold = threshold;
+    std::lock_guard<std::recursive_mutex> lock(
+        vm.heap->mutex
+    );
+
+    vm.heap->gcThreshold = threshold;
 }
 
 void GC::setStressMode(bool enabled) {
@@ -25,21 +30,40 @@ void GC::setStressMode(bool enabled) {
 }
 
 void GC::collect() {
-    objectMarks.assign(vm.objects.size(), false);
-    arrayMarks.assign(vm.arrays.size(), false);
+    std::lock_guard<std::recursive_mutex> lock(
+        vm.heap->mutex
+    );
+
+    if (vm.heap->vmCount > 1) {
+        return;
+    }
+
+    vm.heap->objectMarks.assign(
+        vm.heap->objects.size(),
+        false
+    );
+
+    vm.heap->arrayMarks.assign(
+        vm.heap->arrays.size(),
+        false
+    );
 
     markRoots();
 
     sweepObjects();
     sweepArrays();
 
-    allocationsSinceGC = 0;
+    vm.heap->allocationsSinceGC = 0;
 }
 
 void GC::maybeCollect() {
+    std::lock_guard<std::recursive_mutex> lock(
+        vm.heap->mutex
+    );
+
     if (
         stressMode ||
-        allocationsSinceGC >= gcThreshold
+        vm.heap->allocationsSinceGC >= vm.heap->gcThreshold
     ) {
         collect();
     }
@@ -91,24 +115,30 @@ void GC::markRoots() {
 
 void GC::markObject(std::uint32_t index) {
     if (
-        index >= vm.objects.size() ||
-        index >= objectAlive.size() ||
-        !objectAlive[index] ||
-        objectMarks[index]
+        index >= vm.heap->objects.size() ||
+        index >= vm.heap->objectAlive.size() ||
+        index >= vm.heap->objectMarks.size() ||
+        !vm.heap->objectAlive[index] ||
+        vm.heap->objectMarks[index]
     ) {
         return;
     }
 
-    objectMarks[index] = true;
+    vm.heap->objectMarks[index] = true;
 
-    for (const auto& field : vm.objects[index].fields) {
+    for (const auto& field : vm.heap->objects[index].fields) {
         std::visit(
             [this](const auto& value) {
                 using T = std::decay_t<decltype(value)>;
 
-                if constexpr (std::is_same_v<T, ObjectReference>) {
+                if constexpr (
+                    std::is_same_v<T, ObjectReference>
+                ) {
                     markObject(value.index);
-                } else if constexpr (std::is_same_v<T, ArrayReference>) {
+                }
+                else if constexpr (
+                    std::is_same_v<T, ArrayReference>
+                ) {
                     markArray(value.index);
                 }
             },
@@ -119,24 +149,30 @@ void GC::markObject(std::uint32_t index) {
 
 void GC::markArray(std::uint32_t index) {
     if (
-        index >= vm.arrays.size() ||
-        index >= arrayAlive.size() ||
-        !arrayAlive[index] ||
-        arrayMarks[index]
+        index >= vm.heap->arrays.size() ||
+        index >= vm.heap->arrayAlive.size() ||
+        index >= vm.heap->arrayMarks.size() ||
+        !vm.heap->arrayAlive[index] ||
+        vm.heap->arrayMarks[index]
     ) {
         return;
     }
 
-    arrayMarks[index] = true;
+    vm.heap->arrayMarks[index] = true;
 
-    for (const auto& element : vm.arrays[index].elements) {
+    for (const auto& element : vm.heap->arrays[index].elements) {
         std::visit(
             [this](const auto& value) {
                 using T = std::decay_t<decltype(value)>;
 
-                if constexpr (std::is_same_v<T, ObjectReference>) {
+                if constexpr (
+                    std::is_same_v<T, ObjectReference>
+                ) {
                     markObject(value.index);
-                } else if constexpr (std::is_same_v<T, ArrayReference>) {
+                }
+                else if constexpr (
+                    std::is_same_v<T, ArrayReference>
+                ) {
                     markArray(value.index);
                 }
             },
@@ -146,42 +182,60 @@ void GC::markArray(std::uint32_t index) {
 }
 
 void GC::sweepObjects() {
-    for (std::uint32_t index = 0; index < vm.objects.size(); ++index) {
-        if (!objectAlive[index]) {
+    for (
+        std::uint32_t index = 0;
+        index < vm.heap->objects.size();
+        ++index
+    ) {
+        if (
+            index >= vm.heap->objectAlive.size() ||
+            !vm.heap->objectAlive[index]
+        ) {
             continue;
         }
 
-        if (objectMarks[index]) {
+        if (vm.heap->objectMarks[index]) {
             continue;
         }
 
-        vm.objects[index] = ObjectInstance{};
-        objectAlive[index] = false;
+        vm.heap->objects[index] = ObjectInstance{};
+        vm.heap->objectAlive[index] = false;
 
-        freeObjectIndices.push_back(index);
+        vm.heap->freeObjectIndices.push_back(index);
     }
 }
 
 void GC::sweepArrays() {
-    for (std::uint32_t index = 0; index < vm.arrays.size(); ++index) {
-        if (!arrayAlive[index]) {
+    for (
+        std::uint32_t index = 0;
+        index < vm.heap->arrays.size();
+        ++index
+    ) {
+        if (
+            index >= vm.heap->arrayAlive.size() ||
+            !vm.heap->arrayAlive[index]
+        ) {
             continue;
         }
 
-        if (arrayMarks[index]) {
+        if (vm.heap->arrayMarks[index]) {
             continue;
         }
 
-        vm.arrays[index] = ArrayInstance{};
-        arrayAlive[index] = false;
+        vm.heap->arrays[index] = ArrayInstance{};
+        vm.heap->arrayAlive[index] = false;
 
-        freeArrayIndices.push_back(index);
+        vm.heap->freeArrayIndices.push_back(index);
     }
 }
 
 std::uint32_t GC::allocateObject(
     std::uint16_t classId
 ) {
+    std::lock_guard<std::recursive_mutex> lock(
+        vm.heap->mutex
+    );
+
     maybeCollect();
 
     ObjectInstance object;
@@ -196,16 +250,17 @@ std::uint32_t GC::allocateObject(
 
     std::uint32_t index;
 
-    if (!freeObjectIndices.empty()) {
-        index = freeObjectIndices.back();
-        freeObjectIndices.pop_back();
+    if (!vm.heap->freeObjectIndices.empty()) {
+        index = vm.heap->freeObjectIndices.back();
+        vm.heap->freeObjectIndices.pop_back();
 
-        vm.objects[index] = std::move(object);
-        objectAlive[index] = true;
-        objectMarks[index] = false;
-    } else {
+        vm.heap->objects[index] = std::move(object);
+        vm.heap->objectAlive[index] = true;
+        vm.heap->objectMarks[index] = false;
+    }
+    else {
         if (
-            vm.objects.size() >=
+            vm.heap->objects.size() >=
             std::numeric_limits<std::uint32_t>::max()
         ) {
             throw std::runtime_error(
@@ -214,18 +269,18 @@ std::uint32_t GC::allocateObject(
         }
 
         index = static_cast<std::uint32_t>(
-            vm.objects.size()
+            vm.heap->objects.size()
         );
 
-        vm.objects.push_back(
+        vm.heap->objects.push_back(
             std::move(object)
         );
 
-        objectAlive.push_back(true);
-        objectMarks.push_back(false);
+        vm.heap->objectAlive.push_back(true);
+        vm.heap->objectMarks.push_back(false);
     }
 
-    ++allocationsSinceGC;
+    ++vm.heap->allocationsSinceGC;
 
     return index;
 }
@@ -234,6 +289,10 @@ std::uint32_t GC::allocateArray(
     std::uint8_t elementType,
     std::size_t size
 ) {
+    std::lock_guard<std::recursive_mutex> lock(
+        vm.heap->mutex
+    );
+
     maybeCollect();
 
     ArrayInstance array;
@@ -310,16 +369,17 @@ std::uint32_t GC::allocateArray(
 
     std::uint32_t index;
 
-    if (!freeArrayIndices.empty()) {
-        index = freeArrayIndices.back();
-        freeArrayIndices.pop_back();
+    if (!vm.heap->freeArrayIndices.empty()) {
+        index = vm.heap->freeArrayIndices.back();
+        vm.heap->freeArrayIndices.pop_back();
 
-        vm.arrays[index] = std::move(array);
-        arrayAlive[index] = true;
-        arrayMarks[index] = false;
-    } else {
+        vm.heap->arrays[index] = std::move(array);
+        vm.heap->arrayAlive[index] = true;
+        vm.heap->arrayMarks[index] = false;
+    }
+    else {
         if (
-            vm.arrays.size() >=
+            vm.heap->arrays.size() >=
             std::numeric_limits<std::uint32_t>::max()
         ) {
             throw std::runtime_error(
@@ -328,31 +388,42 @@ std::uint32_t GC::allocateArray(
         }
 
         index = static_cast<std::uint32_t>(
-            vm.arrays.size()
+            vm.heap->arrays.size()
         );
 
-        vm.arrays.push_back(
+        vm.heap->arrays.push_back(
             std::move(array)
         );
 
-        arrayAlive.push_back(true);
-        arrayMarks.push_back(false);
+        vm.heap->arrayAlive.push_back(true);
+        vm.heap->arrayMarks.push_back(false);
     }
 
-    ++allocationsSinceGC;
+    ++vm.heap->allocationsSinceGC;
 
     return index;
 }
 
 void GC::reset() {
-    objectAlive.clear();
-    arrayAlive.clear();
+    std::lock_guard<std::recursive_mutex> lock(
+        vm.heap->mutex
+    );
 
-    objectMarks.clear();
-    arrayMarks.clear();
+    if (vm.heap->vmCount > 1) {
+        return;
+    }
 
-    freeObjectIndices.clear();
-    freeArrayIndices.clear();
+    vm.heap->objects.clear();
+    vm.heap->arrays.clear();
 
-    allocationsSinceGC = 0;
+    vm.heap->objectAlive.clear();
+    vm.heap->arrayAlive.clear();
+
+    vm.heap->objectMarks.clear();
+    vm.heap->arrayMarks.clear();
+
+    vm.heap->freeObjectIndices.clear();
+    vm.heap->freeArrayIndices.clear();
+
+    vm.heap->allocationsSinceGC = 0;
 }
