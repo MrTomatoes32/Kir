@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
-#include <iostream>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -17,12 +16,6 @@
 
 namespace {
     
-void moduleDebug(const std::string& message) {
-    std::cerr << "[MODULE DEBUG] "
-              << message
-              << std::endl;
-}
-
 std::uint8_t readUInt8(
     std::ifstream& input
 ) {
@@ -1655,10 +1648,6 @@ void ModuleLoader::expandFacadeImports(
 ) {
     static constexpr const char* marker = "%{*}";
 
-    moduleDebug(
-        "expandFacadeImports: imports=" +
-        std::to_string(program.imports.size())
-    );
 
     const bool hasFacadeImport =
         std::any_of(
@@ -1671,9 +1660,6 @@ void ModuleLoader::expandFacadeImports(
         );
 
     if (!hasFacadeImport) {
-        moduleDebug(
-            "expandFacadeImports: no facade imports"
-        );
         return;
     }
 
@@ -1709,9 +1695,6 @@ void ModuleLoader::expandFacadeImports(
             continue;
         }
 
-        moduleDebug(
-            "Facade found: " + import->path
-        );
 
         validateImport(*import);
 
@@ -1736,9 +1719,6 @@ void ModuleLoader::expandFacadeImports(
         const std::string directoryName =
             import->path.substr(0, markerPosition - 1);
 
-        moduleDebug(
-            "Facade directory: " + directoryName
-        );
 
         const std::filesystem::path relativeDirectory =
             KirPath::fromUtf8(directoryName);
@@ -1748,21 +1728,11 @@ void ModuleLoader::expandFacadeImports(
         const std::filesystem::path kirHome =
             getKirHomePath();
 
-        moduleDebug(
-            "KIR_HOME: " +
-            (kirHome.empty()
-                ? std::string("<empty>")
-                : KirPath::toUtf8(kirHome))
-        );
 
         if (!kirHome.empty()) {
             const std::filesystem::path stdlibDirectory =
                 kirHome / "stdlib" / relativeDirectory;
 
-            moduleDebug(
-                "Checking stdlib directory: " +
-                KirPath::toUtf8(stdlibDirectory)
-            );
 
             if (std::filesystem::is_directory(stdlibDirectory)) {
                 targetDirectory = stdlibDirectory;
@@ -1773,10 +1743,6 @@ void ModuleLoader::expandFacadeImports(
             const std::filesystem::path localDirectory =
                 sourceRoot / relativeDirectory;
 
-            moduleDebug(
-                "Checking local directory: " +
-                KirPath::toUtf8(localDirectory)
-            );
 
             if (std::filesystem::is_directory(localDirectory)) {
                 targetDirectory = localDirectory;
@@ -1790,10 +1756,6 @@ void ModuleLoader::expandFacadeImports(
             );
         }
 
-        moduleDebug(
-            "Scanning directory: " +
-            KirPath::toUtf8(targetDirectory)
-        );
 
         std::map<std::string, std::filesystem::path>
             discoveredModules;
@@ -1816,10 +1778,6 @@ void ModuleLoader::expandFacadeImports(
             const std::string moduleName =
                 KirPath::toUtf8(path.stem());
 
-            moduleDebug(
-                "Discovered: " +
-                KirPath::toUtf8(path)
-            );
 
             auto iterator = discoveredModules.find(moduleName);
 
@@ -1836,10 +1794,6 @@ void ModuleLoader::expandFacadeImports(
             }
         }
 
-        moduleDebug(
-            "Discovered module count: " +
-            std::to_string(discoveredModules.size())
-        );
 
         if (discoveredModules.empty()) {
             throw std::runtime_error(
@@ -1852,14 +1806,8 @@ void ModuleLoader::expandFacadeImports(
             const std::string expandedPath =
                 directoryName + "/" + moduleName;
 
-            moduleDebug(
-                "Expanded import: " + expandedPath
-            );
 
             if (!existingImports.insert(expandedPath).second) {
-                moduleDebug(
-                    "Skipped duplicate: " + expandedPath
-                );
                 continue;
             }
 
@@ -1876,10 +1824,6 @@ void ModuleLoader::expandFacadeImports(
 
     program.imports = std::move(expandedImports);
 
-    moduleDebug(
-        "Facade expansion finished. Imports: " +
-        std::to_string(program.imports.size())
-    );
 }
 
 void ModuleLoader::loadImports(
