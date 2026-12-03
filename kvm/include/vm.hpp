@@ -203,6 +203,11 @@ private:
         std::uint16_t functionIndex
     ) const;
 
+    const FunctionInfo& resolveVirtualMethod(
+        const FunctionInfo& declaredFunction,
+        const ObjectReference& receiver
+    ) const;
+
     const ClassInfo& getClass(
         std::uint16_t classId
     ) const;

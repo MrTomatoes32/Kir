@@ -10,7 +10,7 @@ pub class TomlArray {
         this.value = tomlArray()
     }
 
-    TomlArray(value: TomlValue) {
+    pub TomlArray(value: TomlValue) {
         if !value.isArray() {
             throw new TomlError(
                 "TOML value is not an array",

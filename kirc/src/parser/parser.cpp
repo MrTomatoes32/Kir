@@ -630,6 +630,23 @@ Parser::parseClass(
             continue;
         }
 
+        if (check(TokenKind::Fun)) {
+            auto method =
+                parseFunction(
+                    Visibility::Private
+                );
+
+            classDeclaration->methods.push_back(
+                std::unique_ptr<FunctionDeclaration>(
+                    static_cast<FunctionDeclaration*>(
+                        method.release()
+                    )
+                )
+            );
+
+            continue;
+        }
+
         throw CompilerError(
             DiagnosticKind::UnexpectedToken,
             current().line,

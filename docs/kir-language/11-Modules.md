@@ -114,7 +114,7 @@ Package names can contain multiple identifier components separated by dots.
 For example:
 
 ```kir
-pkg "app.network.http"
+pkg app.network.http
 ```
 
 The package declaration identifies the package associated with the module. Package information is also used when checking declaration visibility.

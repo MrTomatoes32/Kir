@@ -78,6 +78,24 @@ fun main() {
 }
 ```
 
+## Explicit Numeric Values
+
+Enum constants can have explicitly assigned numeric values.
+
+```kir
+enum Status {
+    Ready = 0,
+    Running = 1,
+    Finished = 2
+}
+```
+
+Explicit numeric values allow you to associate constants with specific integer values.
+
+Constants without an explicit assignment can use their default enum values.
+
+The exact numeric behavior and supported combinations should follow the compiler's enum implementation.
+
 ## Associated Arguments
 
 Enum constants can contain associated arguments.
@@ -242,7 +260,6 @@ Enums are also supported in BKIR module metadata, allowing enum declarations to 
 - Constructor arguments are positional.
 - Enum fields require explicit types.
 - Enum fields cannot have initializers.
-- Explicit numeric assignments to enum constants are not supported.
 - Enum constants cannot be reassigned.
 
 ## Complete Example
@@ -289,6 +306,7 @@ Enums let you represent a fixed set of named values with additional data and beh
 - Use `enum` to declare an enum type.
 - Separate constants with commas.
 - Use `EnumName.ConstantName` to access a constant.
+- Use explicit numeric assignments to associate constants with integer values.
 - Use associated arguments to initialize enum values.
 - Use a constructor to initialize fields.
 - Use `let` and `pub let` to declare fields.

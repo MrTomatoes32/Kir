@@ -106,22 +106,6 @@ set PATH=%KIR_HOME%\bin;%PATH%
 
 Replace `/path/to/Kir` with the actual path to your Kir installation.
 
-## KVM Platform Support
-
-**Legend:**
-- ✅ — Build and execution verified
-- 🟡 — Partially tested; further verification required
-- ❌ — Known to be unsupported
-- ⚪ — Not yet tested
-
-| Operating System | x86_64 | arm64 | i686 | arm |
-|---|---|---|---|---|
-| linux | 🟡 | 🟡 | ⚪ | ⚪ |
-| windows | 🟡 | ⚪ | ⚪ | ⚪ |
-| macOS | ⚪ | ⚪ | ⚪ | ⚪ |
-| freeBSD | ⚪️ | ⚪️ | ⚪️ | ⚪️ |
-| netBSD | ⚪ | ⚪ | ⚪ | ⚪ |
-
 ### Hello, World!
 
 Create a file named `main.kir`:

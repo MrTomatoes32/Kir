@@ -79,7 +79,7 @@ pub fun isWritable(path: string): bool {
     return fileIsWritable(path)
 }
 
-pub fun isEmpty(path: string): bool {
+pub fun isFileEmpty(path: string): bool {
     return fileIsEmpty(path)
 }
 

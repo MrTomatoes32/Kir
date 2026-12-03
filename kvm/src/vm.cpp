@@ -1906,6 +1906,146 @@ const FunctionInfo& VM::getFunction(
     return function;
 }
 
+const FunctionInfo& VM::resolveVirtualMethod(
+    const FunctionInfo& declaredFunction,
+    const ObjectReference& receiver
+) const {
+    if (
+        declaredFunction.ownerClass.empty() ||
+        declaredFunction.isConstructor
+    ) {
+        return declaredFunction;
+    }
+
+    std::uint16_t classId = 0;
+
+    {
+        std::lock_guard<std::recursive_mutex> lock(
+            heap->mutex
+        );
+
+        const ObjectInstance& object =
+            getObject(receiver);
+
+        classId = object.classId;
+    }
+
+    bool declaredOwnerFound = false;
+
+    while (true) {
+        const ClassInfo& classInfo =
+            getClass(classId);
+
+        if (
+            classInfo.name ==
+            declaredFunction.ownerClass
+        ) {
+            declaredOwnerFound = true;
+        }
+
+        const FunctionInfo* resolvedFunction =
+            nullptr;
+
+        for (
+            const FunctionInfo& candidate :
+            functions
+        ) {
+            if (
+                candidate.ownerClass !=
+                classInfo.name
+            ) {
+                continue;
+            }
+
+            if (
+                candidate.name !=
+                declaredFunction.name
+            ) {
+                continue;
+            }
+
+            if (candidate.isConstructor) {
+                continue;
+            }
+
+            if (
+                candidate.parameterCount !=
+                declaredFunction.parameterCount
+            ) {
+                continue;
+            }
+
+            if (
+                candidate.parameterTypes.size() !=
+                    declaredFunction.parameterTypes.size() ||
+                candidate.parameterTypes.empty() ||
+                !std::equal(
+                    candidate.parameterTypes.begin() + 1,
+                    candidate.parameterTypes.end(),
+                    declaredFunction.parameterTypes.begin() + 1
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                candidate.isVariadic !=
+                declaredFunction.isVariadic
+            ) {
+                continue;
+            }
+
+            if (
+                candidate.hasReturnType !=
+                declaredFunction.hasReturnType
+            ) {
+                continue;
+            }
+
+            if (
+                candidate.hasReturnType &&
+                candidate.returnType !=
+                declaredFunction.returnType
+            ) {
+                continue;
+            }
+
+            if (resolvedFunction != nullptr) {
+                throw std::runtime_error(
+                    "Ambiguous virtual method '" +
+                    declaredFunction.name +
+                    "' in class '" +
+                    classInfo.name +
+                    "'"
+                );
+            }
+
+            resolvedFunction = &candidate;
+        }
+
+        if (resolvedFunction != nullptr) {
+            return *resolvedFunction;
+        }
+
+        if (!classInfo.hasBaseClass) {
+            break;
+        }
+
+        classId =
+            classInfo.baseClassId;
+    }
+
+    if (!declaredOwnerFound) {
+        throw std::runtime_error(
+            "Method '" +
+            declaredFunction.name +
+            "' does not belong to the object's class hierarchy"
+        );
+    }
+
+    return declaredFunction;
+}
+
 const ClassInfo& VM::getClass(
     std::uint16_t classId
 ) const {
@@ -3243,10 +3383,53 @@ void VM::runInternal(
             instruction.opcode ==
             OpCode::CALL
         ) {
-            const FunctionInfo& function =
+            const FunctionInfo& declaredFunction =
                 getFunction(
                     instruction.operand
                 );
+
+            if (
+                instruction.src2 > 0 &&
+                static_cast<std::size_t>(
+                    instruction.src1
+                ) +
+                instruction.src2 >
+                frame.registers.size()
+            ) {
+                throw std::runtime_error(
+                    "Function argument register out of range"
+                );
+            }
+
+            const FunctionInfo* selectedFunction =
+                &declaredFunction;
+
+            if (
+                !declaredFunction.ownerClass.empty() &&
+                !declaredFunction.isConstructor &&
+                instruction.src2 > 0
+            ) {
+                const RegisterValue& receiverValue =
+                    frame.registers[
+                        instruction.src1
+                    ];
+
+                const ObjectReference* receiver =
+                    std::get_if<ObjectReference>(
+                        &receiverValue
+                    );
+
+                if (receiver != nullptr) {
+                    selectedFunction =
+                        &resolveVirtualMethod(
+                            declaredFunction,
+                            *receiver
+                        );
+                }
+            }
+
+            const FunctionInfo& function =
+                *selectedFunction;
 
             if (
                 function.isExtern
@@ -3299,19 +3482,6 @@ void VM::runInternal(
                 );
             }
 
-            if (
-                instruction.src2 > 0 &&
-                static_cast<std::size_t>(
-                    instruction.src1
-                ) +
-                instruction.src2 >
-                frame.registers.size()
-            ) {
-                throw std::runtime_error(
-                    "Function argument register out of range"
-                );
-            }
-
             checkRegister(
                 frame,
                 instruction.dst,
@@ -3334,7 +3504,7 @@ void VM::runInternal(
                 instruction.dst;
 
             newFrame.hasCaller = true;
-            
+
             newFrame.returnsValue =
                 function.hasReturnType;
 

@@ -31,6 +31,10 @@ pub fun threadStart(function: (): int): uint {
     return kvmThreadStart(function)
 }
 
+pub fun threadStart(function: (Object): int, argument: Object): uint {
+    return kvmThreadStartObject(function, argument)
+}
+
 pub fun threadStartInt(function: (int): int, argument: int): uint {
     return kvmThreadStartInt(function, argument)
 }

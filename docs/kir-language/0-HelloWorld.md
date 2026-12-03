@@ -81,8 +81,6 @@ fun main() {
 }
 ```
 
-However, importing `print` is no longer necessary, so you can call it directly. The same applies to `println`.
-
 ## That's It!
 
 You've just written your first Kir program. Use `print()` when you want to continue output on the same line, and `println()` when you want to start a new line after printing.

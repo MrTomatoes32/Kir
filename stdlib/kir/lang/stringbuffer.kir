@@ -26,8 +26,8 @@ pub class StringBuffer {
     }
 
     pub fun append(value: string) {
-        let currentLength: int = stringLength(this.value)
-        let addedLength: int = stringLength(value)
+        let currentLength: size = stringGraphemeLength(this.value)
+        let addedLength: size = stringGraphemeLength(value)
 
         if currentLength + addedLength <= this.maxCapacity {
             this.value = stringConcat(this.value, value)
@@ -49,7 +49,7 @@ pub class StringBuffer {
     }
 
     pub fun set(value: string) {
-        if stringLength(value) <= this.maxCapacity {
+        if stringGraphemeLength(value) <= this.maxCapacity {
             this.value = value
         }
     }
@@ -63,7 +63,7 @@ pub class StringBuffer {
     }
 
     pub fun substring(start: size, length: size): string {
-        return stringSubstring(this.value, start, length)
+        return stringGraphemeSubstring(this.value, start, length)
     }
 
     pub fun toString(): string {

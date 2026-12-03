@@ -1060,10 +1060,10 @@ private:
         const Type& right
     );
 
-    static bool isAssignable(
+    bool isAssignable(
         const Type& target,
         const ExpressionInfo& value
-    );
+    ) const;
 
     static std::string signatureName(
         const std::string& name,

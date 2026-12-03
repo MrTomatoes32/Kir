@@ -9021,7 +9021,7 @@ void BytecodeGenerator::invalidateSmartCast(
 bool BytecodeGenerator::isAssignable(
     const Type& target,
     const ExpressionInfo& value
-) {
+) const {
     if (value.isNullLiteral) {
         return target.nullable || target.isGenericParameter;
     }
@@ -9040,7 +9040,8 @@ bool BytecodeGenerator::isAssignable(
     targetType.nullable = false;
     valueType.nullable = false;
 
-    if (sameType(targetType, valueType)) {
+    // Проверяем точное совпадение и наследование.
+    if (isTypeAssignable(targetType, valueType)) {
         return true;
     }
 
