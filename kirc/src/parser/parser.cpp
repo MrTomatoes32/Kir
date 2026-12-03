@@ -619,6 +619,23 @@ Parser::parseClass(
                 "Expected constructor, field or method after pub"
             );
         }
+
+        if (check(TokenKind::Let)) {
+            classDeclaration->fields.push_back(
+                parseClassField(
+                    Visibility::Private
+                )
+            );
+
+            continue;
+        }
+
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
+            "Expected constructor, field or method in class body"
+        );
     }
 
     expect(TokenKind::RBrace);

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <iostream>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -15,6 +16,12 @@
 #include <utility>
 
 namespace {
+    
+void moduleDebug(const std::string& message) {
+    std::cerr << "[MODULE DEBUG] "
+              << message
+              << std::endl;
+}
 
 std::uint8_t readUInt8(
     std::ifstream& input
@@ -1642,44 +1649,54 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     return module;
 }
 
+
 void ModuleLoader::expandFacadeImports(
     Program& program
 ) {
     static constexpr const char* marker = "%{*}";
 
+    moduleDebug(
+        "expandFacadeImports: imports=" +
+        std::to_string(program.imports.size())
+    );
+
+    const bool hasFacadeImport =
+        std::any_of(
+            program.imports.begin(),
+            program.imports.end(),
+            [](const std::unique_ptr<ImportDeclaration>& import) {
+                return import != nullptr &&
+                    import->path.find("%{*}") != std::string::npos;
+            }
+        );
+
+    if (!hasFacadeImport) {
+        moduleDebug(
+            "expandFacadeImports: no facade imports"
+        );
+        return;
+    }
+
     static constexpr std::size_t markerLength = 4;
 
     std::unordered_set<std::string> existingImports;
 
-    for (
-        const auto& import :
-        program.imports
-    ) {
+    for (const auto& import : program.imports) {
         if (import == nullptr) {
             continue;
         }
 
-        if (
-            import->path.find(marker) ==
-            std::string::npos
-        ) {
-            existingImports.insert(
-                import->path
-            );
+        if (import->path.find(marker) == std::string::npos) {
+            existingImports.insert(import->path);
         }
     }
 
     std::vector<std::unique_ptr<ImportDeclaration>>
         expandedImports;
 
-    expandedImports.reserve(
-        program.imports.size()
-    );
+    expandedImports.reserve(program.imports.size());
 
-    for (
-        std::unique_ptr<ImportDeclaration>& import :
-        program.imports
-    ) {
+    for (std::unique_ptr<ImportDeclaration>& import : program.imports) {
         if (import == nullptr) {
             continue;
         }
@@ -1687,30 +1704,25 @@ void ModuleLoader::expandFacadeImports(
         const std::size_t markerPosition =
             import->path.find(marker);
 
-        if (
-            markerPosition ==
-            std::string::npos
-        ) {
-            expandedImports.push_back(
-                std::move(import)
-            );
-
+        if (markerPosition == std::string::npos) {
+            expandedImports.push_back(std::move(import));
             continue;
         }
+
+        moduleDebug(
+            "Facade found: " + import->path
+        );
 
         validateImport(*import);
 
         if (
-            markerPosition !=
-                import->path.rfind(marker) ||
-            markerPosition + markerLength !=
-                import->path.size() ||
+            markerPosition != import->path.rfind(marker) ||
+            markerPosition + markerLength != import->path.size() ||
             markerPosition == 0 ||
             import->path[markerPosition - 1] != '/'
         ) {
             throw std::runtime_error(
-                "Invalid facade import: " +
-                import->path
+                "Invalid facade import: " + import->path
             );
         }
 
@@ -1722,32 +1734,38 @@ void ModuleLoader::expandFacadeImports(
         }
 
         const std::string directoryName =
-            import->path.substr(
-                0,
-                markerPosition - 1
-            );
+            import->path.substr(0, markerPosition - 1);
+
+        moduleDebug(
+            "Facade directory: " + directoryName
+        );
 
         const std::filesystem::path relativeDirectory =
-            KirPath::fromUtf8(
-                directoryName
-            );
+            KirPath::fromUtf8(directoryName);
 
         std::filesystem::path targetDirectory;
 
         const std::filesystem::path kirHome =
             getKirHomePath();
 
+        moduleDebug(
+            "KIR_HOME: " +
+            (kirHome.empty()
+                ? std::string("<empty>")
+                : KirPath::toUtf8(kirHome))
+        );
+
         if (!kirHome.empty()) {
             const std::filesystem::path stdlibDirectory =
                 kirHome / "stdlib" / relativeDirectory;
 
-            if (
-                std::filesystem::is_directory(
-                    stdlibDirectory
-                )
-            ) {
-                targetDirectory =
-                    stdlibDirectory;
+            moduleDebug(
+                "Checking stdlib directory: " +
+                KirPath::toUtf8(stdlibDirectory)
+            );
+
+            if (std::filesystem::is_directory(stdlibDirectory)) {
+                targetDirectory = stdlibDirectory;
             }
         }
 
@@ -1755,13 +1773,13 @@ void ModuleLoader::expandFacadeImports(
             const std::filesystem::path localDirectory =
                 sourceRoot / relativeDirectory;
 
-            if (
-                std::filesystem::is_directory(
-                    localDirectory
-                )
-            ) {
-                targetDirectory =
-                    localDirectory;
+            moduleDebug(
+                "Checking local directory: " +
+                KirPath::toUtf8(localDirectory)
+            );
+
+            if (std::filesystem::is_directory(localDirectory)) {
+                targetDirectory = localDirectory;
             }
         }
 
@@ -1772,52 +1790,41 @@ void ModuleLoader::expandFacadeImports(
             );
         }
 
-        std::map<
-            std::string,
-            std::filesystem::path
-        > discoveredModules;
+        moduleDebug(
+            "Scanning directory: " +
+            KirPath::toUtf8(targetDirectory)
+        );
+
+        std::map<std::string, std::filesystem::path>
+            discoveredModules;
 
         for (
             const std::filesystem::directory_entry& entry :
-            std::filesystem::directory_iterator(
-                targetDirectory
-            )
+            std::filesystem::directory_iterator(targetDirectory)
         ) {
             if (!entry.is_regular_file()) {
                 continue;
             }
 
-            const std::filesystem::path& path =
-                entry.path();
+            const std::filesystem::path& path = entry.path();
+            const std::filesystem::path extension = path.extension();
 
-            const std::filesystem::path extension =
-                path.extension();
-
-            if (
-                extension != ".kir" &&
-                extension != ".bkir"
-            ) {
+            if (extension != ".kir" && extension != ".bkir") {
                 continue;
             }
 
             const std::string moduleName =
-                KirPath::toUtf8(
-                    path.stem()
-                );
+                KirPath::toUtf8(path.stem());
 
-            auto iterator =
-                discoveredModules.find(
-                    moduleName
-                );
+            moduleDebug(
+                "Discovered: " +
+                KirPath::toUtf8(path)
+            );
 
-            if (
-                iterator == discoveredModules.end()
-            ) {
-                discoveredModules.emplace(
-                    moduleName,
-                    path
-                );
+            auto iterator = discoveredModules.find(moduleName);
 
+            if (iterator == discoveredModules.end()) {
+                discoveredModules.emplace(moduleName, path);
                 continue;
             }
 
@@ -1829,6 +1836,11 @@ void ModuleLoader::expandFacadeImports(
             }
         }
 
+        moduleDebug(
+            "Discovered module count: " +
+            std::to_string(discoveredModules.size())
+        );
+
         if (discoveredModules.empty()) {
             throw std::runtime_error(
                 "Facade import contains no modules: " +
@@ -1836,26 +1848,25 @@ void ModuleLoader::expandFacadeImports(
             );
         }
 
-        for (
-            const auto& [moduleName, modulePath] :
-            discoveredModules
-        ) {
+        for (const auto& [moduleName, modulePath] : discoveredModules) {
             const std::string expandedPath =
                 directoryName + "/" + moduleName;
 
-            if (
-                !existingImports.insert(
-                    expandedPath
-                ).second
-            ) {
+            moduleDebug(
+                "Expanded import: " + expandedPath
+            );
+
+            if (!existingImports.insert(expandedPath).second) {
+                moduleDebug(
+                    "Skipped duplicate: " + expandedPath
+                );
                 continue;
             }
 
             auto expandedImport =
                 std::make_unique<ImportDeclaration>();
 
-            expandedImport->path =
-                expandedPath;
+            expandedImport->path = expandedPath;
 
             expandedImports.push_back(
                 std::move(expandedImport)
@@ -1863,66 +1874,122 @@ void ModuleLoader::expandFacadeImports(
         }
     }
 
-    program.imports =
-        std::move(expandedImports);
+    program.imports = std::move(expandedImports);
+
+    moduleDebug(
+        "Facade expansion finished. Imports: " +
+        std::to_string(program.imports.size())
+    );
 }
 
 void ModuleLoader::loadImports(
     Program& program
 ) {
-    expandFacadeImports(program);
+    struct Frame {
+        Program* program;
+        std::size_t nextImport;
+        bool ownsLoadingStackEntry;
+    };
 
-    for (
-        const std::unique_ptr<ImportDeclaration>& import :
-        program.imports
-    ) {
-        validateImport(*import);
+    const std::size_t initialStackSize =
+        loadingStack.size();
 
-        const std::filesystem::path importedPath =
-            resolveModulePath(
-                import->path
-            );
+    std::vector<Frame> stack;
 
-        const std::string moduleName =
-            normalizeModuleName(
-                importedPath
-            );
+    stack.push_back({
+        &program,
+        0,
+        false
+    });
 
-        if (
-            std::find(
-                loadingStack.begin(),
-                loadingStack.end(),
-                moduleName
-            ) != loadingStack.end()
-        ) {
-            throw std::runtime_error(
-                "Circular module import: " +
-                import->path
-            );
-        }
+    try {
+        expandFacadeImports(program);
 
-        if (
-            modules.find(moduleName) !=
-            modules.end()
-        ) {
-            continue;
-        }
+        while (!stack.empty()) {
+            Frame& frame = stack.back();
 
-        if (
-            binaryModules.find(moduleName) !=
-            binaryModules.end()
-        ) {
-            continue;
-        }
-
-        loadingStack.push_back(
-            moduleName
-        );
-
-        try {
             if (
-                importedPath.extension() ==
-                ".bkir"
+                frame.nextImport >=
+                frame.program->imports.size()
+            ) {
+                const bool ownsEntry =
+                    frame.ownsLoadingStackEntry;
+
+                stack.pop_back();
+
+                if (ownsEntry) {
+                    if (loadingStack.empty()) {
+                        throw std::runtime_error(
+                            "Module loading stack is corrupted"
+                        );
+                    }
+
+                    loadingStack.pop_back();
+                }
+
+                continue;
+            }
+
+            const ImportDeclaration* import =
+                frame.program->imports[
+                    frame.nextImport
+                ].get();
+
+            ++frame.nextImport;
+
+            if (import == nullptr) {
+                continue;
+            }
+
+            validateImport(*import);
+
+            const std::filesystem::path importedPath =
+                resolveModulePath(import->path);
+
+            if (
+                !std::filesystem::exists(importedPath) ||
+                !std::filesystem::is_regular_file(importedPath)
+            ) {
+                throw std::runtime_error(
+                    "Imported module file not found: " +
+                    import->path
+                );
+            }
+
+            const std::string moduleName =
+                normalizeModuleName(importedPath);
+
+            if (
+                std::find(
+                    loadingStack.begin(),
+                    loadingStack.end(),
+                    moduleName
+                ) != loadingStack.end()
+            ) {
+                throw std::runtime_error(
+                    "Circular module import: " +
+                    import->path
+                );
+            }
+
+            if (
+                modules.find(moduleName) !=
+                modules.end()
+            ) {
+                continue;
+            }
+
+            if (
+                binaryModules.find(moduleName) !=
+                binaryModules.end()
+            ) {
+                continue;
+            }
+
+            loadingStack.push_back(moduleName);
+
+            if (
+                importedPath.extension() == ".bkir"
             ) {
                 std::unique_ptr<Program> genericProgram;
 
@@ -1932,63 +1999,104 @@ void ModuleLoader::loadImports(
                         genericProgram
                     );
 
-                binaryModules.emplace(
-                    moduleName,
-                    std::move(binaryModule)
-                );
-
-                if (genericProgram != nullptr) {
-                    validatePackage(
-                        *genericProgram,
-                        importedPath
+                auto [binaryIterator, binaryInserted] =
+                    binaryModules.emplace(
+                        moduleName,
+                        std::move(binaryModule)
                     );
 
-                    const auto [iterator, inserted] =
-                        modules.emplace(
-                            moduleName,
-                            std::move(genericProgram)
-                        );
-
-                    if (!inserted) {
-                        throw std::runtime_error(
-                            "Generic module is already loaded: " +
-                            KirPath::toUtf8(importedPath)
-                        );
-                    }
-
-                    loadImports(
-                        *iterator->second
-                    );
+                if (!binaryInserted) {
+                    loadingStack.pop_back();
+                    continue;
                 }
-            }
-            else {
-                auto importedProgram =
-                    parseFile(importedPath);
+
+                if (genericProgram == nullptr) {
+                    loadingStack.pop_back();
+                    continue;
+                }
 
                 validatePackage(
-                    *importedProgram,
+                    *genericProgram,
                     importedPath
                 );
 
-                filePackages[moduleName] =
-                    importedProgram->packageName;
+                genericProgram->binaryModuleName =
+                    moduleName;
 
-                loadImports(
+                auto [moduleIterator, moduleInserted] =
+                    modules.emplace(
+                        moduleName,
+                        std::move(genericProgram)
+                    );
+
+                if (!moduleInserted) {
+                    loadingStack.pop_back();
+
+                    throw std::runtime_error(
+                        "Generic module is already loaded: " +
+                        KirPath::toUtf8(importedPath)
+                    );
+                }
+
+                Program* importedProgram =
+                    moduleIterator->second.get();
+
+                expandFacadeImports(
                     *importedProgram
                 );
 
+                stack.push_back({
+                    importedProgram,
+                    0,
+                    true
+                });
+
+                continue;
+            }
+
+            auto importedProgram =
+                parseFile(importedPath);
+
+            validatePackage(
+                *importedProgram,
+                importedPath
+            );
+
+            filePackages[moduleName] =
+                importedProgram->packageName;
+
+            auto [moduleIterator, moduleInserted] =
                 modules.emplace(
                     moduleName,
                     std::move(importedProgram)
                 );
+
+            if (!moduleInserted) {
+                loadingStack.pop_back();
+
+                throw std::runtime_error(
+                    "Module is already loaded: " +
+                    KirPath::toUtf8(importedPath)
+                );
             }
 
-            loadingStack.pop_back();
+            Program* loadedProgram =
+                moduleIterator->second.get();
+
+            expandFacadeImports(
+                *loadedProgram
+            );
+
+            stack.push_back({
+                loadedProgram,
+                0,
+                true
+            });
         }
-        catch (...) {
-            loadingStack.pop_back();
-            throw;
-        }
+    }
+    catch (...) {
+        loadingStack.resize(initialStackSize);
+        throw;
     }
 }
 
