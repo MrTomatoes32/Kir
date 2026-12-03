@@ -10,6 +10,8 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <map>
+#include <unordered_set>
 #include <utility>
 
 namespace {
@@ -1640,9 +1642,236 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     return module;
 }
 
+void ModuleLoader::expandFacadeImports(
+    Program& program
+) {
+    static constexpr const char* marker = "%{*}";
+
+    static constexpr std::size_t markerLength = 4;
+
+    std::unordered_set<std::string> existingImports;
+
+    for (
+        const auto& import :
+        program.imports
+    ) {
+        if (import == nullptr) {
+            continue;
+        }
+
+        if (
+            import->path.find(marker) ==
+            std::string::npos
+        ) {
+            existingImports.insert(
+                import->path
+            );
+        }
+    }
+
+    std::vector<std::unique_ptr<ImportDeclaration>>
+        expandedImports;
+
+    expandedImports.reserve(
+        program.imports.size()
+    );
+
+    for (
+        std::unique_ptr<ImportDeclaration>& import :
+        program.imports
+    ) {
+        if (import == nullptr) {
+            continue;
+        }
+
+        const std::size_t markerPosition =
+            import->path.find(marker);
+
+        if (
+            markerPosition ==
+            std::string::npos
+        ) {
+            expandedImports.push_back(
+                std::move(import)
+            );
+
+            continue;
+        }
+
+        validateImport(*import);
+
+        if (
+            markerPosition !=
+                import->path.rfind(marker) ||
+            markerPosition + markerLength !=
+                import->path.size() ||
+            markerPosition == 0 ||
+            import->path[markerPosition - 1] != '/'
+        ) {
+            throw std::runtime_error(
+                "Invalid facade import: " +
+                import->path
+            );
+        }
+
+        if (import->hasAlias) {
+            throw std::runtime_error(
+                "Facade imports cannot have aliases: " +
+                import->path
+            );
+        }
+
+        const std::string directoryName =
+            import->path.substr(
+                0,
+                markerPosition - 1
+            );
+
+        const std::filesystem::path relativeDirectory =
+            KirPath::fromUtf8(
+                directoryName
+            );
+
+        std::filesystem::path targetDirectory;
+
+        const std::filesystem::path kirHome =
+            getKirHomePath();
+
+        if (!kirHome.empty()) {
+            const std::filesystem::path stdlibDirectory =
+                kirHome / "stdlib" / relativeDirectory;
+
+            if (
+                std::filesystem::is_directory(
+                    stdlibDirectory
+                )
+            ) {
+                targetDirectory =
+                    stdlibDirectory;
+            }
+        }
+
+        if (targetDirectory.empty()) {
+            const std::filesystem::path localDirectory =
+                sourceRoot / relativeDirectory;
+
+            if (
+                std::filesystem::is_directory(
+                    localDirectory
+                )
+            ) {
+                targetDirectory =
+                    localDirectory;
+            }
+        }
+
+        if (targetDirectory.empty()) {
+            throw std::runtime_error(
+                "Facade import directory not found: " +
+                directoryName
+            );
+        }
+
+        std::map<
+            std::string,
+            std::filesystem::path
+        > discoveredModules;
+
+        for (
+            const std::filesystem::directory_entry& entry :
+            std::filesystem::directory_iterator(
+                targetDirectory
+            )
+        ) {
+            if (!entry.is_regular_file()) {
+                continue;
+            }
+
+            const std::filesystem::path& path =
+                entry.path();
+
+            const std::filesystem::path extension =
+                path.extension();
+
+            if (
+                extension != ".kir" &&
+                extension != ".bkir"
+            ) {
+                continue;
+            }
+
+            const std::string moduleName =
+                KirPath::toUtf8(
+                    path.stem()
+                );
+
+            auto iterator =
+                discoveredModules.find(
+                    moduleName
+                );
+
+            if (
+                iterator == discoveredModules.end()
+            ) {
+                discoveredModules.emplace(
+                    moduleName,
+                    path
+                );
+
+                continue;
+            }
+
+            if (
+                extension == ".bkir" &&
+                iterator->second.extension() != ".bkir"
+            ) {
+                iterator->second = path;
+            }
+        }
+
+        if (discoveredModules.empty()) {
+            throw std::runtime_error(
+                "Facade import contains no modules: " +
+                directoryName
+            );
+        }
+
+        for (
+            const auto& [moduleName, modulePath] :
+            discoveredModules
+        ) {
+            const std::string expandedPath =
+                directoryName + "/" + moduleName;
+
+            if (
+                !existingImports.insert(
+                    expandedPath
+                ).second
+            ) {
+                continue;
+            }
+
+            auto expandedImport =
+                std::make_unique<ImportDeclaration>();
+
+            expandedImport->path =
+                expandedPath;
+
+            expandedImports.push_back(
+                std::move(expandedImport)
+            );
+        }
+    }
+
+    program.imports =
+        std::move(expandedImports);
+}
+
 void ModuleLoader::loadImports(
     Program& program
 ) {
+    expandFacadeImports(program);
+
     for (
         const std::unique_ptr<ImportDeclaration>& import :
         program.imports
@@ -1728,7 +1957,7 @@ void ModuleLoader::loadImports(
                     }
 
                     loadImports(
-            *iterator->second
+                        *iterator->second
                     );
                 }
             }

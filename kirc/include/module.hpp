@@ -68,6 +68,10 @@ private:
         std::unique_ptr<Program>& genericProgram
     );
 
+    void expandFacadeImports(
+        Program& program
+    );
+
     void loadImports(
         Program& program
     );
