@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "path.hpp"
 
 #include <curl/curl.h>
 
@@ -7,6 +8,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <memory>
@@ -18,6 +20,8 @@
 #include <vector>
 
 namespace {
+
+namespace fs = std::filesystem;
 
 struct HttpRequest {
     std::string method;
@@ -214,7 +218,7 @@ std::string trim(std::string value) {
 
     const auto last = value.find_last_not_of(" \t\r\n");
 
-    return value.substr(first, last - first + 1);
+    return value.substr(0, last - first + 1);
 }
 
 size_t writeBody(
@@ -223,6 +227,11 @@ size_t writeBody(
     size_t count,
     void* userdata
 ) {
+    if (size != 0 &&
+        count > std::numeric_limits<size_t>::max() / size) {
+        return 0;
+    }
+
     const size_t bytes = size * count;
 
     auto* response =
@@ -239,6 +248,11 @@ size_t writeHeader(
     size_t count,
     void* userdata
 ) {
+    if (size != 0 &&
+        count > std::numeric_limits<size_t>::max() / size) {
+        return 0;
+    }
+
     const size_t bytes = size * count;
 
     auto* response =
@@ -342,6 +356,25 @@ struct CurlMime {
         }
     }
 };
+
+FILE* openUtf8FileForWriting(
+    const std::string& path
+) {
+    const fs::path filePath =
+        KirPath::fromUtf8(path);
+
+#ifdef _WIN32
+    return _wfopen(
+        filePath.c_str(),
+        L"wb"
+    );
+#else
+    return std::fopen(
+        filePath.c_str(),
+        "wb"
+    );
+#endif
+}
 
 bool executeRequest(
     const std::shared_ptr<HttpRequest>& request,
@@ -576,7 +609,8 @@ bool downloadFile(
         return false;
     }
 
-    FILE* output = std::fopen(path.c_str(), "wb");
+    FILE* output =
+        openUtf8FileForWriting(path);
 
     if (output == nullptr) {
         return false;
@@ -601,11 +635,149 @@ bool downloadFile(
            response.status < 300;
 }
 
+struct UploadFileData {
+    std::ifstream stream;
+};
+
+size_t readUploadFile(
+    char* buffer,
+    size_t size,
+    size_t count,
+    void* userdata
+) {
+    auto* file =
+        static_cast<UploadFileData*>(userdata);
+
+    if (
+        size != 0 &&
+        count > std::numeric_limits<size_t>::max() / size
+    ) {
+        return CURL_READFUNC_ABORT;
+    }
+
+    const size_t capacity = size * count;
+
+    if (capacity == 0) {
+        return 0;
+    }
+
+    const size_t maxRead = static_cast<size_t>(
+        std::numeric_limits<std::streamsize>::max()
+    );
+
+    const size_t readCapacity =
+        std::min(capacity, maxRead);
+
+    file->stream.read(
+        buffer,
+        static_cast<std::streamsize>(readCapacity)
+    );
+
+    const std::streamsize bytes =
+        file->stream.gcount();
+
+    if (file->stream.bad()) {
+        return CURL_READFUNC_ABORT;
+    }
+
+    return static_cast<size_t>(bytes);
+}
+
+int seekUploadFile(
+    void* userdata,
+    curl_off_t offset,
+    int origin
+) {
+    auto* file =
+        static_cast<UploadFileData*>(userdata);
+
+    if (
+        offset <
+            static_cast<curl_off_t>(
+                std::numeric_limits<std::streamoff>::min()
+            ) ||
+        offset >
+            static_cast<curl_off_t>(
+                std::numeric_limits<std::streamoff>::max()
+            )
+    ) {
+        return CURL_SEEKFUNC_CANTSEEK;
+    }
+
+    std::ios_base::seekdir direction;
+
+    switch (origin) {
+        case SEEK_SET:
+            direction = std::ios::beg;
+            break;
+
+        case SEEK_CUR:
+            direction = std::ios::cur;
+            break;
+
+        case SEEK_END:
+            direction = std::ios::end;
+            break;
+
+        default:
+            return CURL_SEEKFUNC_CANTSEEK;
+    }
+
+    file->stream.clear();
+
+    file->stream.seekg(
+        static_cast<std::streamoff>(offset),
+        direction
+    );
+
+    return file->stream
+        ? CURL_SEEKFUNC_OK
+        : CURL_SEEKFUNC_FAIL;
+}
+
+void freeUploadFile(void* userdata) {
+    delete static_cast<UploadFileData*>(userdata);
+}
+
 bool uploadFile(
     const std::string& url,
     const std::string& path
 ) {
+    if (url.empty() || path.empty()) {
+        return false;
+    }
+
     initializeCurl();
+
+    const fs::path filePath =
+        KirPath::fromUtf8(path);
+
+    std::error_code fileSizeError;
+
+    const std::uintmax_t fileSize =
+        fs::file_size(filePath, fileSizeError);
+
+    if (
+        fileSizeError ||
+        fileSize >
+            static_cast<std::uintmax_t>(
+                std::numeric_limits<curl_off_t>::max()
+            )
+    ) {
+        return false;
+    }
+
+    auto file =
+        std::make_unique<UploadFileData>();
+
+    file->stream.open(
+        filePath,
+        std::ios::binary
+    );
+
+    if (!file->stream) {
+        return false;
+    }
 
     CURL* curl = curl_easy_init();
 
@@ -630,8 +802,36 @@ bool uploadFile(
         return false;
     }
 
-    curl_mime_name(part, "file");
-    curl_mime_filedata(part, path.c_str());
+    const std::string filename =
+        KirPath::toUtf8(filePath.filename());
+
+    if (
+        curl_mime_name(part, "file") != CURLE_OK ||
+        curl_mime_filename(
+            part,
+            filename.c_str()
+        ) != CURLE_OK
+    ) {
+        curl_easy_cleanup(curl);
+        return false;
+    }
+
+    const CURLcode mimeResult =
+        curl_mime_data_cb(
+            part,
+            static_cast<curl_off_t>(fileSize),
+            readUploadFile,
+            seekUploadFile,
+            freeUploadFile,
+            file.get()
+        );
+
+    if (mimeResult != CURLE_OK) {
+        curl_easy_cleanup(curl);
+        return false;
+    }
+
+    file.release();
 
     long status = 0;
 

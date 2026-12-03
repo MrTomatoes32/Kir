@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "vm.hpp"
+#include "path.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -1562,18 +1563,9 @@ void registerRuntimeSystem(Runtime& runtime) {
             "systemTempDirectory",
             std::string{},
             [] {
-                const fs::path path = fs::temp_directory_path();
-
-#ifdef _WIN32
-                const std::u8string value = path.u8string();
-
-                return std::string(
-                    reinterpret_cast<const char*>(value.data()),
-                    value.size()
+                return KirPath::toUtf8(
+                    fs::temp_directory_path()
                 );
-#else
-                return path.string();
-#endif
             }
         );
     });

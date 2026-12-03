@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "path.hpp"
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -151,11 +152,14 @@ ArchiveReader openReader(
         "Enable ZIP format"
     );
 
+    const std::string utf8Path =
+        KirPath::toUtf8(KirPath::fromUtf8(path));
+
     checkArchiveStatus(
         reader.get(),
         archive_read_open_filename(
             reader.get(),
-            path.c_str(),
+            utf8Path.c_str(),
             10240
         ),
         "Open ZIP archive"
@@ -196,11 +200,14 @@ ArchiveWriter createWriter(
         "Enable Deflate compression"
     );
 
+    const std::string utf8Path =
+        KirPath::toUtf8(KirPath::fromUtf8(path));
+
     checkArchiveStatus(
         writer.get(),
         archive_write_open_filename(
             writer.get(),
-            path.c_str()
+            utf8Path.c_str()
         ),
         "Create ZIP archive"
     );
@@ -230,7 +237,7 @@ void writeEntryData(
     if (!input) {
         throw std::runtime_error(
             "Cannot open source file: " +
-            source.string()
+            KirPath::toUtf8(source)
         );
     }
 
@@ -309,7 +316,7 @@ void writeFileEntry(
         );
     }
 
-    archive_entry_set_pathname(
+    archive_entry_set_pathname_utf8(
         entry,
         entryName.c_str()
     );
@@ -368,7 +375,7 @@ void writeDirectoryEntry(
         );
     }
 
-    archive_entry_set_pathname(
+    archive_entry_set_pathname_utf8(
         entry,
         entryName.c_str()
     );
@@ -425,7 +432,8 @@ bool isSafeEntryPath(
         return false;
     }
 
-    const fs::path path(normalized);
+    const fs::path path =
+        KirPath::fromUtf8(normalized);
 
     if (path.is_absolute() || path.has_root_name()) {
         return false;
@@ -468,9 +476,11 @@ void copyEntryToFile(
     archive* reader,
     const fs::path& destination
 ) {
-    fs::create_directories(
-        destination.parent_path()
-    );
+    if (!destination.parent_path().empty()) {
+        fs::create_directories(
+            destination.parent_path()
+        );
+    }
 
     std::ofstream output(
         destination,
@@ -480,7 +490,7 @@ void copyEntryToFile(
     if (!output) {
         throw std::runtime_error(
             "Cannot create destination file: " +
-            destination.string()
+            KirPath::toUtf8(destination)
         );
     }
 
@@ -522,8 +532,9 @@ void extractAllImpl(
     const std::string& destinationDirectory
 ) {
     const fs::path destination =
-        fs::absolute(destinationDirectory)
-            .lexically_normal();
+        fs::absolute(
+            KirPath::fromUtf8(destinationDirectory)
+        ).lexically_normal();
 
     fs::create_directories(destination);
 
@@ -532,14 +543,20 @@ void extractAllImpl(
 
     struct archive_entry* entry = nullptr;
 
+    int status = ARCHIVE_OK;
+
     while (
-        archive_read_next_header(
+        (status = archive_read_next_header(
             reader.get(),
             &entry
-        ) == ARCHIVE_OK
+        )) == ARCHIVE_OK
     ) {
         const char* rawName =
-            archive_entry_pathname(entry);
+            archive_entry_pathname_utf8(entry);
+
+        if (rawName == nullptr) {
+            rawName = archive_entry_pathname(entry);
+        }
 
         if (rawName == nullptr) {
             throw std::runtime_error(
@@ -571,8 +588,10 @@ void extractAllImpl(
         }
 
         const fs::path outputPath =
-            (destination / fs::path(entryName))
-                .lexically_normal();
+            (
+                destination /
+                KirPath::fromUtf8(entryName)
+            ).lexically_normal();
 
         const fs::path relative =
             outputPath.lexically_relative(destination);
@@ -603,9 +622,7 @@ void extractAllImpl(
         );
     }
 
-    if (
-        archive_errno(reader.get()) != 0
-    ) {
+    if (status != ARCHIVE_EOF) {
         const char* message =
             archive_error_string(reader.get());
 
@@ -670,7 +687,8 @@ void registerRuntimeZip(Runtime& runtime) {
                 "zipCreateFromFile",
                 false,
                 [&]() {
-                    const fs::path sourcePath(source);
+                    const fs::path sourcePath =
+                        KirPath::fromUtf8(source);
 
                     if (!fs::is_regular_file(sourcePath)) {
                         throw std::runtime_error(
@@ -726,7 +744,9 @@ void registerRuntimeZip(Runtime& runtime) {
                 false,
                 [&]() {
                     const fs::path sourcePath =
-                        fs::absolute(source).lexically_normal();
+                        fs::absolute(
+                            KirPath::fromUtf8(source)
+                        ).lexically_normal();
 
                     if (!fs::is_directory(sourcePath)) {
                         throw std::runtime_error(
@@ -735,14 +755,17 @@ void registerRuntimeZip(Runtime& runtime) {
                     }
 
                     const fs::path outputPath =
-                        fs::absolute(archivePath).lexically_normal();
+                        fs::absolute(
+                            KirPath::fromUtf8(archivePath)
+                        ).lexically_normal();
+
+                    const fs::path relativeOutput =
+                        outputPath.lexically_relative(sourcePath);
 
                     if (
-                        outputPath.string().compare(
-                            0,
-                            sourcePath.string().size(),
-                            sourcePath.string()
-                        ) == 0
+                        !relativeOutput.empty() &&
+                        !relativeOutput.is_absolute() &&
+                        *relativeOutput.begin() != ".."
                     ) {
                         throw std::runtime_error(
                             "Archive cannot be created inside source directory"
@@ -759,14 +782,16 @@ void registerRuntimeZip(Runtime& runtime) {
                         if (item.is_symlink()) {
                             throw std::runtime_error(
                                 "Symbolic links are not supported: " +
-                                item.path().string()
+                                KirPath::toUtf8(item.path())
                             );
                         }
 
                         const std::string name =
-                            item.path()
-                                .lexically_relative(sourcePath)
-                                .generic_string();
+                            KirPath::toGenericUtf8(
+                                item.path().lexically_relative(
+                                    sourcePath
+                                )
+                            );
 
                         if (item.is_directory()) {
                             writeDirectoryEntry(
@@ -859,15 +884,20 @@ void registerRuntimeZip(Runtime& runtime) {
                         openReader(archivePath);
 
                     struct archive_entry* entry = nullptr;
+                    int status = ARCHIVE_OK;
 
                     while (
-                        archive_read_next_header(
+                        (status = archive_read_next_header(
                             reader.get(),
                             &entry
-                        ) == ARCHIVE_OK
+                        )) == ARCHIVE_OK
                     ) {
                         const char* rawName =
-                            archive_entry_pathname(entry);
+                            archive_entry_pathname_utf8(entry);
+
+                        if (rawName == nullptr) {
+                            rawName = archive_entry_pathname(entry);
+                        }
 
                         if (
                             rawName == nullptr ||
@@ -891,10 +921,16 @@ void registerRuntimeZip(Runtime& runtime) {
 
                         copyEntryToFile(
                             reader.get(),
-                            fs::path(destination)
+                            KirPath::fromUtf8(destination)
                         );
 
                         return true;
+                    }
+
+                    if (status != ARCHIVE_EOF) {
+                        throw std::runtime_error(
+                            "Error reading ZIP archive"
+                        );
                     }
 
                     throw std::runtime_error(
@@ -929,12 +965,13 @@ void registerRuntimeZip(Runtime& runtime) {
                         openReader(path);
 
                     struct archive_entry* entry = nullptr;
+                    int status = ARCHIVE_OK;
 
                     while (
-                        archive_read_next_header(
+                        (status = archive_read_next_header(
                             reader.get(),
                             &entry
-                        ) == ARCHIVE_OK
+                        )) == ARCHIVE_OK
                     ) {
                         checkArchiveStatus(
                             reader.get(),
@@ -942,6 +979,12 @@ void registerRuntimeZip(Runtime& runtime) {
                                 reader.get()
                             ),
                             "Validate ZIP entry"
+                        );
+                    }
+
+                    if (status != ARCHIVE_EOF) {
+                        throw std::runtime_error(
+                            "Error validating ZIP archive"
                         );
                     }
 
@@ -975,12 +1018,13 @@ void registerRuntimeZip(Runtime& runtime) {
 
                     struct archive_entry* entry = nullptr;
                     std::int64_t count = 0;
+                    int status = ARCHIVE_OK;
 
                     while (
-                        archive_read_next_header(
+                        (status = archive_read_next_header(
                             reader.get(),
                             &entry
-                        ) == ARCHIVE_OK
+                        )) == ARCHIVE_OK
                     ) {
                         if (
                             count ==
@@ -999,6 +1043,12 @@ void registerRuntimeZip(Runtime& runtime) {
                                 reader.get()
                             ),
                             "Read ZIP entry"
+                        );
+                    }
+
+                    if (status != ARCHIVE_EOF) {
+                        throw std::runtime_error(
+                            "Error reading ZIP archive"
                         );
                     }
 
@@ -1037,16 +1087,21 @@ void registerRuntimeZip(Runtime& runtime) {
 
                     struct archive_entry* entry = nullptr;
                     std::int64_t current = 0;
+                    int status = ARCHIVE_OK;
 
                     while (
-                        archive_read_next_header(
+                        (status = archive_read_next_header(
                             reader.get(),
                             &entry
-                        ) == ARCHIVE_OK
+                        )) == ARCHIVE_OK
                     ) {
                         if (current == index) {
                             const char* name =
-                                archive_entry_pathname(entry);
+                                archive_entry_pathname_utf8(entry);
+
+                            if (name == nullptr) {
+                                name = archive_entry_pathname(entry);
+                            }
 
                             return name != nullptr
                                 ? std::string(name)
@@ -1057,6 +1112,12 @@ void registerRuntimeZip(Runtime& runtime) {
 
                         archive_read_data_skip(
                             reader.get()
+                        );
+                    }
+
+                    if (status != ARCHIVE_EOF) {
+                        throw std::runtime_error(
+                            "Error reading ZIP archive"
                         );
                     }
 
@@ -1097,12 +1158,13 @@ void registerRuntimeZip(Runtime& runtime) {
 
                     struct archive_entry* entry = nullptr;
                     std::int64_t current = 0;
+                    int status = ARCHIVE_OK;
 
                     while (
-                        archive_read_next_header(
+                        (status = archive_read_next_header(
                             reader.get(),
                             &entry
-                        ) == ARCHIVE_OK
+                        )) == ARCHIVE_OK
                     ) {
                         if (current == index) {
                             const la_int64_t size =
@@ -1125,6 +1187,12 @@ void registerRuntimeZip(Runtime& runtime) {
 
                         archive_read_data_skip(
                             reader.get()
+                        );
+                    }
+
+                    if (status != ARCHIVE_EOF) {
+                        throw std::runtime_error(
+                            "Error reading ZIP archive"
                         );
                     }
 
@@ -1164,15 +1232,20 @@ void registerRuntimeZip(Runtime& runtime) {
                         openReader(path);
 
                     struct archive_entry* entry = nullptr;
+                    int status = ARCHIVE_OK;
 
                     while (
-                        archive_read_next_header(
+                        (status = archive_read_next_header(
                             reader.get(),
                             &entry
-                        ) == ARCHIVE_OK
+                        )) == ARCHIVE_OK
                     ) {
                         const char* name =
-                            archive_entry_pathname(entry);
+                            archive_entry_pathname_utf8(entry);
+
+                        if (name == nullptr) {
+                            name = archive_entry_pathname(entry);
+                        }
 
                         if (
                             name != nullptr &&
@@ -1184,6 +1257,12 @@ void registerRuntimeZip(Runtime& runtime) {
 
                         archive_read_data_skip(
                             reader.get()
+                        );
+                    }
+
+                    if (status != ARCHIVE_EOF) {
+                        throw std::runtime_error(
+                            "Error reading ZIP archive"
                         );
                     }
 

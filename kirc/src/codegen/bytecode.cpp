@@ -5272,6 +5272,59 @@ BytecodeGenerator::expressionInfo(
             }
         }
 
+        if (
+            member != nullptr &&
+            member->object != nullptr
+        ) {
+            if (
+                const auto* identifier =
+                    dynamic_cast<const Identifier*>(
+                        member->object.get()
+                    )
+            ) {
+                const auto variableIt =
+                    variables.find(
+                        identifier->name
+                    );
+
+                const auto enumDeclarationIt =
+                    enumDeclarations.find(
+                        identifier->name
+                    );
+
+                const auto enumIndexIt =
+                    enums.find(
+                        identifier->name
+                    );
+
+                if (
+                    variableIt == variables.end() &&
+                    enumDeclarationIt != enumDeclarations.end() &&
+                    enumIndexIt != enums.end()
+                ) {
+                    Type result;
+
+                    result.valueType =
+                        ValueType::Object;
+
+                    result.nullable =
+                        false;
+
+                    result.isArray =
+                        false;
+
+                    result.className =
+                        identifier->name;
+
+                    return {
+                        result,
+                        false,
+                        std::nullopt
+                    };
+                }
+            }
+        }
+
         std::vector<ExpressionInfo> arguments;
 
         arguments.reserve(
@@ -7218,7 +7271,10 @@ std::uint16_t BytecodeGenerator::registerEnum(
     enumInfo.visibility =
         enumDeclaration.visibility;
 
-    const std::uint16_t variantFieldIndex = 0;
+    const std::uint16_t variantFieldIndex =
+        static_cast<std::uint16_t>(
+            enumInfo.fields.size()
+        );
 
     Type variantFieldType;
 

@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "path.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -444,7 +445,7 @@ void registerRuntimeBufferedStream(Runtime& runtime) {
             auto state =
                 std::make_shared<BufferedStreamState>();
 
-            state->path = fs::path(path);
+            state->path = KirPath::fromUtf8(path);
             state->bufferSize =
                 static_cast<std::size_t>(rawBufferSize);
 

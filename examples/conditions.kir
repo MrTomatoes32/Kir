@@ -1,0 +1,15 @@
+imp "kir/io/println"
+
+fun main() {
+    let score = 85
+
+    if score >= 90 {
+        println("Excellent!")
+    } else if score >= 70 {
+        println("Good!")
+    } else if score >= 50 {
+        println("Passed!")
+    } else {
+        println("Failed!")
+    }
+}

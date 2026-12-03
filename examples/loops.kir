@@ -1,0 +1,18 @@
+imp "kir/io/println"
+
+fun main() {
+    println("While loop:")
+
+    let i = 0
+
+    while i < 5 {
+        println(i)
+        i += 1
+    }
+
+    println("For loop:")
+
+    for number in 1..5 {
+        println(number)
+    }
+}

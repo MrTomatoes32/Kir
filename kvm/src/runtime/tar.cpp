@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "path.hpp"
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -159,7 +160,8 @@ bool isSafeEntryPath(
         return false;
     }
 
-    const fs::path path(normalized);
+    const fs::path path =
+        KirPath::fromUtf8(normalized);
 
     if (
         path.is_absolute() ||
@@ -225,11 +227,17 @@ ArchiveWriter createWriter(
         "Set TAR PAX format"
     );
 
+    const fs::path archivePath =
+        KirPath::fromUtf8(path);
+
+    const std::string archivePathUtf8 =
+        KirPath::toUtf8(archivePath);
+
     checkArchiveStatus(
         writer.get(),
         archive_write_open_filename(
             writer.get(),
-            path.c_str()
+            archivePathUtf8.c_str()
         ),
         "Create TAR archive"
     );
@@ -267,11 +275,17 @@ ArchiveReader createReader(
         "Enable TAR format"
     );
 
+    const fs::path archivePath =
+        KirPath::fromUtf8(path);
+
+    const std::string archivePathUtf8 =
+        KirPath::toUtf8(archivePath);
+
     checkArchiveStatus(
         reader.get(),
         archive_read_open_filename(
             reader.get(),
-            path.c_str(),
+            archivePathUtf8.c_str(),
             65536
         ),
         "Open TAR archive"
@@ -293,7 +307,7 @@ void writeFileData(
     if (!input) {
         throw std::runtime_error(
             "Cannot open source file: " +
-            source.string()
+            KirPath::toUtf8(source)
         );
     }
 
@@ -352,7 +366,8 @@ void addFileEntry(
     const std::string& source,
     const std::string& entryName
 ) {
-    const fs::path sourcePath(source);
+    const fs::path sourcePath =
+        KirPath::fromUtf8(source);
 
     if (!fs::is_regular_file(sourcePath)) {
         throw std::runtime_error(
@@ -392,7 +407,7 @@ void addFileEntry(
     const std::string normalizedName =
         normalizeEntryName(entryName);
 
-    archive_entry_set_pathname(
+    archive_entry_set_pathname_utf8(
         entry,
         normalizedName.c_str()
     );
@@ -468,7 +483,7 @@ void addDirectoryEntry(
         );
     }
 
-    archive_entry_set_pathname(
+    archive_entry_set_pathname_utf8(
         entry,
         normalizedName.c_str()
     );
@@ -522,12 +537,17 @@ fs::path safeDestinationPath(
     }
 
     const fs::path root =
-        fs::absolute(destinationDirectory)
-            .lexically_normal();
+        fs::absolute(
+            KirPath::fromUtf8(destinationDirectory)
+        ).lexically_normal();
 
     const fs::path output =
-        (root / fs::path(normalizeEntryName(entryName)))
-            .lexically_normal();
+        (
+            root /
+            KirPath::fromUtf8(
+                normalizeEntryName(entryName)
+            )
+        ).lexically_normal();
 
     const fs::path relative =
         output.lexically_relative(root);
@@ -598,8 +618,9 @@ void extractCurrentEntry(
     }
 
     const fs::path root =
-        fs::absolute(destinationDirectory)
-            .lexically_normal();
+        fs::absolute(
+            KirPath::fromUtf8(destinationDirectory)
+        ).lexically_normal();
 
     fs::create_directories(root);
 
@@ -637,7 +658,7 @@ void extractCurrentEntry(
     if (!file) {
         throw std::runtime_error(
             "Cannot create extracted file: " +
-            output.string()
+            KirPath::toUtf8(output)
         );
     }
 
@@ -1014,7 +1035,12 @@ void registerRuntimeTar(Runtime& runtime) {
                     );
 
                     const char* name =
-                        archive_entry_pathname(entry);
+                        archive_entry_pathname_utf8(entry);
+
+                    if (name == nullptr) {
+                        name =
+                            archive_entry_pathname(entry);
+                    }
 
                     if (name == nullptr) {
                         throw std::runtime_error(

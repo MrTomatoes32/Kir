@@ -1,0 +1,16 @@
+imp "kir/io/println"
+
+fun main() {
+    let name: string = "Kir"
+    let version = 1
+
+    const language = "Kir Programming Language"
+
+    let score = 100
+    score = 150
+
+    println(name)
+    println(version)
+    println(language)
+    println(score)
+}

@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "path.hpp"
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -127,11 +128,14 @@ ArchiveReader openGzipReader(
         "Enable RAW format"
     );
 
+    const std::string utf8Path =
+        KirPath::toUtf8(KirPath::fromUtf8(path));
+
     checkArchiveStatus(
         reader.get(),
         archive_read_open_filename(
             reader.get(),
-            path.c_str(),
+            utf8Path.c_str(),
             65536
         ),
         "Open GZIP file"
@@ -169,11 +173,14 @@ ArchiveWriter createGzipWriter(
         "Enable RAW format"
     );
 
+    const std::string utf8Path =
+        KirPath::toUtf8(KirPath::fromUtf8(path));
+
     checkArchiveStatus(
         writer.get(),
         archive_write_open_filename(
             writer.get(),
-            path.c_str()
+            utf8Path.c_str()
         ),
         "Create GZIP file"
     );
@@ -196,8 +203,11 @@ void compressFileImpl(
     const std::string& sourcePath,
     const std::string& destinationPath
 ) {
-    const fs::path source(sourcePath);
-    const fs::path destination(destinationPath);
+    const fs::path source =
+        KirPath::fromUtf8(sourcePath);
+
+    const fs::path destination =
+        KirPath::fromUtf8(destinationPath);
 
     if (!fs::is_regular_file(source)) {
         throw std::runtime_error(
@@ -224,7 +234,7 @@ void compressFileImpl(
     if (!input) {
         throw std::runtime_error(
             "Cannot open source file: " +
-            source.string()
+            KirPath::toUtf8(source)
         );
     }
 
@@ -240,9 +250,12 @@ void compressFileImpl(
         );
     }
 
+    const std::string entryName =
+        KirPath::toUtf8(source.filename());
+
     archive_entry_set_pathname(
         entry,
-        source.filename().string().c_str()
+        entryName.c_str()
     );
 
     archive_entry_set_filetype(
@@ -347,8 +360,11 @@ void decompressFileImpl(
     const std::string& sourcePath,
     const std::string& destinationPath
 ) {
-    const fs::path source(sourcePath);
-    const fs::path destination(destinationPath);
+    const fs::path source =
+        KirPath::fromUtf8(sourcePath);
+
+    const fs::path destination =
+        KirPath::fromUtf8(destinationPath);
 
     if (!fs::is_regular_file(source)) {
         throw std::runtime_error(
@@ -397,7 +413,7 @@ void decompressFileImpl(
     if (!output) {
         throw std::runtime_error(
             "Cannot create destination file: " +
-            destination.string()
+            KirPath::toUtf8(destination)
         );
     }
 

@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "path.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -239,7 +240,7 @@ void registerRuntimeEnv(Runtime& runtime) {
                 "envCurrentDirectory",
                 "",
                 []() {
-                    return fs::current_path().string();
+                    return KirPath::toUtf8(fs::current_path());
                 }
             );
         }
@@ -262,7 +263,7 @@ void registerRuntimeEnv(Runtime& runtime) {
                 "envChangeDirectory",
                 false,
                 [&]() {
-                    fs::current_path(fs::path(path));
+                    fs::current_path(KirPath::fromUtf8(path));
                     return true;
                 }
             );

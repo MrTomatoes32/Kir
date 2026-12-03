@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <exception>
 #include <memory>
 #include <mutex>
@@ -28,20 +29,35 @@ struct ArrayInstance {
     std::vector<RegisterValue> elements;
 };
 
+struct HeapState {
+    std::recursive_mutex mutex;
+
+    std::deque<ObjectInstance> objects;
+    std::deque<ArrayInstance> arrays;
+
+    std::vector<bool> objectAlive;
+    std::vector<bool> arrayAlive;
+
+    std::vector<bool> objectMarks;
+    std::vector<bool> arrayMarks;
+
+    std::vector<std::uint32_t> freeObjectIndices;
+    std::vector<std::uint32_t> freeArrayIndices;
+
+    std::size_t allocationsSinceGC = 0;
+    std::size_t gcThreshold = 1024;
+
+    std::size_t vmCount = 0;
+};
+
 class VM {
 public:
     explicit VM(
         unsigned int wordSizeBits = sizeof(void*) * 8,
         std::size_t gcThreshold = 1024,
-        bool gcStress = false
-    )
-        : wordSizeBits(wordSizeBits),
-          gcThreshold(gcThreshold),
-          gcStress(gcStress),
-          gc(*this) {
-        gc.setThreshold(gcThreshold);
-        gc.setStressMode(gcStress);
-    }
+        bool gcStress = false,
+        std::shared_ptr<HeapState> sharedHeap = nullptr
+    );
 
     ~VM();
 
@@ -130,9 +146,7 @@ private:
 
     std::vector<ClassInfo> classes;
 
-    std::vector<ObjectInstance> objects;
-
-    std::vector<ArrayInstance> arrays;
+    std::shared_ptr<HeapState> heap;
 
     std::vector<RegisterValue> globalValues;
 

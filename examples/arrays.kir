@@ -1,0 +1,16 @@
+imp "kir/io/println"
+
+fun main() {
+    let numbers: int[] = [10, 20, 30, 40, 50]
+
+    numbers[0] = 100
+
+    println("Array length:")
+    println(numbers.length)
+
+    println("Array elements:")
+
+    for i in 0..numbers.length - 1 {
+        println(numbers[i])
+    }
+}

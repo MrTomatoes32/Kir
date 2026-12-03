@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "path.hpp"
 
 #include <memory>
 #include <cerrno>
@@ -335,7 +336,7 @@ void closeFileDescriptor(int descriptor) {
 
 bool isHiddenPath(const fs::path& path) {
     const std::string name =
-        path.filename().string();
+        KirPath::toUtf8(path.filename());
 
     return !name.empty() && name.front() == '.';
 }
@@ -397,7 +398,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileExists",
                 false,
                 [&]() {
-                    return fs::exists(fs::path(path));
+                    return fs::exists(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -416,7 +419,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileIsFile",
                 false,
                 [&]() {
-                    return fs::is_regular_file(fs::path(path));
+                    return fs::is_regular_file(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -435,7 +440,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileIsDirectory",
                 false,
                 [&]() {
-                    return fs::is_directory(fs::path(path));
+                    return fs::is_directory(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -455,7 +462,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     const fs::file_status status =
-                        fs::status(fs::path(path));
+                        fs::status(
+                            KirPath::fromUtf8(path)
+                        );
 
                     if (!fs::exists(status)) {
                         return false;
@@ -483,7 +492,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     const fs::file_status status =
-                        fs::status(fs::path(path));
+                        fs::status(
+                            KirPath::fromUtf8(path)
+                        );
 
                     if (!fs::exists(status)) {
                         return false;
@@ -510,7 +521,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileIsEmpty",
                 false,
                 [&]() {
-                    return isEmptyPath(fs::path(path));
+                    return isEmptyPath(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -529,7 +542,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileIsHidden",
                 false,
                 [&]() {
-                    const fs::path filePath(path);
+                    const fs::path filePath =
+                        KirPath::fromUtf8(path);
 
                     if (!fs::exists(filePath)) {
                         return false;
@@ -555,7 +569,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     return fs::is_symlink(
-                        fs::symlink_status(fs::path(path))
+                        fs::symlink_status(
+                            KirPath::fromUtf8(path)
+                        )
                     );
                 }
             );
@@ -576,7 +592,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 KirSize{0},
                 [&]() {
                     const std::uintmax_t value =
-                        fs::file_size(fs::path(path));
+                        fs::file_size(
+                            KirPath::fromUtf8(path)
+                        );
 
                     if (
                         value >
@@ -610,7 +628,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileLastModified",
                 0,
                 [&]() {
-                    return getLastModified(fs::path(path));
+                    return getLastModified(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -630,7 +650,7 @@ void registerRuntimeFile(Runtime& runtime) {
                 std::string{},
                 [&]() {
                     std::ifstream input(
-                        fs::path(path),
+                        KirPath::fromUtf8(path),
                         std::ios::binary
                     );
 
@@ -672,7 +692,7 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     std::ofstream output(
-                        fs::path(path),
+                        KirPath::fromUtf8(path),
                         std::ios::binary | std::ios::trunc
                     );
 
@@ -718,7 +738,7 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     std::ofstream output(
-                        fs::path(path),
+                        KirPath::fromUtf8(path),
                         std::ios::binary | std::ios::app
                     );
 
@@ -760,7 +780,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileCreateNewFile",
                 false,
                 [&]() {
-                    const fs::path filePath(path);
+                    const fs::path filePath =
+                        KirPath::fromUtf8(path);
 
                     const int descriptor =
                         createExclusiveFile(filePath);
@@ -798,7 +819,7 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     std::ofstream output(
-                        fs::path(path),
+                        KirPath::fromUtf8(path),
                         std::ios::binary | std::ios::app
                     );
 
@@ -835,7 +856,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileCreateDirectory",
                 false,
                 [&]() {
-                    return fs::create_directory(fs::path(path));
+                    return fs::create_directory(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -854,7 +877,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileCreateDirectories",
                 false,
                 [&]() {
-                    return fs::create_directories(fs::path(path));
+                    return fs::create_directories(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -873,7 +898,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileDelete",
                 false,
                 [&]() {
-                    return fs::remove(fs::path(path));
+                    return fs::remove(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -892,7 +919,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileDeleteIfExists",
                 false,
                 [&]() {
-                    return fs::remove(fs::path(path));
+                    return fs::remove(
+                        KirPath::fromUtf8(path)
+                    );
                 }
             );
         }
@@ -911,7 +940,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileDeleteRecursively",
                 false,
                 [&]() {
-                    return fs::remove_all(fs::path(path)) > 0;
+                    return fs::remove_all(
+                        KirPath::fromUtf8(path)
+                    ) > 0;
                 }
             );
         }
@@ -934,8 +965,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     return fs::copy_file(
-                        fs::path(source),
-                        fs::path(destination),
+                        KirPath::fromUtf8(source),
+                        KirPath::fromUtf8(destination),
                         fs::copy_options::overwrite_existing
                     );
                 }
@@ -960,8 +991,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     fs::rename(
-                        fs::path(source),
-                        fs::path(destination)
+                        KirPath::fromUtf8(source),
+                        KirPath::fromUtf8(destination)
                     );
 
                     return true;
@@ -987,8 +1018,8 @@ void registerRuntimeFile(Runtime& runtime) {
                 false,
                 [&]() {
                     fs::rename(
-                        fs::path(source),
-                        fs::path(destination)
+                        KirPath::fromUtf8(source),
+                        KirPath::fromUtf8(destination)
                     );
 
                     return true;
@@ -1010,9 +1041,11 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileAbsolutePath",
                 std::string{},
                 [&]() {
-                    return fs::absolute(
-                        fs::path(path)
-                    ).lexically_normal().string();
+                    return KirPath::toUtf8(
+                        fs::absolute(
+                            KirPath::fromUtf8(path)
+                        ).lexically_normal()
+                    );
                 }
             );
         }
@@ -1031,7 +1064,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileParentPath",
                 std::string{},
                 [&]() {
-                    return fs::path(path).parent_path().string();
+                    return KirPath::toUtf8(
+                        KirPath::fromUtf8(path).parent_path()
+                    );
                 }
             );
         }
@@ -1050,7 +1085,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileName",
                 std::string{},
                 [&]() {
-                    return fs::path(path).filename().string();
+                    return KirPath::toUtf8(
+                        KirPath::fromUtf8(path).filename()
+                    );
                 }
             );
         }
@@ -1069,7 +1106,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileExtension",
                 std::string{},
                 [&]() {
-                    return fs::path(path).extension().string();
+                    return KirPath::toUtf8(
+                        KirPath::fromUtf8(path).extension()
+                    );
                 }
             );
         }
@@ -1088,7 +1127,9 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileStem",
                 std::string{},
                 [&]() {
-                    return fs::path(path).stem().string();
+                    return KirPath::toUtf8(
+                        KirPath::fromUtf8(path).stem()
+                    );
                 }
             );
         }
@@ -1110,9 +1151,12 @@ void registerRuntimeFile(Runtime& runtime) {
                 "fileJoinPath",
                 std::string{},
                 [&]() {
-                    return (
-                        fs::path(directory) / fs::path(name)
-                    ).lexically_normal().string();
+                    return KirPath::toUtf8(
+                        (
+                            KirPath::fromUtf8(directory) /
+                            KirPath::fromUtf8(name)
+                        ).lexically_normal()
+                    );
                 }
             );
         }
@@ -1157,7 +1201,9 @@ void registerRuntimeFile(Runtime& runtime) {
                     DirectoryState state;
 
                     state.iterator =
-                        fs::directory_iterator(fs::path(path));
+                        fs::directory_iterator(
+                            KirPath::fromUtf8(path)
+                        );
 
                     state.started = false;
                     state.currentValid = false;
@@ -1264,8 +1310,9 @@ void registerRuntimeFile(Runtime& runtime) {
                         );
                     }
 
-                    return directory.iterator->path()
-                        .filename().string();
+                    return KirPath::toUtf8(
+                        directory.iterator->path().filename()
+                    );
                 }
             );
         }
@@ -1388,6 +1435,7 @@ void registerRuntimeFile(Runtime& runtime) {
             return NullValue{};
         }
     );
+
     runtime.registerFunction(
         "fileStreamOpen",
         [](VM&, const std::vector<RegisterValue>& arguments)
@@ -1407,7 +1455,7 @@ void registerRuntimeFile(Runtime& runtime) {
                     auto state =
                         std::make_shared<FileStreamState>();
 
-                    state->path = fs::path(path);
+                    state->path = KirPath::fromUtf8(path);
 
                     std::ios::openmode flags =
                         std::ios::binary;
