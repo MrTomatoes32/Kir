@@ -1821,6 +1821,42 @@ void storeFFIReturn(
 
 }
 
+
+VM::VM(
+    unsigned int wordSizeBits,
+    std::size_t gcThreshold,
+    bool gcStress,
+    std::shared_ptr<HeapState> sharedHeap
+)
+    : heap(
+          sharedHeap
+              ? std::move(sharedHeap)
+              : std::make_shared<HeapState>()
+      ),
+      wordSizeBits(wordSizeBits),
+      gcThreshold(gcThreshold),
+      gcStress(gcStress),
+      gc(*this) {
+    gc.setThreshold(gcThreshold);
+    gc.setStressMode(gcStress);
+
+    std::lock_guard<std::recursive_mutex> lock(
+        heap->mutex
+    );
+
+    if (
+        heap->vmCount ==
+        std::numeric_limits<std::size_t>::max()
+    ) {
+        throw std::runtime_error(
+            "VM heap participant limit exceeded"
+        );
+    }
+
+    ++heap->vmCount;
+}
+
+
 void VM::checkRegister(
     const Frame& frame,
     std::uint8_t index,
@@ -1900,15 +1936,16 @@ ObjectInstance& VM::getObject(
     const ObjectReference& reference
 ) {
     if (
-        reference.index >=
-        objects.size()
+        reference.index >= heap->objects.size() ||
+        reference.index >= heap->objectAlive.size() ||
+        !heap->objectAlive[reference.index]
     ) {
         throw std::runtime_error(
-            "Object reference out of range"
+            "Invalid or released object reference"
         );
     }
 
-    return objects[
+    return heap->objects[
         reference.index
     ];
 }
@@ -1917,15 +1954,16 @@ const ObjectInstance& VM::getObject(
     const ObjectReference& reference
 ) const {
     if (
-        reference.index >=
-        objects.size()
+        reference.index >= heap->objects.size() ||
+        reference.index >= heap->objectAlive.size() ||
+        !heap->objectAlive[reference.index]
     ) {
         throw std::runtime_error(
-            "Object reference out of range"
+            "Invalid or released object reference"
         );
     }
 
-    return objects[
+    return heap->objects[
         reference.index
     ];
 }
@@ -1934,15 +1972,16 @@ ArrayInstance& VM::getArray(
     const ArrayReference& reference
 ) {
     if (
-        reference.index >=
-        arrays.size()
+        reference.index >= heap->arrays.size() ||
+        reference.index >= heap->arrayAlive.size() ||
+        !heap->arrayAlive[reference.index]
     ) {
         throw std::runtime_error(
-            "Array reference out of range"
+            "Invalid or released array reference"
         );
     }
 
-    return arrays[
+    return heap->arrays[
         reference.index
     ];
 }
@@ -1951,15 +1990,16 @@ const ArrayInstance& VM::getArray(
     const ArrayReference& reference
 ) const {
     if (
-        reference.index >=
-        arrays.size()
+        reference.index >= heap->arrays.size() ||
+        reference.index >= heap->arrayAlive.size() ||
+        !heap->arrayAlive[reference.index]
     ) {
         throw std::runtime_error(
-            "Array reference out of range"
+            "Invalid or released array reference"
         );
     }
 
-    return arrays[
+    return heap->arrays[
         reference.index
     ];
 }
@@ -1973,6 +2013,10 @@ const std::vector<RegisterValue>& VM::getArrayElements(
 std::string VM::getObjectClassName(
     const ObjectReference& reference
 ) const {
+    std::lock_guard<std::recursive_mutex> lock(
+        heap->mutex
+    );
+
     const ObjectInstance& object =
         getObject(reference);
 
@@ -2344,6 +2388,10 @@ bool VM::executeExceptionInstruction(
         }
 
         case OpCode::THROW: {
+            std::lock_guard<std::recursive_mutex> heapLock(
+                heap->mutex
+            );
+
             checkRegister(
                 frame,
                 instruction.src1,
@@ -2469,21 +2517,30 @@ VM::~VM() {
     std::vector<std::shared_ptr<ThreadState>> activeThreads;
 
     {
-        std::lock_guard<std::mutex> lock(threadsMutex);
+        std::lock_guard<std::mutex> lock(
+            threadsMutex
+        );
 
         for (const auto& entry : threads) {
-            activeThreads.push_back(entry.second);
+            activeThreads.push_back(
+                entry.second
+            );
         }
 
         threads.clear();
     }
 
-    for (const std::shared_ptr<ThreadState>& state : activeThreads) {
+    for (
+        const std::shared_ptr<ThreadState>& state :
+        activeThreads
+    ) {
         if (!state) {
             continue;
         }
 
-        std::lock_guard<std::mutex> lock(state->mutex);
+        std::lock_guard<std::mutex> lock(
+            state->mutex
+        );
 
         if (state->worker.joinable()) {
             try {
@@ -2498,6 +2555,16 @@ VM::~VM() {
             }
         }
     }
+
+    if (heap) {
+        std::lock_guard<std::recursive_mutex> lock(
+            heap->mutex
+        );
+
+        if (heap->vmCount > 0) {
+            --heap->vmCount;
+        }
+    }
 }
 
 std::uint32_t VM::startThread(
@@ -2510,7 +2577,10 @@ std::uint32_t VM::startThread(
         );
     }
 
-    if (functionIndex >= activeBytecode->functions.size()) {
+    if (
+        functionIndex >=
+        activeBytecode->functions.size()
+    ) {
         throw std::runtime_error(
             "Thread function index out of range"
         );
@@ -2525,7 +2595,10 @@ std::uint32_t VM::startThread(
         );
     }
 
-    if (arguments.size() != function.parameterCount) {
+    if (
+        arguments.size() !=
+        function.parameterCount
+    ) {
         throw std::runtime_error(
             "Thread function argument count mismatch"
         );
@@ -2537,31 +2610,65 @@ std::uint32_t VM::startThread(
         );
     }
 
-    if (function.parameterCount > function.registerCount) {
+    if (
+        function.parameterCount >
+        function.registerCount
+    ) {
         throw std::runtime_error(
             "Thread function parameter count exceeds register count"
         );
     }
 
-    if (function.address >= activeBytecode->instructions.size()) {
+    if (
+        function.address >=
+        activeBytecode->instructions.size()
+    ) {
         throw std::runtime_error(
             "Thread function address out of range"
         );
     }
 
-    for (const RegisterValue& argument : arguments) {
-        if (
-            std::holds_alternative<ObjectReference>(argument) ||
-            std::holds_alternative<ArrayReference>(argument)
-        ) {
-            throw std::runtime_error(
-                "Thread arguments cannot contain object or array references"
-            );
+    {
+        std::lock_guard<std::recursive_mutex> lock(
+            heap->mutex
+        );
+
+        for (const RegisterValue& argument : arguments) {
+            if (
+                const auto* reference =
+                    std::get_if<ObjectReference>(&argument)
+            ) {
+                if (
+                    reference->index >= heap->objects.size() ||
+                    reference->index >= heap->objectAlive.size() ||
+                    !heap->objectAlive[reference->index]
+                ) {
+                    throw std::runtime_error(
+                        "Thread argument contains an invalid object reference"
+                    );
+                }
+            }
+            else if (
+                const auto* arrayReference =
+                    std::get_if<ArrayReference>(&argument)
+            ) {
+                if (
+                    arrayReference->index >= heap->arrays.size() ||
+                    arrayReference->index >= heap->arrayAlive.size() ||
+                    !heap->arrayAlive[arrayReference->index]
+                ) {
+                    throw std::runtime_error(
+                        "Thread argument contains an invalid array reference"
+                    );
+                }
+            }
         }
     }
 
     auto bytecodeCopy =
-        std::make_shared<Bytecode>(*activeBytecode);
+        std::make_shared<Bytecode>(
+            *activeBytecode
+        );
 
     auto state =
         std::make_shared<ThreadState>();
@@ -2569,12 +2676,16 @@ std::uint32_t VM::startThread(
     std::uint32_t threadId = 0;
 
     {
-        std::lock_guard<std::mutex> lock(threadsMutex);
+        std::lock_guard<std::mutex> lock(
+            threadsMutex
+        );
 
-        if (threads.size() >=
+        if (
+            threads.size() >=
             static_cast<std::size_t>(
                 std::numeric_limits<std::uint32_t>::max()
-            )) {
+            )
+        ) {
             throw std::runtime_error(
                 "VM thread handle limit exceeded"
             );
@@ -2591,27 +2702,49 @@ std::uint32_t VM::startThread(
             threads.find(threadId) != threads.end()
         );
 
-        threads.emplace(threadId, state);
+        threads.emplace(
+            threadId,
+            state
+        );
     }
 
     try {
-        const unsigned int workerWordSizeBits = wordSizeBits;
-        const std::size_t workerGcThreshold = gcThreshold;
-        const bool workerGcStress = gcStress;
+        const unsigned int workerWordSizeBits =
+            wordSizeBits;
+
+        const std::size_t workerGcThreshold =
+            gcThreshold;
+
+        const bool workerGcStress =
+            gcStress;
+
+        const std::shared_ptr<HeapState> sharedHeap =
+            heap;
+
+        // The worker constructor registers itself in the shared heap.
+        // Keep the lock until the worker thread has been created so
+        // another VM cannot collect between creation and registration.
+        std::lock_guard<std::recursive_mutex> heapLock(
+            heap->mutex
+        );
 
         state->worker = std::thread(
-            [state,
-             bytecodeCopy,
-             functionIndex,
-             arguments,
-             workerWordSizeBits,
-             workerGcThreshold,
-             workerGcStress]() {
+            [
+                state,
+                bytecodeCopy,
+                functionIndex,
+                arguments,
+                workerWordSizeBits,
+                workerGcThreshold,
+                workerGcStress,
+                sharedHeap
+            ]() {
                 try {
                     VM worker(
                         workerWordSizeBits,
                         workerGcThreshold,
-                        workerGcStress
+                        workerGcStress,
+                        sharedHeap
                     );
 
                     worker.runFunction(
@@ -2621,7 +2754,8 @@ std::uint32_t VM::startThread(
                     );
                 }
                 catch (...) {
-                    state->error = std::current_exception();
+                    state->error =
+                        std::current_exception();
                 }
 
                 state->finished.store(
@@ -2632,8 +2766,12 @@ std::uint32_t VM::startThread(
         );
     }
     catch (...) {
-        std::lock_guard<std::mutex> lock(threadsMutex);
+        std::lock_guard<std::mutex> lock(
+            threadsMutex
+        );
+
         threads.erase(threadId);
+
         throw;
     }
 
@@ -2835,12 +2973,8 @@ void VM::runInternal(
     classes =
         bytecode.classes;
 
-    objects.clear();
-    arrays.clear();
     globalValues.clear();
     callStack.clear();
-
-    gc.reset();
 
     globalValues.reserve(
         bytecode.globals.size()
@@ -2953,34 +3087,30 @@ void VM::runInternal(
     else if (
         mainFunction->parameterCount == 1
     ) {
-        if (
-            arrays.size() >
-            std::numeric_limits<
-                std::uint32_t
-            >::max()
-        ) {
-            throw std::runtime_error(
-                "Array heap limit exceeded"
-            );
-        }
-
-        ArrayInstance argumentArray;
-
-        argumentArray.elementType =
-            ValueType::String;
+        std::uint32_t arrayIndex = 0;
 
         try {
-            argumentArray.elements.reserve(
-                arguments.size()
+            arrayIndex =
+                gc.allocateArray(
+                    static_cast<std::uint8_t>(
+                        ValueType::String
+                    ),
+                    arguments.size()
+                );
+
+            std::lock_guard<std::recursive_mutex> lock(
+                heap->mutex
             );
 
+            std::vector<RegisterValue>& elements =
+                heap->arrays[arrayIndex].elements;
+
             for (
-                const std::string& argument :
-                arguments
+                std::size_t i = 0;
+                i < arguments.size();
+                ++i
             ) {
-                argumentArray.elements.push_back(
-                    argument
-                );
+                elements[i] = arguments[i];
             }
         }
         catch (const std::length_error&) {
@@ -2993,15 +3123,6 @@ void VM::runInternal(
                 "Failed to allocate main arguments"
             );
         }
-
-        const std::uint32_t arrayIndex =
-            static_cast<std::uint32_t>(
-                arrays.size()
-            );
-
-        arrays.push_back(
-            std::move(argumentArray)
-        );
 
         mainFrame.registers[0] =
             ArrayReference{
@@ -5102,8 +5223,12 @@ void VM::execute(
         }
 
         case OpCode::IS: {
+            std::lock_guard<std::recursive_mutex> heapLock(
+                heap->mutex
+            );
+
             checkRegister(
-        frame,
+                frame,
                 instruction.dst,
                 "IS destination"
             );
@@ -5246,6 +5371,10 @@ void VM::execute(
         }
 
         case OpCode::GET_FIELD: {
+            std::lock_guard<std::recursive_mutex> heapLock(
+                heap->mutex
+            );
+
             checkRegister(
                 frame,
                 instruction.dst,
@@ -5313,6 +5442,10 @@ void VM::execute(
         }
 
         case OpCode::SET_FIELD: {
+            std::lock_guard<std::recursive_mutex> heapLock(
+                heap->mutex
+            );
+
             checkRegister(
                 frame,
                 instruction.src1,
@@ -5448,6 +5581,10 @@ void VM::execute(
         }
 
         case OpCode::GET_INDEX: {
+            std::lock_guard<std::recursive_mutex> heapLock(
+                heap->mutex
+            );
+
             checkRegister(
                 frame,
                 instruction.dst,
@@ -5515,6 +5652,10 @@ void VM::execute(
         }
 
         case OpCode::SET_INDEX: {
+            std::lock_guard<std::recursive_mutex> heapLock(
+                heap->mutex
+            );
+
             checkRegister(
                 frame,
                 instruction.dst,
@@ -5582,6 +5723,10 @@ void VM::execute(
         }
 
         case OpCode::ARRAY_LENGTH: {
+            std::lock_guard<std::recursive_mutex> heapLock(
+                heap->mutex
+            );
+
             checkRegister(
                 frame,
                 instruction.dst,
