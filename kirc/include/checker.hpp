@@ -404,6 +404,10 @@ private:
         const Type* expectedType
     );
 
+    ExpressionInfo checkAwaitExpression(
+        const AwaitExpression& expression
+    );
+
     ExpressionInfo checkIsExpression(
         const IsExpression& expression
     );

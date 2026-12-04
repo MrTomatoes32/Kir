@@ -101,6 +101,41 @@ Here, `int` is the return type.
 
 The returned value must be compatible with the declared return type.
 
+## Synchronous and Asynchronous Functions
+
+Functions declared with `fun` run synchronously: the caller waits for the function to return. You can write `sync fun` to make this explicit; it has the same behavior as `fun`.
+
+Use `async fun` to run a function on a VM thread. Calling it starts the work and produces an inferred task value. Use `await` inside another async function to wait for that task and obtain its result.
+
+```kir
+imp "kir/io/println"
+
+async fun double(value: int): int {
+    return value * 2
+}
+
+sync fun identity(value: int): int {
+    return value
+}
+
+async fun showResult() {
+    let task = double(identity(21))
+    println(await task)
+}
+
+fun main() {
+    showResult()
+}
+```
+
+Output:
+
+```text
+42
+```
+
+`await` is only valid inside an `async fun`. Async functions without a return type can also be awaited as statements. Errors from awaited tasks propagate to the awaiter; outstanding tasks are joined when the program exits. Avoid concurrently mutating the same object from multiple async functions unless you synchronize access.
+
 ```kir
 imp "kir/io/println"
 

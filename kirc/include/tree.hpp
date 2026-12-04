@@ -37,6 +37,11 @@ struct Type {
     std::vector<Type> genericArguments;
 
     bool isFunction = false;
+    bool isAsyncFunction = false;
+
+    bool isTask = false;
+    bool isVoid = false;
+    std::shared_ptr<Type> taskResultType;
 
     std::vector<Type> parameterTypes;
 
@@ -215,6 +220,10 @@ struct CallExpression : Expression {
     std::vector<std::unique_ptr<Expression>> arguments;
 };
 
+struct AwaitExpression : Expression {
+    std::unique_ptr<Expression> operand;
+};
+
 struct VariableDeclaration : Statement {
     Visibility visibility = Visibility::Private;
     std::string name;
@@ -294,6 +303,7 @@ struct FunctionDeclaration : Statement {
     bool isConstructor = false;
 
     bool isExtern = false;
+    bool isAsync = false;
     std::string externLibraryPath;
     bool isVariadic = false;
 

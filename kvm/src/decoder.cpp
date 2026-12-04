@@ -367,7 +367,8 @@ static FieldInfo readField(
 }
 
 static FunctionInfo readFunction(
-    std::ifstream& input
+    std::ifstream& input,
+    std::uint16_t version
 ) {
     FunctionInfo function;
 
@@ -421,6 +422,20 @@ static FunctionInfo readFunction(
 
     function.isVariadic =
         isVariadic != 0;
+
+    if (version >= 2) {
+        const std::uint8_t isAsync =
+            readUInt8(input);
+
+        if (isAsync > 1) {
+            throw std::runtime_error(
+                "Invalid async flag"
+            );
+        }
+
+        function.isAsync =
+            isAsync != 0;
+    }
 
     function.externLibraryPath =
         readString(input);
@@ -575,7 +590,7 @@ Bytecode readBytecode(
     const std::uint16_t version =
         readUInt16(input);
 
-    if (version != 1) {
+    if (version != 1 && version != 2) {
         throw std::runtime_error(
             "unsupported BKIR version"
         );
@@ -724,7 +739,10 @@ Bytecode readBytecode(
         ++i
     ) {
         bytecode.functions.push_back(
-            readFunction(input)
+            readFunction(
+                input,
+                version
+            )
         );
     }
 

@@ -531,6 +531,12 @@ std::vector<Token> Lexer::tokenize() {
             else if (text == "fun") {
                 kind = TokenKind::Fun;
             }
+            else if (text == "async") {
+                kind = TokenKind::Async;
+            }
+            else if (text == "await") {
+                kind = TokenKind::Await;
+            }
             else if (text == "return") {
                 kind = TokenKind::Return;
             }

@@ -111,6 +111,41 @@ void GC::markRoots() {
             value
         );
     }
+
+    std::lock_guard<std::mutex> threadsLock(
+        vm.threadsMutex
+    );
+
+    for (const auto& [threadId, state] : vm.threads) {
+        (void)threadId;
+
+        if (
+            state == nullptr ||
+            !state->finished.load(
+                std::memory_order_acquire
+            )
+        ) {
+            continue;
+        }
+
+        std::visit(
+            [this](const auto& value) {
+                using T = std::decay_t<decltype(value)>;
+
+                if constexpr (
+                    std::is_same_v<T, ObjectReference>
+                ) {
+                    markObject(value.index);
+                }
+                else if constexpr (
+                    std::is_same_v<T, ArrayReference>
+                ) {
+                    markArray(value.index);
+                }
+            },
+            state->result
+        );
+    }
 }
 
 void GC::markObject(std::uint32_t index) {

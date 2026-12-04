@@ -31,6 +31,25 @@ std::uint16_t instructionAddress(
     );
 }
 
+Type makeTaskType(
+    bool hasResult,
+    const Type& resultType
+) {
+    Type task;
+    task.valueType = ValueType::UInt;
+    task.isTask = true;
+
+    if (hasResult) {
+        task.taskResultType =
+            std::make_shared<Type>(resultType);
+    }
+    else {
+        task.isVoid = true;
+    }
+
+    return task;
+}
+
 std::string genericSpecializationName(
     const std::string& name,
     const std::vector<Type>& arguments
@@ -263,6 +282,22 @@ bool hasGenericDeclarations(
 
     return false;
 }
+
+Type makeCallResultType(
+    bool isAsync,
+    bool hasReturnType,
+    const Type& returnType
+) {
+    if (isAsync) {
+        return makeTaskType(
+            hasReturnType,
+            returnType
+        );
+    }
+
+    return returnType;
+}
+
 }
 
 std::vector<const ClassInfo*> findBinaryClassHierarchy(
@@ -558,6 +593,9 @@ Bytecode BytecodeGenerator::generate(
 
             info.hasReturnType =
                 function.hasReturnType;
+
+            info.isAsync =
+                function.isAsync;
 
             if (info.hasReturnType) {
                 info.returnType =
@@ -1201,6 +1239,8 @@ Bytecode BytecodeGenerator::generate(
                         classDeclaration->name;
 
                     info.isConstructor = false;
+                    info.isAsync =
+                        method->isAsync;
 
                     info.address = 0;
 
@@ -1445,6 +1485,8 @@ Bytecode BytecodeGenerator::generate(
                         enumDeclaration->name;
 
                     info.isConstructor = false;
+                    info.isAsync =
+                        method->isAsync;
 
                     info.address = 0;
 
@@ -4559,6 +4601,8 @@ BytecodeGenerator::expressionInfo(
                 Type functionType;
 
                 functionType.isFunction = true;
+                functionType.isAsyncFunction =
+                    selectedFunction->isAsync;
 
                 for (
                     const auto& parameter :
@@ -5169,6 +5213,42 @@ BytecodeGenerator::expressionInfo(
     }
 
     if (
+        const auto* value =
+            dynamic_cast<const AwaitExpression*>(
+                &expression
+            )
+    ) {
+        const Type taskType =
+            expressionInfo(*value->operand).type;
+
+        if (taskType.isVoid) {
+            Type result;
+            result.isVoid = true;
+            return {
+                result,
+                false,
+                std::nullopt
+            };
+        }
+
+        if (
+            !taskType.isTask ||
+            taskType.taskResultType == nullptr
+        ) {
+            BytecodeError::error(
+                DiagnosticKind::CodegenError,
+                "Await operand does not have a task result type"
+            );
+        }
+
+        return {
+            *taskType.taskResultType,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (
         dynamic_cast<
             const ComparisonExpression*
         >(&expression) != nullptr ||
@@ -5246,7 +5326,10 @@ BytecodeGenerator::expressionInfo(
                             value->typeArguments
                         );
 
-                    if (!function.hasReturnType) {
+                    if (
+                        !function.hasReturnType &&
+                        !function.isAsync
+                    ) {
                         BytecodeError::error(
             DiagnosticKind::CodegenError,
                             "Function '" + function.name +
@@ -5264,7 +5347,11 @@ BytecodeGenerator::expressionInfo(
                     }
 
                     return {
-                        returnType,
+                        makeCallResultType(
+                            function.isAsync,
+                            function.hasReturnType,
+                            returnType
+                        ),
                         false,
                         std::nullopt
                     };
@@ -5441,7 +5528,10 @@ BytecodeGenerator::expressionInfo(
                 }
 
                 if (selected != nullptr) {
-                    if (!selected->hasReturnType) {
+                    if (
+                        !selected->hasReturnType &&
+                        !selected->isAsync
+                    ) {
                         BytecodeError::error(
                             DiagnosticKind::CodegenError,
                             "Function '" +
@@ -5451,7 +5541,11 @@ BytecodeGenerator::expressionInfo(
                     }
 
                     return {
-                        selected->returnType,
+                        makeCallResultType(
+                            selected->isAsync,
+                            selected->hasReturnType,
+                            selected->returnType
+                        ),
                         false,
                         std::nullopt
                     };
@@ -5466,7 +5560,8 @@ BytecodeGenerator::expressionInfo(
                 );
 
             if (
-                !function.hasReturnType
+                !function.hasReturnType &&
+                !function.isAsync
             ) {
                 BytecodeError::error(
                     DiagnosticKind::CodegenError,
@@ -5491,7 +5586,11 @@ BytecodeGenerator::expressionInfo(
             }
 
             return {
-                returnType,
+                makeCallResultType(
+                    function.isAsync,
+                    function.hasReturnType,
+                    returnType
+                ),
                 false,
                 std::nullopt
             };
@@ -5548,7 +5647,8 @@ BytecodeGenerator::expressionInfo(
                     );
 
                 if (
-                    !method.hasReturnType
+                    !method.hasReturnType &&
+                    !method.isAsync
                 ) {
                     BytecodeError::error(
             DiagnosticKind::CodegenError,
@@ -5575,7 +5675,11 @@ BytecodeGenerator::expressionInfo(
                 }
 
                 return {
-                    returnType,
+                    makeCallResultType(
+                        method.isAsync,
+                        method.hasReturnType,
+                        returnType
+                    ),
                     false,
                     std::nullopt
                 };
@@ -5721,7 +5825,8 @@ BytecodeGenerator::expressionInfo(
                     selected != nullptr
                 ) {
                     if (
-                        !selected->hasReturnType
+                        !selected->hasReturnType &&
+                        !selected->isAsync
                     ) {
                         BytecodeError::error(
             DiagnosticKind::CodegenError,
@@ -5734,7 +5839,11 @@ BytecodeGenerator::expressionInfo(
                     }
 
                     return {
-                        selected->returnType,
+                        makeCallResultType(
+                            selected->isAsync,
+                            selected->hasReturnType,
+                            selected->returnType
+                        ),
                         false,
                         std::nullopt
                     };
@@ -5758,7 +5867,8 @@ BytecodeGenerator::expressionInfo(
                 );
 
             if (
-                !method.hasReturnType
+                !method.hasReturnType &&
+                !method.isAsync
             ) {
                 BytecodeError::error(
             DiagnosticKind::CodegenError,
@@ -5796,7 +5906,11 @@ BytecodeGenerator::expressionInfo(
             }
 
             return {
-                returnType,
+                makeCallResultType(
+                    method.isAsync,
+                    method.hasReturnType,
+                    returnType
+                ),
                 false,
                 std::nullopt
             };
@@ -7795,6 +7909,9 @@ std::uint16_t BytecodeGenerator::specializeFunction(
     info.name =
         function.name;
 
+    info.isAsync =
+        function.isAsync;
+
     info.address = 0;
 
     info.parameterCount =
@@ -7961,6 +8078,9 @@ std::uint16_t BytecodeGenerator::specializeMethod(
 
     info.name =
         function.name;
+
+    info.isAsync =
+        function.isAsync;
 
     info.address = 0;
 
@@ -8603,6 +8723,14 @@ bool BytecodeGenerator::sameType(
     const Type& right
 ) {
     if (
+        left.isTask != right.isTask ||
+        left.isVoid != right.isVoid ||
+        left.isAsyncFunction != right.isAsyncFunction
+    ) {
+        return false;
+    }
+
+    if (
         left.nullable !=
         right.nullable
     ) {
@@ -8653,6 +8781,62 @@ bool BytecodeGenerator::sameType(
         right.valueType
     ) {
         return false;
+    }
+
+    if (left.isTask) {
+        if (
+            left.taskResultType == nullptr ||
+            right.taskResultType == nullptr
+        ) {
+            return (
+                left.taskResultType ==
+                right.taskResultType
+            );
+        }
+
+        return sameType(
+            *left.taskResultType,
+            *right.taskResultType
+        );
+    }
+
+    if (left.isFunction || right.isFunction) {
+        if (
+            !left.isFunction ||
+            !right.isFunction ||
+            left.parameterTypes.size() !=
+                right.parameterTypes.size() ||
+            left.returnType == nullptr ||
+            right.returnType == nullptr
+        ) {
+            return (
+                left.isFunction &&
+                right.isFunction &&
+                left.parameterTypes.size() ==
+                    right.parameterTypes.size() &&
+                left.returnType == right.returnType
+            );
+        }
+
+        for (
+            std::size_t i = 0;
+            i < left.parameterTypes.size();
+            ++i
+        ) {
+            if (
+                !sameType(
+                    left.parameterTypes[i],
+                    right.parameterTypes[i]
+                )
+            ) {
+                return false;
+            }
+        }
+
+        return sameType(
+            *left.returnType,
+            *right.returnType
+        );
     }
 
     if (
@@ -9109,6 +9293,20 @@ bool BytecodeGenerator::isAssignable(
 std::string BytecodeGenerator::typeName(
     const Type& type
 ) {
+    if (type.isVoid) {
+        return "void";
+    }
+
+    if (type.isTask) {
+        return "Task<" +
+            (
+                type.taskResultType != nullptr
+                    ? typeName(*type.taskResultType)
+                    : std::string("void")
+            ) +
+            ">";
+    }
+
     if (
         type.isGenericParameter
     ) {

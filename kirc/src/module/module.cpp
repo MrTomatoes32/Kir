@@ -523,7 +523,8 @@ GlobalVariableInfo readGlobal(
 }
 
 FunctionInfo readFunction(
-    std::ifstream& input
+    std::ifstream& input,
+    std::uint16_t version
 ) {
     FunctionInfo function;
 
@@ -577,6 +578,20 @@ FunctionInfo readFunction(
 
     function.isVariadic =
         isVariadic != 0;
+
+    if (version >= 2) {
+        const std::uint8_t isAsync =
+            readUInt8(input);
+
+        if (isAsync > 1) {
+            throw std::runtime_error(
+                "Invalid async flag"
+            );
+        }
+
+        function.isAsync =
+            isAsync != 0;
+    }
 
     function.externLibraryPath =
         readString(input);
@@ -812,18 +827,18 @@ ModuleLoader::resolveModulePath(
             const std::filesystem::path path =
                 root / relativePath;
 
-            std::filesystem::path binaryPath = path;
-            binaryPath += ".bkir";
-
-            if (std::filesystem::exists(binaryPath)) {
-                return binaryPath.lexically_normal();
-            }
-
             std::filesystem::path sourcePath = path;
             sourcePath += ".kir";
 
             if (std::filesystem::exists(sourcePath)) {
                 return sourcePath.lexically_normal();
+            }
+
+            std::filesystem::path binaryPath = path;
+            binaryPath += ".bkir";
+
+            if (std::filesystem::exists(binaryPath)) {
+                return binaryPath.lexically_normal();
             }
 
             return {};
@@ -963,7 +978,7 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     const std::uint16_t version =
         readUInt16(input);
 
-    if (version != 1) {
+    if (version != 1 && version != 2) {
         throw std::runtime_error(
             "Unsupported BKIR version: " +
             std::to_string(version)
@@ -1041,7 +1056,10 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         ++i
     ) {
         module.functions.push_back(
-            readFunction(input)
+            readFunction(
+                input,
+                version
+            )
         );
     }
 

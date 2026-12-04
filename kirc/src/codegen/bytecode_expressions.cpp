@@ -247,6 +247,15 @@ std::uint8_t BytecodeGenerator::generateExpression(
     if (
         const auto* value =
             dynamic_cast<
+                const AwaitExpression*
+            >(&expression)
+    ) {
+        return generateAwaitExpression(*value);
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<
                 const IsExpression*
             >(&expression)
     ) {
@@ -2433,6 +2442,31 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
     );
 }
 
+std::uint8_t BytecodeGenerator::generateAwaitExpression(
+    const AwaitExpression& expression
+) {
+    if (expression.operand == nullptr) {
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
+            "Await expression requires a task"
+        );
+    }
+
+    const std::uint8_t taskRegister =
+        generateExpression(*expression.operand);
+
+    const std::uint8_t resultRegister =
+        allocateRegister();
+
+    bytecode.instructions.push_back({
+        OpCode::AWAIT,
+        resultRegister,
+        taskRegister
+    });
+
+    return resultRegister;
+}
+
 std::uint8_t BytecodeGenerator::generateIsExpression(
     const IsExpression& expression
 ) {
@@ -2891,6 +2925,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             if (
                 functionType.returnType == nullptr &&
+                !functionType.isAsyncFunction &&
                 !allowNoReturn
             ) {
                 BytecodeError::error(
@@ -2959,7 +2994,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             const std::uint8_t result =
                 allowNoReturn &&
-                functionType.returnType == nullptr
+                functionType.returnType == nullptr &&
+                !functionType.isAsyncFunction
                     ? 0
                     : allocateRegister();
 
@@ -3255,6 +3291,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             if (
                 !function->hasReturnType &&
+                !function->isAsync &&
                 !allowNoReturn
             ) {
                 BytecodeError::error(
@@ -3440,7 +3477,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             const std::uint8_t result =
                 allowNoReturn &&
-                !function->hasReturnType
+                !function->hasReturnType &&
+                !function->isAsync
                     ? 0
                     : allocateRegister();
 
@@ -3519,6 +3557,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
                 if (
                     !binaryFunction->hasReturnType &&
+                    !binaryFunction->isAsync &&
                     !allowNoReturn
                 ) {
                     BytecodeError::error(
@@ -3711,7 +3750,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
                 const std::uint8_t result =
                     allowNoReturn &&
-                    !binaryFunction->hasReturnType
+                    !binaryFunction->hasReturnType &&
+                    !binaryFunction->isAsync
                         ? 0
                         : allocateRegister();
 
@@ -3875,6 +3915,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
     if (
         !function.hasReturnType &&
+        !function.isAsync &&
         !allowNoReturn
     ) {
         BytecodeError::error(
@@ -4536,7 +4577,8 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
     const std::uint8_t result =
         allowNoReturn &&
-        !function.hasReturnType
+        !function.hasReturnType &&
+        !function.isAsync
             ? 0
             : allocateRegister();
 

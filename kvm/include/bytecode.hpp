@@ -200,6 +200,7 @@ struct FunctionInfo {
 
     bool isExtern = false;
     bool isVariadic = false;
+    bool isAsync = false;
     std::string externLibraryPath;
 
     std::vector<ValueType> parameterTypes;

@@ -14,6 +14,40 @@
 
 namespace {
 
+Type makeTaskType(
+    bool hasResult,
+    const Type& resultType
+) {
+    Type task;
+    task.valueType = ValueType::UInt;
+    task.isTask = true;
+
+    if (hasResult) {
+        task.taskResultType =
+            std::make_shared<Type>(resultType);
+    }
+    else {
+        task.isVoid = true;
+    }
+
+    return task;
+}
+
+Type makeCallResultType(
+    bool isAsync,
+    bool hasReturnType,
+    const Type& returnType
+) {
+    if (isAsync) {
+        return makeTaskType(
+            hasReturnType,
+            returnType
+        );
+    }
+
+    return returnType;
+}
+
 Type substituteClassGenericType(
     const Type& type,
     const ClassDeclaration& classDeclaration,
@@ -2122,6 +2156,15 @@ TypeChecker::checkExpression(
             *value,
             expectedType
         );
+    }
+
+    if (
+        const auto* value =
+            dynamic_cast<const AwaitExpression*>(
+                &expression
+            )
+    ) {
+        return checkAwaitExpression(*value);
     }
 
     if (
@@ -5418,6 +5461,8 @@ TypeChecker::ExpressionInfo TypeChecker::checkIdentifier(
         if (selected != nullptr) {
             Type functionType;
             functionType.isFunction = true;
+            functionType.isAsyncFunction =
+                selected->isAsync;
 
             for (
                 const FunctionParameter& parameter :
@@ -7936,6 +7981,70 @@ TypeChecker::checkRangeExpression(
 }
 
 TypeChecker::ExpressionInfo
+TypeChecker::checkAwaitExpression(
+    const AwaitExpression& expression
+) {
+    if (
+        currentFunction == nullptr ||
+        !currentFunction->isAsync
+    ) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: await is only allowed inside an async function"
+        );
+    }
+
+    if (expression.operand == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: await requires a task"
+        );
+    }
+
+    const ExpressionInfo task =
+        checkExpression(*expression.operand);
+
+    if (!task.type.isTask) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: await requires a Task, got " +
+                typeName(task.type)
+        );
+    }
+
+    if (task.type.isVoid) {
+        Type result;
+        result.isVoid = true;
+        return {
+            result,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (task.type.taskResultType == nullptr) {
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Task result type is missing"
+        );
+    }
+
+    return {
+        *task.type.taskResultType,
+        false,
+        std::nullopt
+    };
+}
+
+TypeChecker::ExpressionInfo
 TypeChecker::checkCallExpression(
     const CallExpression& expression
 ) {
@@ -8071,7 +8180,10 @@ TypeChecker::checkCallExpression(
                                 binaryModule.moduleName
                             );
 
-                        if (!binaryFunction.hasReturnType) {
+                        if (
+                            !binaryFunction.hasReturnType &&
+                            !binaryFunction.isAsync
+                        ) {
                             throw CompilerError(
                                 DiagnosticKind::TypeMismatch,
                                 0,
@@ -8085,7 +8197,11 @@ TypeChecker::checkCallExpression(
                         }
 
                         return {
-                            binaryFunction.returnType,
+                            makeCallResultType(
+                                binaryFunction.isAsync,
+                                binaryFunction.hasReturnType,
+                                binaryFunction.returnType
+                            ),
                             false,
                             std::nullopt
                         };
@@ -8144,7 +8260,8 @@ TypeChecker::checkCallExpression(
             }
 
             if (
-                !function.hasReturnType
+                !function.hasReturnType &&
+                !function.isAsync
             ) {
                 throw CompilerError(
                     DiagnosticKind::TypeMismatch,
@@ -8263,7 +8380,11 @@ TypeChecker::checkCallExpression(
             }
 
             return {
-                returnType,
+                makeCallResultType(
+                    function.isAsync,
+                    function.hasReturnType,
+                    returnType
+                ),
                 false,
                 std::nullopt
             };
@@ -8558,7 +8679,8 @@ TypeChecker::checkCallExpression(
                         );
 
                     if (
-                        !function.hasReturnType
+                        !function.hasReturnType &&
+                        !function.isAsync
                     ) {
                         throw CompilerError(
             DiagnosticKind::TypeMismatch,
@@ -8573,7 +8695,11 @@ TypeChecker::checkCallExpression(
                     }
 
                     return {
-                        function.returnType,
+                        makeCallResultType(
+                            function.isAsync,
+                            function.hasReturnType,
+                            function.returnType
+                        ),
                         false,
                         std::nullopt
                     };
@@ -8631,7 +8757,8 @@ TypeChecker::checkCallExpression(
                 }
 
                 if (
-                    !function.hasReturnType
+                    !function.hasReturnType &&
+                    !function.isAsync
                 ) {
                     throw CompilerError(
             DiagnosticKind::TypeMismatch,
@@ -8750,7 +8877,11 @@ TypeChecker::checkCallExpression(
                 }
 
                 return {
-                    returnType,
+                    makeCallResultType(
+                        function.isAsync,
+                        function.hasReturnType,
+                        returnType
+                    ),
                     false,
                     std::nullopt
                 };
@@ -8825,7 +8956,7 @@ TypeChecker::checkCallExpression(
                     {}
                 );
 
-            if (!method.hasReturnType) {
+            if (!method.hasReturnType && !method.isAsync) {
                 throw CompilerError(
             DiagnosticKind::TypeMismatch,
             0,
@@ -8838,7 +8969,11 @@ TypeChecker::checkCallExpression(
             }
 
             return {
-                method.returnType,
+                makeCallResultType(
+                    method.isAsync,
+                    method.hasReturnType,
+                    method.returnType
+                ),
                 false,
                 std::nullopt
             };
@@ -8881,7 +9016,10 @@ TypeChecker::checkCallExpression(
                         arguments
                     );
 
-                if (!method.function->hasReturnType) {
+                if (
+                    !method.function->hasReturnType &&
+                    !method.function->isAsync
+                ) {
                     throw CompilerError(
                         DiagnosticKind::TypeMismatch,
                         0,
@@ -8893,7 +9031,11 @@ TypeChecker::checkCallExpression(
                 }
 
                 return {
-                    method.function->returnType,
+                    makeCallResultType(
+                        method.function->isAsync,
+                        method.function->hasReturnType,
+                        method.function->returnType
+                    ),
                     false,
                     std::nullopt
                 };
@@ -8956,7 +9098,7 @@ TypeChecker::checkCallExpression(
             const ::FunctionInfo& method =
                 *importedMethod.function;
 
-            if (!method.hasReturnType) {
+            if (!method.hasReturnType && !method.isAsync) {
                 throw CompilerError(
                     DiagnosticKind::TypeMismatch,
                     0,
@@ -8968,7 +9110,11 @@ TypeChecker::checkCallExpression(
             }
 
             return {
-                method.returnType,
+                makeCallResultType(
+                    method.isAsync,
+                    method.hasReturnType,
+                    method.returnType
+                ),
                 false,
                 std::nullopt
             };
@@ -8989,7 +9135,8 @@ TypeChecker::checkCallExpression(
             );
 
         if (
-            !method.hasReturnType
+            !method.hasReturnType &&
+            !method.isAsync
         ) {
             throw CompilerError(
             DiagnosticKind::TypeMismatch,
@@ -9011,7 +9158,11 @@ TypeChecker::checkCallExpression(
             );
 
         return {
-            returnType,
+            makeCallResultType(
+                method.isAsync,
+                method.hasReturnType,
+                returnType
+            ),
             false,
             std::nullopt
         };
@@ -9031,7 +9182,8 @@ TypeChecker::checkCallExpression(
             );
 
         if (
-            !method.hasReturnType
+            !method.hasReturnType &&
+            !method.isAsync
         ) {
             throw CompilerError(
             DiagnosticKind::TypeMismatch,
@@ -9175,7 +9327,11 @@ TypeChecker::checkCallExpression(
         }
 
         return {
-            returnType,
+            makeCallResultType(
+                method.isAsync,
+                method.hasReturnType,
+                returnType
+            ),
             false,
             std::nullopt
         };
@@ -9248,7 +9404,10 @@ TypeChecker::checkCallExpression(
         }
     }
 
-    if (callee.type.returnType == nullptr) {
+    if (
+        callee.type.returnType == nullptr &&
+        !callee.type.isAsyncFunction
+    ) {
         throw CompilerError(
             DiagnosticKind::TypeMismatch,
             0,
@@ -9257,8 +9416,17 @@ TypeChecker::checkCallExpression(
         );
     }
 
+    const Type returnType =
+        callee.type.returnType != nullptr
+            ? *callee.type.returnType
+            : Type{};
+
     return {
-        *callee.type.returnType,
+        makeCallResultType(
+            callee.type.isAsyncFunction,
+            callee.type.returnType != nullptr,
+            returnType
+        ),
         false,
         std::nullopt
     };
@@ -11696,6 +11864,16 @@ Type TypeChecker::resolveType(
             );
     }
 
+    if (
+        result.isTask &&
+        result.taskResultType != nullptr
+    ) {
+        result.taskResultType =
+            std::make_shared<Type>(
+                resolveType(*result.taskResultType)
+            );
+    }
+
     for (Type& argument : result.genericArguments) {
         argument =
             resolveType(argument);
@@ -12663,12 +12841,23 @@ bool TypeChecker::sameType(
         left.nullable !=
         right.nullable ||
         left.isArray !=
-        right.isArray
+        right.isArray ||
+        left.isTask !=
+        right.isTask ||
+        left.isVoid !=
+        right.isVoid
     ) {
         return false;
     }
 
     if (left.isFunction) {
+        if (
+            left.isAsyncFunction !=
+            right.isAsyncFunction
+        ) {
+            return false;
+        }
+
         if (
             left.parameterTypes.size() !=
             right.parameterTypes.size()
@@ -12704,6 +12893,23 @@ bool TypeChecker::sameType(
         return sameType(
             *left.returnType,
             *right.returnType
+        );
+    }
+
+    if (left.isTask) {
+        if (
+            left.taskResultType == nullptr ||
+            right.taskResultType == nullptr
+        ) {
+            return (
+                left.taskResultType ==
+                right.taskResultType
+            );
+        }
+
+        return sameType(
+            *left.taskResultType,
+            *right.taskResultType
         );
     }
 
@@ -12822,6 +13028,10 @@ bool TypeChecker::isAssignable(
     const Type resolvedValue =
         resolveType(value.type);
 
+    if (resolvedTarget.isVoid || resolvedValue.isVoid) {
+        return false;
+    }
+
     if (value.isNullLiteral) {
         return resolvedTarget.nullable;
     }
@@ -12935,6 +13145,20 @@ bool TypeChecker::isByteLiteralInRange(
 std::string TypeChecker::typeName(
     const Type& type
 ) {
+    if (type.isVoid) {
+        return "void";
+    }
+
+    if (type.isTask) {
+        return "Task<" +
+            (
+                type.taskResultType != nullptr
+                    ? typeName(*type.taskResultType)
+                    : std::string("void")
+            ) +
+            ">";
+    }
+
     if (type.isFunction) {
         std::string name = "(";
 

@@ -2887,7 +2887,7 @@ std::uint32_t VM::startThread(
                         sharedHeap
                     );
 
-                    worker.runFunction(
+                    state->result = worker.runFunction(
                         *bytecodeCopy,
                         functionIndex,
                         arguments
@@ -2956,6 +2956,70 @@ void VM::joinThread(
     if (state->error) {
         std::rethrow_exception(state->error);
     }
+}
+
+void VM::joinThreads() {
+    std::vector<std::pair<
+        std::uint32_t,
+        std::shared_ptr<ThreadState>
+    >> activeThreads;
+
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+        activeThreads.reserve(threads.size());
+
+        for (const auto& entry : threads) {
+            activeThreads.push_back(entry);
+        }
+    }
+
+    std::exception_ptr firstError;
+
+    for (const auto& [threadId, state] : activeThreads) {
+        bool detached = false;
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            detached = state->detached;
+        }
+
+        if (detached) {
+            continue;
+        }
+
+        try {
+            joinThread(threadId);
+        }
+        catch (...) {
+            if (firstError == nullptr) {
+                firstError = std::current_exception();
+            }
+        }
+    }
+
+    if (firstError != nullptr) {
+        std::rethrow_exception(firstError);
+    }
+}
+
+RegisterValue VM::awaitThread(
+    std::uint32_t threadId
+) {
+    joinThread(threadId);
+
+    std::shared_ptr<ThreadState> state;
+    {
+        std::lock_guard<std::mutex> lock(threadsMutex);
+        const auto iterator = threads.find(threadId);
+        if (iterator == threads.end()) {
+            throw std::runtime_error(
+                "Unknown VM thread handle"
+            );
+        }
+
+        state = iterator->second;
+    }
+
+    return state->result;
 }
 
 void VM::detachThread(
@@ -3051,30 +3115,37 @@ void VM::run(
     const Bytecode& bytecode,
     const std::vector<std::string>& arguments
 ) {
-    runInternal(
+    (void)runInternal(
         bytecode,
         arguments,
         false,
         0,
         {}
     );
+
+    joinThreads();
 }
 
-void VM::runFunction(
+RegisterValue VM::runFunction(
     const Bytecode& bytecode,
     std::uint16_t functionIndex,
     const std::vector<RegisterValue>& arguments
 ) {
-    runInternal(
+    RegisterValue result =
+        runInternal(
         bytecode,
         {},
         true,
         functionIndex,
         arguments
     );
+
+    joinThreads();
+
+    return result;
 }
 
-void VM::runInternal(
+RegisterValue VM::runInternal(
     const Bytecode& bytecode,
     const std::vector<std::string>& arguments,
     bool functionEntry,
@@ -3115,6 +3186,8 @@ void VM::runInternal(
 
     globalValues.clear();
     callStack.clear();
+
+    RegisterValue runResult = NullValue{};
 
     globalValues.reserve(
         bytecode.globals.size()
@@ -3278,6 +3351,8 @@ void VM::runInternal(
     mainFrame.returnRegister = 0;
 
     mainFrame.hasCaller = false;
+    mainFrame.returnsValue =
+        mainFunction->hasReturnType;
 
     callStack.push_back(
         std::move(mainFrame)
@@ -3376,6 +3451,40 @@ void VM::runInternal(
             frame.instructionPointer =
                 instruction.operand;
 
+            continue;
+        }
+
+        if (
+            instruction.opcode ==
+            OpCode::AWAIT
+        ) {
+            checkRegister(
+                frame,
+                instruction.src1,
+                "AWAIT task"
+            );
+
+            const auto* threadId =
+                std::get_if<std::uint32_t>(
+                    &frame.registers[instruction.src1]
+                );
+
+            if (threadId == nullptr) {
+                throw std::runtime_error(
+                    "AWAIT requires a task handle"
+                );
+            }
+
+            checkRegister(
+                frame,
+                instruction.dst,
+                "AWAIT destination"
+            );
+
+            frame.registers[instruction.dst] =
+                awaitThread(*threadId);
+
+            ++frame.instructionPointer;
             continue;
         }
 
@@ -3488,6 +3597,37 @@ void VM::runInternal(
                 "CALL destination"
             );
 
+            if (function.isAsync) {
+                std::vector<RegisterValue> callArguments;
+                callArguments.reserve(function.parameterCount);
+
+                for (
+                    std::size_t i = 0;
+                    i < function.parameterCount;
+                    ++i
+                ) {
+                    callArguments.push_back(
+                        frame.registers[
+                            instruction.src1 + i
+                        ]
+                    );
+                }
+
+                const std::uint16_t asyncFunctionIndex =
+                    static_cast<std::uint16_t>(
+                        &function - functions.data()
+                    );
+
+                frame.registers[instruction.dst] =
+                    startThread(
+                        asyncFunctionIndex,
+                        callArguments
+                    );
+
+                ++frame.instructionPointer;
+                continue;
+            }
+
             Frame newFrame;
 
             newFrame.registers.resize(
@@ -3599,6 +3739,32 @@ void VM::runInternal(
                 "CALL_INDIRECT destination"
             );
 
+            if (function.isAsync) {
+                std::vector<RegisterValue> callArguments;
+                callArguments.reserve(function.parameterCount);
+
+                for (
+                    std::size_t i = 0;
+                    i < function.parameterCount;
+                    ++i
+                ) {
+                    callArguments.push_back(
+                        frame.registers[
+                            instruction.src2 + i
+                        ]
+                    );
+                }
+
+                frame.registers[instruction.dst] =
+                    startThread(
+                        *functionIndex,
+                        callArguments
+                    );
+
+                ++frame.instructionPointer;
+                continue;
+            }
+
             Frame newFrame;
 
             newFrame.registers.resize(
@@ -3648,6 +3814,11 @@ void VM::runInternal(
                 frame.registers[instruction.src1];
 
             if (!frame.hasCaller) {
+                runResult =
+                    frame.returnsValue
+                        ? returnValue
+                        : RegisterValue{NullValue{}};
+
                 callStack.pop_back();
                 break;
             }
@@ -3704,6 +3875,8 @@ void VM::runInternal(
 
         ++frame.instructionPointer;
     }
+
+    return runResult;
 }
 
 void VM::checkWordSize(
@@ -5960,6 +6133,7 @@ void VM::execute(
         case OpCode::JUMP_IF_FALSE:
         case OpCode::CALL:
         case OpCode::CALL_INDIRECT:
+        case OpCode::AWAIT:
         case OpCode::HALT:
             break;
 

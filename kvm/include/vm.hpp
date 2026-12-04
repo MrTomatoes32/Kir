@@ -69,7 +69,7 @@ public:
         const std::vector<std::string>& arguments
     );
 
-    void runFunction(
+    RegisterValue runFunction(
         const Bytecode& bytecode,
         std::uint16_t functionIndex,
         const std::vector<RegisterValue>& arguments
@@ -81,6 +81,10 @@ public:
     );
 
     void joinThread(
+        std::uint32_t threadId
+    );
+
+    RegisterValue awaitThread(
         std::uint32_t threadId
     );
 
@@ -133,6 +137,7 @@ private:
         std::atomic<bool> finished{false};
 
         std::exception_ptr error;
+        RegisterValue result = NullValue{};
 
         std::mutex mutex;
 
@@ -175,13 +180,15 @@ private:
 
     std::uint32_t nextThreadId = 1;
 
-    void runInternal(
+    RegisterValue runInternal(
         const Bytecode& bytecode,
         const std::vector<std::string>& arguments,
         bool functionEntry,
         std::uint16_t functionIndex,
         const std::vector<RegisterValue>& functionArguments
     );
+
+    void joinThreads();
 
     bool executeExceptionInstruction(
         const Bytecode& bytecode,

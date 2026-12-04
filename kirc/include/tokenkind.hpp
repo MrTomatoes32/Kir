@@ -10,6 +10,8 @@ enum class TokenKind {
     Extern,           // extern
 
     Fun,              // fun
+    Async,            // async
+    Await,            // await
     Return,           // return
     Throw,            // throw
 

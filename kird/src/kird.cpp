@@ -194,6 +194,7 @@ std::string opcodeName(OpCode opcode) {
         case OpCode::JUMP_IF_FALSE:  return "JUMP_IF_FALSE";
         case OpCode::CALL:           return "CALL";
         case OpCode::CALL_INDIRECT:  return "CALL_INDIRECT";
+        case OpCode::AWAIT:          return "AWAIT";
         case OpCode::HALT:           return "HALT";
         case OpCode::NEW_OBJECT:     return "NEW_OBJECT";
         case OpCode::GET_FIELD:      return "GET_FIELD";
@@ -825,6 +826,18 @@ void printInstructions(const Bytecode& bytecode) {
                         << " ; warning: argument register range "
                         << "exceeds the byte-sized register index";
                 }
+            } else if (
+                instruction.opcode == OpCode::AWAIT
+            ) {
+                std::cout
+                    << " task=r"
+                    << static_cast<unsigned int>(
+                        instruction.src1
+                    )
+                    << " -> r"
+                    << static_cast<unsigned int>(
+                        instruction.dst
+                    );
             } else if (
                 instruction.opcode == OpCode::JUMP ||
                 instruction.opcode == OpCode::JUMP_IF_FALSE ||

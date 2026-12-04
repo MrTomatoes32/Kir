@@ -158,6 +158,7 @@ struct FunctionInfo {
 
     bool isExtern = false;
     bool isVariadic = false;
+    bool isAsync = false;
 
     std::string externLibraryPath;
 
@@ -761,6 +762,10 @@ private:
     std::uint8_t generateUnaryExpression(
         const UnaryExpression& expression,
         const Type* expectedType
+    );
+
+    std::uint8_t generateAwaitExpression(
+        const AwaitExpression& expression
     );
 
     std::uint8_t generateIsExpression(

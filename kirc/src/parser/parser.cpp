@@ -43,6 +43,14 @@ bool Parser::check(TokenKind kind) const {
            current().kind == kind;
 }
 
+bool Parser::isSyncModifier() const {
+    return !isAtEnd() &&
+           current().kind == TokenKind::Identifier &&
+           current().text == "sync" &&
+           position + 1 < tokens.size() &&
+           tokens[position + 1].kind == TokenKind::Fun;
+}
+
 bool Parser::isNameToken() const {
     return check(TokenKind::Identifier) ||
            check(TokenKind::Size) ||
@@ -222,6 +230,22 @@ Parser::parseStatement() {
             );
         }
 
+        if (check(TokenKind::Async)) {
+            advance();
+            return parseFunction(
+                Visibility::Public,
+                false,
+                true
+            );
+        }
+
+        if (isSyncModifier()) {
+            advance();
+            return parseFunction(
+                Visibility::Public
+            );
+        }
+
         if (check(TokenKind::Class)) {
             return parseClass(
                 Visibility::Public
@@ -254,6 +278,20 @@ Parser::parseStatement() {
     }
 
     if (check(TokenKind::Fun)) {
+        return parseFunction();
+    }
+
+    if (check(TokenKind::Async)) {
+        advance();
+        return parseFunction(
+            Visibility::Private,
+            false,
+            true
+        );
+    }
+
+    if (isSyncModifier()) {
+        advance();
         return parseFunction();
     }
 
@@ -299,6 +337,7 @@ Parser::parseStatement() {
 
     if (isNameToken() ||
         check(TokenKind::This) ||
+        check(TokenKind::Await) ||
         check(TokenKind::PlusPlus) ||
         check(TokenKind::MinusMinus)) {
 
@@ -612,6 +651,44 @@ Parser::parseClass(
                 continue;
             }
 
+            if (check(TokenKind::Async)) {
+                advance();
+                auto method =
+                    parseFunction(
+                        Visibility::Public,
+                        false,
+                        true
+                    );
+
+                classDeclaration->methods.push_back(
+                    std::unique_ptr<FunctionDeclaration>(
+                        static_cast<FunctionDeclaration*>(
+                            method.release()
+                        )
+                    )
+                );
+
+                continue;
+            }
+
+            if (isSyncModifier()) {
+                advance();
+                auto method =
+                    parseFunction(
+                        Visibility::Public
+                    );
+
+                classDeclaration->methods.push_back(
+                    std::unique_ptr<FunctionDeclaration>(
+                        static_cast<FunctionDeclaration*>(
+                            method.release()
+                        )
+                    )
+                );
+
+                continue;
+            }
+
             throw CompilerError(
                 DiagnosticKind::UnexpectedToken,
                 current().line,
@@ -631,6 +708,44 @@ Parser::parseClass(
         }
 
         if (check(TokenKind::Fun)) {
+            auto method =
+                parseFunction(
+                    Visibility::Private
+                );
+
+            classDeclaration->methods.push_back(
+                std::unique_ptr<FunctionDeclaration>(
+                    static_cast<FunctionDeclaration*>(
+                        method.release()
+                    )
+                )
+            );
+
+            continue;
+        }
+
+        if (check(TokenKind::Async)) {
+            advance();
+            auto method =
+                parseFunction(
+                    Visibility::Private,
+                    false,
+                    true
+                );
+
+            classDeclaration->methods.push_back(
+                std::unique_ptr<FunctionDeclaration>(
+                    static_cast<FunctionDeclaration*>(
+                        method.release()
+                    )
+                )
+            );
+
+            continue;
+        }
+
+        if (isSyncModifier()) {
+            advance();
             auto method =
                 parseFunction(
                     Visibility::Private
@@ -783,6 +898,8 @@ Parser::parseEnum(
             if (check(TokenKind::RBrace) ||
                 check(TokenKind::Let) ||
                 check(TokenKind::Fun) ||
+                check(TokenKind::Async) ||
+                isSyncModifier() ||
                 check(TokenKind::Pub)) {
 
                 break;
@@ -794,6 +911,8 @@ Parser::parseEnum(
         if (
             check(TokenKind::Let) ||
             check(TokenKind::Fun) ||
+            check(TokenKind::Async) ||
+            isSyncModifier() ||
             check(TokenKind::Pub) ||
             check(TokenKind::RBrace)
         ) {
@@ -930,10 +1049,23 @@ Parser::parseEnum(
             continue;
         }
 
-        if (check(TokenKind::Fun)) {
+        if (
+            check(TokenKind::Fun) ||
+            check(TokenKind::Async) ||
+            isSyncModifier()
+        ) {
+            const bool isAsync =
+                check(TokenKind::Async);
+
+            if (!check(TokenKind::Fun)) {
+                advance();
+            }
+
             auto method =
                 parseFunction(
-                    memberVisibility
+                    memberVisibility,
+                    false,
+                    isAsync
                 );
 
             enumDeclaration->methods.push_back(
@@ -1386,6 +1518,18 @@ Parser::parseMultiplication() {
 
 std::unique_ptr<Expression>
 Parser::parseUnary() {
+
+    if (check(TokenKind::Await)) {
+        advance();
+
+        auto awaitExpression =
+            std::make_unique<AwaitExpression>();
+
+        awaitExpression->operand =
+            parseUnary();
+
+        return awaitExpression;
+    }
 
     if (check(TokenKind::PlusPlus)) {
 
@@ -3213,9 +3357,19 @@ Parser::parseExtern(
 std::unique_ptr<Statement>
 Parser::parseFunction(
     Visibility visibility,
-    bool isExtern
+    bool isExtern,
+    bool isAsync
 ) {
     expect(TokenKind::Fun);
+
+    if (isExtern && isAsync) {
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
+            "Extern functions cannot be async"
+        );
+    }
 
     const Token& name =
         expectName();
@@ -3231,6 +3385,9 @@ Parser::parseFunction(
 
     function->isExtern =
         isExtern;
+
+    function->isAsync =
+        isAsync;
 
     if (check(TokenKind::Less)) {
         function->genericParameters =

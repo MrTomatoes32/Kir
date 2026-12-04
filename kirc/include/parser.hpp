@@ -21,6 +21,7 @@ private:
     const Token& current() const;
     bool isAtEnd() const;
     bool check(TokenKind kind) const;
+    bool isSyncModifier() const;
     bool isNameToken() const;
     const Token& expectName();
     const Token& advance();
@@ -95,7 +96,8 @@ private:
 
     std::unique_ptr<Statement> parseFunction(
         Visibility visibility = Visibility::Private,
-        bool isExtern = false
+        bool isExtern = false,
+        bool isAsync = false
     );
 
     std::vector<std::unique_ptr<Statement>> parseBlock();
