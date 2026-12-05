@@ -2,6 +2,7 @@
 #include "linker.hpp"
 #include "path.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <exception>
@@ -10,6 +11,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #ifdef _WIN32
@@ -17,6 +19,157 @@
 #endif
 
 static constexpr const char* KVM_VERSION = "0.1.0";
+
+template<typename Character>
+static bool matchWildcard(
+    const std::basic_string<Character>& pattern,
+    const std::basic_string<Character>& value
+) {
+    std::size_t patternIndex = 0;
+    std::size_t valueIndex = 0;
+
+    std::size_t starIndex =
+        std::basic_string<Character>::npos;
+
+    std::size_t matchIndex = 0;
+
+    while (valueIndex < value.size()) {
+        if (
+            patternIndex < pattern.size() &&
+            (
+                pattern[patternIndex] ==
+                    static_cast<Character>('?') ||
+                pattern[patternIndex] == value[valueIndex]
+            )
+        ) {
+            ++patternIndex;
+            ++valueIndex;
+        }
+        else if (
+            patternIndex < pattern.size() &&
+            pattern[patternIndex] ==
+                static_cast<Character>('*')
+        ) {
+            starIndex = patternIndex++;
+            matchIndex = valueIndex;
+        }
+        else if (
+            starIndex !=
+            std::basic_string<Character>::npos
+        ) {
+            patternIndex = starIndex + 1;
+            valueIndex = ++matchIndex;
+        }
+        else {
+            return false;
+        }
+    }
+
+    while (
+        patternIndex < pattern.size() &&
+        pattern[patternIndex] ==
+            static_cast<Character>('*')
+    ) {
+        ++patternIndex;
+    }
+
+    return patternIndex == pattern.size();
+}
+
+static bool hasWildcard(
+    const std::filesystem::path& path
+) {
+    const auto value = path.native();
+
+    using Character =
+        std::filesystem::path::value_type;
+
+    return
+        value.find(static_cast<Character>('*')) !=
+            decltype(value)::npos ||
+        value.find(static_cast<Character>('?')) !=
+            decltype(value)::npos;
+}
+
+static std::vector<std::filesystem::path>
+expandWildcardPath(
+    const std::filesystem::path& pattern
+) {
+    namespace fs = std::filesystem;
+
+    if (!hasWildcard(pattern)) {
+        return { pattern };
+    }
+
+    std::vector<fs::path> currentPaths;
+
+    const fs::path root = pattern.root_path();
+
+    currentPaths.push_back(
+        root.empty() ? fs::path(".") : root
+    );
+
+    for (const fs::path& component : pattern.relative_path()) {
+        std::vector<fs::path> nextPaths;
+
+        if (hasWildcard(component)) {
+            for (const fs::path& base : currentPaths) {
+                std::error_code error;
+
+                if (!fs::is_directory(base, error) || error) {
+                    continue;
+                }
+
+                fs::directory_iterator iterator(
+                    base,
+                    error
+                );
+
+                const fs::directory_iterator end;
+
+                while (!error && iterator != end) {
+                    const fs::directory_entry& entry =
+                        *iterator;
+
+                    if (matchWildcard(
+                        component.native(),
+                        entry.path().filename().native()
+                    )) {
+                        nextPaths.push_back(entry.path());
+                    }
+
+                    iterator.increment(error);
+                }
+            }
+        }
+        else {
+            for (const fs::path& base : currentPaths) {
+                nextPaths.push_back(base / component);
+            }
+        }
+
+        currentPaths = std::move(nextPaths);
+
+        if (currentPaths.empty()) {
+            break;
+        }
+    }
+
+    std::sort(
+        currentPaths.begin(),
+        currentPaths.end()
+    );
+
+    currentPaths.erase(
+        std::unique(
+            currentPaths.begin(),
+            currentPaths.end()
+        ),
+        currentPaths.end()
+    );
+
+    return currentPaths;
+}
 
 #ifdef _WIN32
 
@@ -239,12 +392,49 @@ static int run(
         static_cast<std::size_t>(argIndex) < commandArguments.size();
         ++argIndex
     ) {
-        const std::filesystem::path path =
+        const std::filesystem::path& path =
             paths[argIndex];
+
+        const std::vector<std::filesystem::path> expandedPaths =
+            expandWildcardPath(path);
+
+        if (hasWildcard(path)) {
+            bool foundBytecode = false;
+
+            for (const auto& expandedPath : expandedPaths) {
+                if (expandedPath.extension() != ".bkir") {
+                    continue;
+                }
+
+                std::error_code error;
+
+                if (
+                    !std::filesystem::is_regular_file(
+                        expandedPath,
+                        error
+                    ) ||
+                    error
+                ) {
+                    continue;
+                }
+
+                inputFiles.push_back(expandedPath);
+                foundBytecode = true;
+            }
+
+            if (foundBytecode) {
+                continue;
+            }
+
+            break;
+        }
+
+        std::error_code error;
 
         if (
             path.extension() == ".bkir" &&
-            std::filesystem::is_regular_file(path)
+            std::filesystem::is_regular_file(path, error) &&
+            !error
         ) {
             inputFiles.push_back(path);
             continue;
@@ -278,8 +468,6 @@ static int run(
 
         Bytecode bytecode =
             linker.link(rootModule);
-
-        std::vector<std::string> arguments;
 
         std::vector<std::string> programArguments;
 
