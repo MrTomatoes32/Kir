@@ -5,39 +5,98 @@ imp "kir/os/file"
 imp "kir/lang/string"
 
 pub fun cleanProject() {
-    cleanDirectory(".")
-    println("Generated .bkir files were removed.")
-}
+    println("Cleaning project...")
 
-fun cleanDirectory(path: string): int {
-    let iterator: DirectoryIterator = new DirectoryIterator(path)
-
-    if !iterator.isOpen() {
-        return 0
+    if fileExists("build") {
+        if !fileDeleteRecursively("build") {
+            println(
+                "kimo: could not remove build directory: " +
+                fileLastError()
+            )
+            return
+        }
     }
 
-    let removed: int = 0
+    if !cleanDirectory(".") {
+        println("kimo: project cleanup failed")
+        return
+    }
+
+    println("Project cleaned successfully.")
+}
+
+fun cleanDirectory(path: string): bool {
+    let iterator: DirectoryIterator =
+        new DirectoryIterator(path)
+
+    if !iterator.isOpen() {
+        println(
+            "kimo: could not open directory: " +
+            path
+        )
+        return false
+    }
+
+    let names: string[] = new string[0]
 
     while iterator.next() {
         let name: string = iterator.name()
 
-        if name == "." || name == ".." {
-            continue
-        }
-
-        let child: string = fileJoinPath(path, name)
-
-        if iterator.isDirectory() {
-            removed += cleanDirectory(child)
-        } else if iterator.isFile() && stringEndsWith(name, ".bkir") {
-            if fileDelete(child) {
-                removed += 1
-            } else {
-                println("kimo: could not remove " + child + ": " + fileLastError())
-            }
+        if name != "." && name != ".." {
+            names = appendName(names, name)
         }
     }
 
     iterator.close()
-    return removed
+
+    let i: int = 0
+
+    while i < names.length {
+        let name: string = names[i]
+        let child: string = fileJoinPath(path, name)
+
+        if fileIsDirectory(child) {
+            if name != "build" {
+                if !cleanDirectory(child) {
+                    return false
+                }
+            }
+        } else if (
+            fileIsFile(child) &&
+            stringEndsWith(name, ".bkir")
+        ) {
+            if !fileDelete(child) {
+                println(
+                    "kimo: could not remove " +
+                    child +
+                    ": " +
+                    fileLastError()
+                )
+                return false
+            }
+        }
+
+        i += 1
+    }
+
+    return true
+}
+
+fun appendName(
+    values: string[],
+    value: string
+): string[] {
+    let result: string[] =
+        new string[values.length + 1]
+
+    let i: int = 0
+
+    while i < values.length {
+        result[i] = values[i]
+        i += 1
+    }
+
+    result[values.length] = value
+
+    return result
 }

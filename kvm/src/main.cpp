@@ -1,6 +1,7 @@
 #include "vm.hpp"
 #include "linker.hpp"
 #include "path.hpp"
+#include "kap.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -131,10 +132,12 @@ expandWildcardPath(
                     const fs::directory_entry& entry =
                         *iterator;
 
-                    if (matchWildcard(
-                        component.native(),
-                        entry.path().filename().native()
-                    )) {
+                    if (
+                        matchWildcard(
+                            component.native(),
+                            entry.path().filename().native()
+                        )
+                    ) {
                         nextPaths.push_back(entry.path());
                     }
 
@@ -233,6 +236,8 @@ static void printHelp() {
         << "\n\n"
         << "Usage:\n"
         << "  kvm [options] <file.bkir> [files.bkir...] [args...]\n"
+        << "  kvm [options] -kap <package.kap> [args...]\n"
+        << "  kvm [options] -kap <pattern> [args...]\n"
         << "  kvm -v | --version\n"
         << "  kvm -h | --help\n\n"
         << "Options:\n"
@@ -240,11 +245,19 @@ static void printHelp() {
         << "  --word-size=64       Use 64-bit word size\n"
         << "  --gc-threshold=N     Collect garbage after N allocations\n"
         << "  --gc-stress          Collect garbage before every allocation\n"
+        << "  -kap <path>          Run a .kap application package\n"
         << "  -v, --version        Show VM version\n"
         << "  -h, --help           Show this help message\n\n"
-        << "The first .bkir file is the entry module.\n"
-        << "Additional .bkir files are linked into the program.\n"
-        << "Arguments after the input files are passed to the Kir program.\n";
+        << "Bytecode:\n"
+        << "  The first .bkir file is the entry module.\n"
+        << "  Additional .bkir files are linked into the program.\n\n"
+        << "Packages:\n"
+        << "  A .kap package is a ZIP archive with metadata/manifest.toml.\n"
+        << "  metadata.entry specifies the application entry module.\n"
+        << "  Sibling .kl archives are loaded as libraries.\n"
+        << "  Wildcards can be used to select multiple .kap packages.\n\n"
+        << "Arguments after the input files or package path are passed\n"
+        << "to the Kir program.\n";
 }
 
 static bool parsePositiveSize(
@@ -277,6 +290,37 @@ static bool parsePositiveSize(
     return true;
 }
 
+static int runKapPackage(
+    const std::filesystem::path& packagePath,
+    unsigned int wordSizeBits,
+    std::size_t gcThreshold,
+    bool gcStress,
+    const std::vector<std::string>& programArguments
+) {
+    KapPackage package(packagePath);
+
+    Linker linker;
+
+    const std::size_t rootModule =
+        linker.load(package.entryPoint());
+
+    Bytecode bytecode =
+        linker.link(rootModule);
+
+    VM vm(
+        wordSizeBits,
+        gcThreshold,
+        gcStress
+    );
+
+    vm.run(
+        bytecode,
+        programArguments
+    );
+
+    return 0;
+}
+
 static int run(
     const std::vector<std::string>& commandArguments,
     const std::vector<std::filesystem::path>& paths
@@ -287,6 +331,7 @@ static int run(
 
     bool gcStress = false;
     bool optionsEnded = false;
+    bool kapMode = false;
 
     std::vector<std::filesystem::path> inputFiles;
 
@@ -326,6 +371,24 @@ static int run(
                     << '\n';
 
                 return 0;
+            }
+
+            if (argument == "-kap") {
+                kapMode = true;
+
+                ++argIndex;
+
+                if (
+                    static_cast<std::size_t>(argIndex) >=
+                    commandArguments.size()
+                ) {
+                    std::cerr
+                        << "kvm: missing .kap package path.\n";
+
+                    return 1;
+                }
+
+                break;
             }
 
             if (argument == "--word-size=32") {
@@ -387,13 +450,87 @@ static int run(
         break;
     }
 
+    if (kapMode) {
+        try {
+            const std::filesystem::path& pattern =
+                paths[static_cast<std::size_t>(argIndex)];
+
+            const std::vector<std::filesystem::path> expandedPaths =
+                expandWildcardPath(pattern);
+
+            std::vector<std::filesystem::path> packages;
+
+            for (const auto& path : expandedPaths) {
+                if (path.extension() != ".kap") {
+                    continue;
+                }
+
+                std::error_code error;
+
+                if (
+                    !std::filesystem::is_regular_file(
+                        path,
+                        error
+                    ) ||
+                    error
+                ) {
+                    continue;
+                }
+
+                packages.push_back(path);
+            }
+
+            if (packages.empty()) {
+                std::cerr
+                    << "kvm: no matching .kap packages found: "
+                    << KirPath::toUtf8(pattern)
+                    << '\n';
+
+                return 1;
+            }
+
+            std::vector<std::string> programArguments;
+
+            for (
+                std::size_t i =
+                    static_cast<std::size_t>(argIndex) + 1;
+                i < commandArguments.size();
+                ++i
+            ) {
+                programArguments.push_back(
+                    commandArguments[i]
+                );
+            }
+
+            for (const auto& package : packages) {
+                runKapPackage(
+                    package,
+                    wordSizeBits,
+                    gcThreshold,
+                    gcStress,
+                    programArguments
+                );
+            }
+
+            return 0;
+        }
+        catch (const std::exception& error) {
+            std::cerr
+                << "kvm: "
+                << error.what()
+                << '\n';
+
+            return 1;
+        }
+    }
+
     for (
         ;
         static_cast<std::size_t>(argIndex) < commandArguments.size();
         ++argIndex
     ) {
         const std::filesystem::path& path =
-            paths[argIndex];
+            paths[static_cast<std::size_t>(argIndex)];
 
         const std::vector<std::filesystem::path> expandedPaths =
             expandWildcardPath(path);
@@ -472,7 +609,8 @@ static int run(
         std::vector<std::string> programArguments;
 
         for (
-            std::size_t i = static_cast<std::size_t>(argIndex);
+            std::size_t i =
+                static_cast<std::size_t>(argIndex);
             i < commandArguments.size();
             ++i
         ) {

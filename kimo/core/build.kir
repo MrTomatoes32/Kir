@@ -3,6 +3,8 @@ pkg kimo.core
 imp "kir/io/println"
 imp "kir/os/file"
 imp "kir/lang/string"
+imp "kir/lang/types"
+imp "kir/util/zip"
 imp "kimo/core/manifest"
 imp "kimo/core/process"
 
@@ -17,7 +19,13 @@ pub fun checkProject() {
     arguments[0] = "-check"
     arguments[1] = manifest.entry
 
-    println("Checking " + manifest.name + " " + manifest.version + "...")
+    println(
+        "Checking " +
+        manifest.name +
+        " " +
+        manifest.version +
+        "..."
+    )
 
     let result: int = runCompiler(arguments)
 
@@ -34,22 +42,258 @@ pub fun buildProject(): bool {
     }
 
     let manifest: ProjectManifest = loadManifest()
+
+    let packagePath: string =
+        packageNameToPath(manifest.packageName)
+
+    let sourcePackagePath: string = packagePath
+
+    let compiledPackagePath: string =
+        fileJoinPath("build/compiled", packagePath)
+
+    let stagingPath: string = "build/package"
+
+    let stagingPackagePath: string =
+        fileJoinPath(stagingPath, packagePath)
+
+    let metadataDirectory: string =
+        fileJoinPath(stagingPath, "metadata")
+
+    let resourceDirectory: string =
+        fileJoinPath(stagingPath, "res")
+
+    let archiveDirectory: string = "build/kap"
+    let archiveExtension: string = ".kap"
+
+    if manifest.type == "Library" {
+        archiveDirectory = "build/kl"
+        archiveExtension = ".kl"
+    }
+
+    let archivePath: string =
+        fileJoinPath(
+            archiveDirectory,
+            manifest.name + archiveExtension
+        )
+
+    println("")
+    println("Kimo build")
+    println("Project: " + manifest.name)
+    println("Type: " + manifest.type)
+    println("Package: " + manifest.packageName)
+    println("Entry: " + manifest.entry)
+    println("")
+
+    println("[1/7] Preparing build directories...")
+
+    if !fileCreateDirectories("build/compiled") {
+        println(
+            "kimo: could not create build/compiled: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    if fileExists(compiledPackagePath) {
+        if !fileDeleteRecursively(compiledPackagePath) {
+            println(
+                "kimo: could not clean compiled package directory: " +
+                fileLastError()
+            )
+            return false
+        }
+    }
+
+    if fileExists(stagingPath) {
+        if !fileDeleteRecursively(stagingPath) {
+            println(
+                "kimo: could not clean staging directory: " +
+                fileLastError()
+            )
+            return false
+        }
+    }
+
+    if !fileCreateDirectories(compiledPackagePath) {
+        println(
+            "kimo: could not create compiled package directory: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    println("[2/7] Removing stale package bytecode...")
+
+    if fileIsDirectory(sourcePackagePath) {
+        if !deleteBytecodeFiles(sourcePackagePath) {
+            println("kimo: could not remove old package bytecode")
+            return false
+        }
+    }
+
+    println("[3/7] Compiling Kir sources...")
+
     let arguments: string[] = new string[2]
 
     arguments[0] = "-c"
     arguments[1] = manifest.entry
 
-    println("Building " + manifest.name + " " + manifest.version + "...")
+    let compileResult: int = runCompiler(arguments)
 
-    let result: int = runCompiler(arguments)
-
-    if result == 0 {
-        println("Build completed successfully.")
-        return true
+    if compileResult != 0 {
+        println("kimo: compilation failed")
+        return false
     }
 
-    println("Build failed. See the compiler diagnostics above.")
-    return false
+    println("[4/7] Moving compiled bytecode...")
+
+    if !fileIsDirectory(sourcePackagePath) {
+        println(
+            "kimo: compiler did not create package directory: " +
+            sourcePackagePath
+        )
+        return false
+    }
+
+    let movedCount: int =
+        moveBytecodeFiles(
+            sourcePackagePath,
+            compiledPackagePath
+        )
+
+    if movedCount < 0 {
+        println("kimo: failed to move compiled bytecode")
+        return false
+    }
+
+    if movedCount == 0 {
+        println(
+            "kimo: no .bkir files were generated for package " +
+            manifest.packageName
+        )
+        return false
+    }
+
+    println(
+        "Moved " +
+        intToString(movedCount) +
+        " bytecode file(s)."
+    )
+
+    println("[5/7] Preparing archive contents...")
+
+    if !fileCreateDirectories(metadataDirectory) {
+        println(
+            "kimo: could not create metadata directory: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    if !fileCreateDirectories(resourceDirectory) {
+        println(
+            "kimo: could not create res directory: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    if !fileCreateDirectories(stagingPackagePath) {
+        println(
+            "kimo: could not create package staging directory: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    if !copyDirectoryContents(
+        compiledPackagePath,
+        stagingPackagePath
+    ) {
+        println("kimo: could not copy compiled package into archive")
+        return false
+    }
+
+    if fileIsDirectory("res") {
+        if !copyDirectoryContents("res", resourceDirectory) {
+            println("kimo: could not copy project resources")
+            return false
+        }
+    }
+
+    if !writeArchiveManifest(manifest, stagingPath) {
+        return false
+    }
+
+    println("[6/7] Creating archive...")
+
+    if !fileCreateDirectories(archiveDirectory) {
+        println(
+            "kimo: could not create archive directory: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    if fileExists(archivePath) {
+        if !fileDelete(archivePath) {
+            println(
+                "kimo: could not remove previous archive: " +
+                fileLastError()
+            )
+            return false
+        }
+    }
+
+    if !createFromDirectory(stagingPath, archivePath) {
+        println(
+            "kimo: ZIP creation failed: " +
+            zipLastError()
+        )
+        return false
+    }
+
+    println("[7/7] Verifying archive...")
+
+    if !isValid(archivePath) {
+        println(
+            "kimo: generated archive is invalid: " +
+            zipLastError()
+        )
+        return false
+    }
+
+    let metadataEntry: string = "metadata/manifest.toml"
+
+    if !zipContains(archivePath, metadataEntry) {
+        println(
+            "kimo: archive is missing " +
+            metadataEntry
+        )
+        return false
+    }
+
+    if manifest.type == "Application" {
+        let expectedEntry: string =
+            packagePath + "/" +
+            fileStem(manifest.entry) +
+            ".bkir"
+
+        if !zipContains(archivePath, expectedEntry) {
+            println(
+                "kimo: archive is missing application entry: " +
+                expectedEntry
+            )
+            return false
+        }
+    }
+
+    println("")
+    println("Build completed successfully.")
+    println("Compiled files: " + compiledPackagePath)
+    println("Archive: " + archivePath)
+
+    return true
 }
 
 pub fun runProject(commandArguments: string[]) {
@@ -58,36 +302,53 @@ pub fun runProject(commandArguments: string[]) {
     }
 
     let manifest: ProjectManifest = loadManifest()
-    let bytecodePath: string = manifest.entry
 
-    let extensionIndex: int = stringLength(bytecodePath)
-
-    if extensionIndex < 4 {
-        println("kimo: invalid entry source path")
+    if manifest.type != "Application" {
+        println("kimo: only Application projects can be executed")
         return
     }
 
-    bytecodePath = stringSubstring(bytecodePath, 0, extensionIndex - 4) + ".bkir"
+    let packagePath: string =
+        packageNameToPath(manifest.packageName)
+
+    let entryName: string =
+        fileStem(manifest.entry)
+
+    let bytecodePath: string =
+        fileJoinPath(
+            fileJoinPath("build/compiled", packagePath),
+            entryName + ".bkir"
+        )
 
     if !fileExists(bytecodePath) {
-        println("kimo: compiler did not produce expected bytecode: " + bytecodePath)
+        println(
+            "kimo: compiled entry was not found: " +
+            bytecodePath
+        )
         return
     }
 
-    let separator: int = findSeparator(commandArguments)
+    let separator: int =
+        findSeparator(commandArguments)
+
     let extraCount: int = 0
 
     if separator >= 0 {
-        extraCount = commandArguments.length - separator - 1
+        extraCount =
+            commandArguments.length - separator - 1
     }
 
-    let arguments: string[] = new string[1 + extraCount]
+    let arguments: string[] =
+        new string[1 + extraCount]
+
     arguments[0] = bytecodePath
 
     let i: int = 0
 
     while i < extraCount {
-        arguments[i + 1] = commandArguments[separator + i + 1]
+        arguments[i + 1] =
+            commandArguments[separator + i + 1]
+
         i += 1
     }
 
@@ -107,21 +368,27 @@ pub fun testProject() {
     }
 
     let arguments: string[] = new string[2]
+
     arguments[0] = "-c"
     arguments[1] = testEntry
 
     println("Building tests...")
+
     let compileResult: int = runCompiler(arguments)
 
     if compileResult != 0 {
-        println("Test compilation failed. See the compiler diagnostics above.")
+        println(
+            "Test compilation failed. See the compiler diagnostics above."
+        )
         return
     }
 
     let runArguments: string[] = new string[1]
+
     runArguments[0] = "tests/main.bkir"
 
     println("Running tests...")
+
     let runResult: int = runVm(runArguments)
 
     if runResult == 0 {
@@ -129,6 +396,288 @@ pub fun testProject() {
     } else {
         println("Tests failed.")
     }
+}
+
+fun packageNameToPath(packageName: string): string {
+    let result: string = ""
+    let length: int = stringLength(packageName)
+    let i: int = 0
+
+    while i < length {
+        let character: string =
+            stringSubstring(packageName, i, 1)
+
+        if character == "." {
+            result = result + "/"
+        } else {
+            result = result + character
+        }
+
+        i += 1
+    }
+
+    return result
+}
+
+fun deleteBytecodeFiles(path: string): bool {
+    let iterator: DirectoryIterator =
+        new DirectoryIterator(path)
+
+    if !iterator.isOpen() {
+        return false
+    }
+
+    let names: string[] = new string[0]
+
+    while iterator.next() {
+        let name: string = iterator.name()
+
+        if name != "." && name != ".." {
+            names = appendString(names, name)
+        }
+    }
+
+    iterator.close()
+
+    let i: int = 0
+
+    while i < names.length {
+        let name: string = names[i]
+        let child: string = fileJoinPath(path, name)
+
+        if fileIsDirectory(child) {
+            if !deleteBytecodeFiles(child) {
+                return false
+            }
+        } else if (
+            fileIsFile(child) &&
+            stringEndsWith(name, ".bkir")
+        ) {
+            if !fileDelete(child) {
+                println(
+                    "kimo: could not remove " +
+                    child +
+                    ": " +
+                    fileLastError()
+                )
+                return false
+            }
+        }
+
+        i += 1
+    }
+
+    return true
+}
+
+fun moveBytecodeFiles(
+    source: string,
+    destination: string
+): int {
+    let iterator: DirectoryIterator =
+        new DirectoryIterator(source)
+
+    if !iterator.isOpen() {
+        return -1
+    }
+
+    let names: string[] = new string[0]
+
+    while iterator.next() {
+        let name: string = iterator.name()
+
+        if name != "." && name != ".." {
+            names = appendString(names, name)
+        }
+    }
+
+    iterator.close()
+
+    if !fileCreateDirectories(destination) {
+        return -1
+    }
+
+    let moved: int = 0
+    let i: int = 0
+
+    while i < names.length {
+        let name: string = names[i]
+
+        let sourcePath: string =
+            fileJoinPath(source, name)
+
+        let destinationPath: string =
+            fileJoinPath(destination, name)
+
+        if fileIsDirectory(sourcePath) {
+            let nestedMoved: int =
+                moveBytecodeFiles(
+                    sourcePath,
+                    destinationPath
+                )
+
+            if nestedMoved < 0 {
+                return -1
+            }
+
+            moved += nestedMoved
+        } else if (
+            fileIsFile(sourcePath) &&
+            stringEndsWith(name, ".bkir")
+        ) {
+            if fileExists(destinationPath) {
+                if !fileDelete(destinationPath) {
+                    return -1
+                }
+            }
+
+            if !fileMove(sourcePath, destinationPath) {
+                println(
+                    "kimo: could not move " +
+                    sourcePath +
+                    ": " +
+                    fileLastError()
+                )
+                return -1
+            }
+
+            moved += 1
+        }
+
+        i += 1
+    }
+
+    return moved
+}
+
+fun copyDirectoryContents(
+    source: string,
+    destination: string
+): bool {
+    let iterator: DirectoryIterator =
+        new DirectoryIterator(source)
+
+    if !iterator.isOpen() {
+        println(
+            "kimo: could not open directory: " +
+            source
+        )
+        return false
+    }
+
+    let names: string[] = new string[0]
+
+    while iterator.next() {
+        let name: string = iterator.name()
+
+        if name != "." && name != ".." {
+            names = appendString(names, name)
+        }
+    }
+
+    iterator.close()
+
+    if !fileCreateDirectories(destination) {
+        return false
+    }
+
+    let i: int = 0
+
+    while i < names.length {
+        let name: string = names[i]
+
+        let sourcePath: string =
+            fileJoinPath(source, name)
+
+        let destinationPath: string =
+            fileJoinPath(destination, name)
+
+        if fileIsDirectory(sourcePath) {
+            if !copyDirectoryContents(
+                sourcePath,
+                destinationPath
+            ) {
+                return false
+            }
+        } else if fileIsFile(sourcePath) {
+            if !fileCopy(sourcePath, destinationPath) {
+                println(
+                    "kimo: could not copy " +
+                    sourcePath +
+                    ": " +
+                    fileLastError()
+                )
+                return false
+            }
+        }
+
+        i += 1
+    }
+
+    return true
+}
+
+fun appendString(
+    values: string[],
+    value: string
+): string[] {
+    let result: string[] =
+        new string[values.length + 1]
+
+    let i: int = 0
+
+    while i < values.length {
+        result[i] = values[i]
+        i += 1
+    }
+
+    result[values.length] = value
+
+    return result
+}
+
+fun writeArchiveManifest(
+    manifest: ProjectManifest,
+    stagingPath: string
+): bool {
+    let metadataPath: string =
+        fileJoinPath(
+            fileJoinPath(stagingPath, "metadata"),
+            "manifest.toml"
+        )
+
+    let packagePath: string =
+        packageNameToPath(manifest.packageName)
+
+    let content: string =
+        "[metadata]\n" +
+        "package = \"" +
+        manifest.packageName +
+        "\"\n"
+
+    if manifest.type == "Application" {
+        let entryName: string =
+            fileStem(manifest.entry)
+
+        let entryPath: string =
+            packagePath + "/" + entryName
+
+        content =
+            content +
+            "entry = \"" +
+            entryPath +
+            "\"\n"
+    }
+
+    if !fileWriteText(metadataPath, content) {
+        println(
+            "kimo: could not write archive manifest: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    return true
 }
 
 fun findSeparator(arguments: string[]): int {

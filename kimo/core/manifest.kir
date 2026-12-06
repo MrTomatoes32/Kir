@@ -2,17 +2,28 @@ pkg kimo.core
 
 imp "kir/io/println"
 imp "kir/os/file"
+imp "kir/lang/string"
 imp "kir/toml/toml"
 imp "kir/toml/tomlvalue"
 imp "kir/util/exception"
 
 pub class ProjectManifest {
+    pub let type: string
     pub let name: string
+    pub let packageName: string
     pub let version: string
     pub let entry: string
 
-    pub ProjectManifest(name: string, version: string, entry: string) {
+    pub ProjectManifest(
+        type: string,
+        name: string,
+        packageName: string,
+        version: string,
+        entry: string
+    ) {
+        this.type = type
         this.name = name
+        this.packageName = packageName
         this.version = version
         this.entry = entry
     }
@@ -20,42 +31,72 @@ pub class ProjectManifest {
 
 pub fun loadManifest(): ProjectManifest {
     if !fileExists("manifest.toml") {
-        throw new RuntimeException("manifest.toml was not found in the current directory")
+        throw new RuntimeException(
+            "manifest.toml was not found in the current directory"
+        )
     }
 
     let root: TomlValue = parseFile("manifest.toml")
 
     if !root.isTable() {
-        throw new RuntimeException("manifest.toml must contain a TOML table")
+        throw new RuntimeException(
+            "manifest.toml must contain a TOML table"
+        )
     }
 
     if !root.containsKey("package") {
-        throw new RuntimeException("manifest.toml is missing [package]")
+        throw new RuntimeException(
+            "manifest.toml is missing [package]"
+        )
     }
 
     let packageTable: TomlValue = root.get("package")
 
     if !packageTable.isTable() {
-        throw new RuntimeException("[package] must be a table")
+        throw new RuntimeException(
+            "[package] must be a table"
+        )
+    }
+
+    if !packageTable.containsKey("type") {
+        throw new RuntimeException(
+            "[package] is missing 'type'"
+        )
     }
 
     if !packageTable.containsKey("name") {
-        throw new RuntimeException("[package] is missing 'name'")
+        throw new RuntimeException(
+            "[package] is missing 'name'"
+        )
+    }
+
+    if !packageTable.containsKey("package") {
+        throw new RuntimeException(
+            "[package] is missing 'package'"
+        )
     }
 
     if !packageTable.containsKey("version") {
-        throw new RuntimeException("[package] is missing 'version'")
+        throw new RuntimeException(
+            "[package] is missing 'version'"
+        )
     }
 
+    let type: string = packageTable.get("type").asString()
     let name: string = packageTable.get("name").asString()
+    let packageName: string =
+        packageTable.get("package").asString()
     let version: string = packageTable.get("version").asString()
+
     let entry: string = "src/main.kir"
 
     if root.containsKey("build") {
         let buildTable: TomlValue = root.get("build")
 
         if !buildTable.isTable() {
-            throw new RuntimeException("[build] must be a table")
+            throw new RuntimeException(
+                "[build] must be a table"
+            )
         }
 
         if buildTable.containsKey("entry") {
@@ -63,32 +104,139 @@ pub fun loadManifest(): ProjectManifest {
         }
     }
 
-    if name == "" {
-        throw new RuntimeException("[package].name cannot be empty")
+    if type != "Application" && type != "Library" {
+        throw new RuntimeException(
+            "[package].type must be 'Application' or 'Library'"
+        )
+    }
+
+    if name == "" || stringTrim(name) != name {
+        throw new RuntimeException(
+            "[package].name cannot be empty or contain surrounding whitespace"
+        )
+    }
+
+    if packageName == "" {
+        throw new RuntimeException(
+            "[package].package cannot be empty"
+        )
     }
 
     if version == "" {
-        throw new RuntimeException("[package].version cannot be empty")
+        throw new RuntimeException(
+            "[package].version cannot be empty"
+        )
     }
 
     if entry == "" {
-        throw new RuntimeException("[build].entry cannot be empty")
+        throw new RuntimeException(
+            "[build].entry cannot be empty"
+        )
     }
 
-    return new ProjectManifest(name, version, entry)
+    if !isValidPackageName(packageName) {
+        throw new RuntimeException(
+            "[package].package contains an invalid package path"
+        )
+    }
+
+    if !isValidProjectName(name) {
+        throw new RuntimeException(
+            "[package].name cannot contain path separators"
+        )
+    }
+
+    if !stringEndsWith(entry, ".kir") {
+        throw new RuntimeException(
+            "[build].entry must point to a .kir source file"
+        )
+    }
+
+    return new ProjectManifest(
+        type,
+        name,
+        packageName,
+        version,
+        entry
+    )
 }
 
 pub fun validateProject(): bool {
     let manifest: ProjectManifest = loadManifest()
 
     if !fileExists(manifest.entry) {
-        println("kimo: entry source does not exist: " + manifest.entry)
+        println(
+            "kimo: entry source does not exist: " +
+            manifest.entry
+        )
         return false
     }
 
     if !fileIsFile(manifest.entry) {
-        println("kimo: entry path is not a file: " + manifest.entry)
+        println(
+            "kimo: entry path is not a file: " +
+            manifest.entry
+        )
         return false
+    }
+
+    return true
+}
+
+pub fun isValidPackageName(value: string): bool {
+    if value == "" || stringTrim(value) != value {
+        return false
+    }
+
+    let length: int = stringLength(value)
+    let segmentLength: int = 0
+    let i: int = 0
+
+    while i < length {
+        let character: string =
+            stringSubstring(value, i, 1)
+
+        if (
+            character == "/" ||
+            character == "\\" ||
+            character == ":"
+        ) {
+            return false
+        }
+
+        if character == "." {
+            if segmentLength == 0 {
+                return false
+            }
+
+            segmentLength = 0
+        } else {
+            segmentLength += 1
+        }
+
+        i += 1
+    }
+
+    return segmentLength > 0
+}
+
+fun isValidProjectName(value: string): bool {
+    let length: int = stringLength(value)
+    let i: int = 0
+
+    while i < length {
+        let character: string =
+            stringSubstring(value, i, i + 1)
+
+        if (
+            character == "/" ||
+            character == "\\" ||
+            character == ":"
+        ) {
+            return false
+        }
+
+        i += 1
     }
 
     return true

@@ -11,7 +11,10 @@ pub fun initializeProject() {
     }
 
     if !fileCreateDirectories("src") {
-        println("kimo: could not create src directory: " + fileLastError())
+        println(
+            "kimo: could not create src directory: " +
+            fileLastError()
+        )
         return
     }
 
@@ -29,12 +32,20 @@ pub fun createProject(path: string) {
     }
 
     if fileExists(path) {
-        println("kimo: destination already exists: " + path)
+        println(
+            "kimo: destination already exists: " +
+            path
+        )
         return
     }
 
-    if !fileCreateDirectories(fileJoinPath(path, "src")) {
-        println("kimo: could not create project directory: " + fileLastError())
+    if !fileCreateDirectories(
+        fileJoinPath(path, "src")
+    ) {
+        println(
+            "kimo: could not create project directory: " +
+            fileLastError()
+        )
         return
     }
 
@@ -52,30 +63,48 @@ fun writeProjectFiles(name: string): bool {
     return writeProjectFilesAt(".", name)
 }
 
-fun writeProjectFilesAt(path: string, name: string): bool {
-    let manifestPath: string = fileJoinPath(path, "manifest.toml")
-    let sourcePath: string = fileJoinPath(fileJoinPath(path, "src"), "main.kir")
+fun writeProjectFilesAt(
+    path: string,
+    name: string
+): bool {
+    let manifestPath: string =
+        fileJoinPath(path, "manifest.toml")
+
+    let sourcePath: string =
+        fileJoinPath(
+            fileJoinPath(path, "src"),
+            "main.kir"
+        )
 
     let manifest: string =
         "[package]\n" +
+        "type = \"Application\"\n" +
         "name = \"" + name + "\"\n" +
+        "package = \"com.example\"\n" +
         "version = \"0.1.0\"\n\n" +
         "[build]\n" +
         "entry = \"src/main.kir\"\n"
 
     let source: string =
+        "pkg com.example\n\n" +
         "imp \"kir/io/println\"\n\n" +
         "fun main() {\n" +
         "    println(\"Hello from " + name + "!\")\n" +
         "}\n"
 
     if !fileWriteText(manifestPath, manifest) {
-        println("kimo: could not write manifest.toml: " + fileLastError())
+        println(
+            "kimo: could not write manifest.toml: " +
+            fileLastError()
+        )
         return false
     }
 
     if !fileWriteText(sourcePath, source) {
-        println("kimo: could not write src/main.kir: " + fileLastError())
+        println(
+            "kimo: could not write src/main.kir: " +
+            fileLastError()
+        )
         return false
     }
 
