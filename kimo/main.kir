@@ -1,7 +1,8 @@
 pkg kimo
 
 imp "kir/io/println"
+imp "kimo/core/%{*}"
 
-fun main() {
-    println("kimo test")
+fun main(args: string[]) {
+    execute(args)
 }

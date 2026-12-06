@@ -1,0 +1,22 @@
+pkg kimo.core
+
+imp "kir/os/file"
+imp "kir/lang/string"
+
+pub fun manifestPath(): string {
+    return fileAbsolutePath("manifest.toml")
+}
+
+pub fun defaultEntryPath(): string {
+    return "src/main.kir"
+}
+
+pub fun bytecodePath(sourcePath: string): string {
+    let length: int = stringLength(sourcePath)
+
+    if length < 4 {
+        return ""
+    }
+
+    return stringSubstring(sourcePath, 0, length - 4) + ".bkir"
+}

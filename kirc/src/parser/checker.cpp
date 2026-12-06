@@ -1340,8 +1340,8 @@ void TypeChecker::collectFunctions(
             overloads
         ) {
             if (
-                existing.location.packageName !=
-                location.packageName
+                existing.location.moduleName !=
+                location.moduleName
             ) {
                 continue;
             }
@@ -1371,17 +1371,17 @@ void TypeChecker::collectFunctions(
             }
 
             throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "Duplicate function signature: " +
-                signatureName(
-                    function->name,
-                    types
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Duplicate function signature: " +
+                    signatureName(
+                        function->name,
+                        types
+                    )
                 )
-            )
-        );
+            );
         }
 
         overloads.push_back(
@@ -9930,6 +9930,16 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             !moduleName.empty() &&
             info.location.moduleName !=
                 moduleName
+        ) {
+            continue;
+        }
+
+        if (
+            moduleName.empty() &&
+            info.location.moduleName != currentModuleName &&
+            !currentImports.contains(
+                info.location.moduleName
+            )
         ) {
             continue;
         }

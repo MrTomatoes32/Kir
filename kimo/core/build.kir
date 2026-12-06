@@ -1,0 +1,146 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kir/os/file"
+imp "kir/lang/string"
+imp "kimo/core/manifest"
+imp "kimo/core/process"
+
+pub fun checkProject() {
+    if !validateProject() {
+        return
+    }
+
+    let manifest: ProjectManifest = loadManifest()
+    let arguments: string[] = new string[2]
+
+    arguments[0] = "-check"
+    arguments[1] = manifest.entry
+
+    println("Checking " + manifest.name + " " + manifest.version + "...")
+
+    let result: int = runCompiler(arguments)
+
+    if result == 0 {
+        println("Check completed successfully.")
+    } else {
+        println("Check failed. See the compiler diagnostics above.")
+    }
+}
+
+pub fun buildProject(): bool {
+    if !validateProject() {
+        return false
+    }
+
+    let manifest: ProjectManifest = loadManifest()
+    let arguments: string[] = new string[2]
+
+    arguments[0] = "-c"
+    arguments[1] = manifest.entry
+
+    println("Building " + manifest.name + " " + manifest.version + "...")
+
+    let result: int = runCompiler(arguments)
+
+    if result == 0 {
+        println("Build completed successfully.")
+        return true
+    }
+
+    println("Build failed. See the compiler diagnostics above.")
+    return false
+}
+
+pub fun runProject(commandArguments: string[]) {
+    if !buildProject() {
+        return
+    }
+
+    let manifest: ProjectManifest = loadManifest()
+    let bytecodePath: string = manifest.entry
+
+    let extensionIndex: int = stringLength(bytecodePath)
+
+    if extensionIndex < 4 {
+        println("kimo: invalid entry source path")
+        return
+    }
+
+    bytecodePath = stringSubstring(bytecodePath, 0, extensionIndex - 4) + ".bkir"
+
+    if !fileExists(bytecodePath) {
+        println("kimo: compiler did not produce expected bytecode: " + bytecodePath)
+        return
+    }
+
+    let separator: int = findSeparator(commandArguments)
+    let extraCount: int = 0
+
+    if separator >= 0 {
+        extraCount = commandArguments.length - separator - 1
+    }
+
+    let arguments: string[] = new string[1 + extraCount]
+    arguments[0] = bytecodePath
+
+    let i: int = 0
+
+    while i < extraCount {
+        arguments[i + 1] = commandArguments[separator + i + 1]
+        i += 1
+    }
+
+    let result: int = runVm(arguments)
+
+    if result != 0 {
+        println("Program exited with an error.")
+    }
+}
+
+pub fun testProject() {
+    let testEntry: string = "tests/main.kir"
+
+    if !fileExists(testEntry) {
+        println("kimo: tests/main.kir was not found")
+        return
+    }
+
+    let arguments: string[] = new string[2]
+    arguments[0] = "-c"
+    arguments[1] = testEntry
+
+    println("Building tests...")
+    let compileResult: int = runCompiler(arguments)
+
+    if compileResult != 0 {
+        println("Test compilation failed. See the compiler diagnostics above.")
+        return
+    }
+
+    let runArguments: string[] = new string[1]
+    runArguments[0] = "tests/main.bkir"
+
+    println("Running tests...")
+    let runResult: int = runVm(runArguments)
+
+    if runResult == 0 {
+        println("Tests completed successfully.")
+    } else {
+        println("Tests failed.")
+    }
+}
+
+fun findSeparator(arguments: string[]): int {
+    let i: int = 1
+
+    while i < arguments.length {
+        if arguments[i] == "--" {
+            return i
+        }
+
+        i += 1
+    }
+
+    return -1
+}

@@ -962,7 +962,8 @@ private:
 
     void registerFunction(
         const FunctionDeclaration& function,
-        std::uint16_t index
+        std::uint16_t index,
+        const std::string& moduleName
     );
 
     void registerMethod(

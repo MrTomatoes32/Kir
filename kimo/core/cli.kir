@@ -1,0 +1,25 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kimo/core/commands"
+
+pub fun execute(args: string[]) {
+    if args.length == 0 {
+        printHelp()
+        return
+    }
+
+    let command: string = args[0]
+
+    if command == "--help" || command == "-h" || command == "help" {
+        printHelp()
+        return
+    }
+
+    if command == "--version" || command == "-v" {
+        println("Kimo 0.1.0")
+        return
+    }
+
+    dispatch(args)
+}

@@ -1,0 +1,19 @@
+pkg kimo.core
+
+imp "kir/os/file"
+
+pub fun hasManifest(): bool {
+    return fileExists("manifest.toml") && fileIsFile("manifest.toml")
+}
+
+pub fun hasSourceDirectory(): bool {
+    return fileIsDirectory("src")
+}
+
+pub fun hasTestDirectory(): bool {
+    return fileIsDirectory("tests")
+}
+
+pub fun isKimoProject(): bool {
+    return hasManifest() && hasSourceDirectory()
+}

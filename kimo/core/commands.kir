@@ -1,0 +1,109 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kimo/core/build"
+imp "kimo/core/clean"
+imp "kimo/core/create"
+imp "kimo/core/tree"
+imp "kimo/core/manifest"
+imp "kimo/core/process"
+
+pub fun dispatch(args: string[]) {
+    let command: string = args[0]
+
+    if command == "init" {
+        initializeProject()
+        return
+    }
+
+    if command == "new" {
+        if args.length < 2 {
+            println("kimo: 'new' requires a project directory name")
+            return
+        }
+
+        createProject(args[1])
+        return
+    }
+
+    if command == "check" {
+        checkProject()
+        return
+    }
+
+    if command == "build" {
+        buildProject()
+        return
+    }
+
+    if command == "run" {
+        runProject(args)
+        return
+    }
+
+    if command == "test" {
+        testProject()
+        return
+    }
+
+    if command == "clean" {
+        cleanProject()
+        return
+    }
+
+    if command == "tree" {
+        showProjectTree()
+        return
+    }
+
+    if command == "doctor" {
+        doctor()
+        return
+    }
+
+    println("kimo: unknown command '" + command + "'")
+    println("Use 'kimo --help' to see available commands.")
+}
+
+pub fun printHelp() {
+    println("Kimo 0.1.0")
+    println("")
+    println("Kir project manager and build tool")
+    println("")
+    println("Usage:")
+    println("  kimo <command> [arguments]")
+    println("")
+    println("Commands:")
+    println("  new <path>   Create a new Kir project")
+    println("  init         Initialize a project in the current directory")
+    println("  check        Type-check the configured entry module")
+    println("  build        Compile the configured entry module")
+    println("  run [--]     Build and run the project")
+    println("  test         Build and run tests/main.kir")
+    println("  clean        Remove generated .bkir files")
+    println("  tree         Display the project source tree")
+    println("  doctor       Check required Kir tools")
+    println("")
+    println("Project configuration:")
+    println("  manifest.toml")
+    println("  [package]")
+    println("  name = \"example\"")
+    println("  version = \"0.1.0\"")
+    println("")
+    println("  [build]")
+    println("  entry = \"src/main.kir\"")
+    println("")
+    println("Run Kimo from the project directory.")
+}
+
+fun doctor() {
+    let compilerCode: int = runCompilerVersion()
+    let vmCode: int = runVmVersion()
+
+    if compilerCode == 0 && vmCode == 0 {
+        println("Kimo: kirc and kvm are available.")
+    } else {
+        println("Kimo: one or more Kir tools could not be started.")
+        println("Make sure kirc and kvm are available in PATH.")
+    }
+}

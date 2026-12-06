@@ -1,0 +1,41 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kir/os/file"
+
+pub fun showProjectTree() {
+    println(".")
+    showDirectory(".", 1)
+}
+
+fun showDirectory(path: string, depth: int) {
+    let iterator: DirectoryIterator = new DirectoryIterator(path)
+
+    if !iterator.isOpen() {
+        return
+    }
+
+    while iterator.next() {
+        let name: string = iterator.name()
+
+        if name == "." || name == ".." || name == "build" {
+            continue
+        }
+
+        let prefix: string = ""
+        let i: int = 0
+
+        while i < depth {
+            prefix = prefix + "  "
+            i += 1
+        }
+
+        println(prefix + name)
+
+        if iterator.isDirectory() {
+            showDirectory(fileJoinPath(path, name), depth + 1)
+        }
+    }
+
+    iterator.close()
+}

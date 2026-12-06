@@ -1,0 +1,17 @@
+pkg kimo.core
+
+imp "kir/lang/string"
+
+pub fun isBlank(value: string): bool {
+    return stringLength(stringTrim(value)) == 0
+}
+
+pub fun replaceExtension(path: string, extension: string): string {
+    let length: int = stringLength(path)
+
+    if length < 4 {
+        return path + extension
+    }
+
+    return stringSubstring(path, 0, length - 4) + extension
+}

@@ -1,0 +1,43 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kir/os/file"
+imp "kir/lang/string"
+
+pub fun cleanProject() {
+    cleanDirectory(".")
+    println("Generated .bkir files were removed.")
+}
+
+fun cleanDirectory(path: string): int {
+    let iterator: DirectoryIterator = new DirectoryIterator(path)
+
+    if !iterator.isOpen() {
+        return 0
+    }
+
+    let removed: int = 0
+
+    while iterator.next() {
+        let name: string = iterator.name()
+
+        if name == "." || name == ".." {
+            continue
+        }
+
+        let child: string = fileJoinPath(path, name)
+
+        if iterator.isDirectory() {
+            removed += cleanDirectory(child)
+        } else if iterator.isFile() && stringEndsWith(name, ".bkir") {
+            if fileDelete(child) {
+                removed += 1
+            } else {
+                println("kimo: could not remove " + child + ": " + fileLastError())
+            }
+        }
+    }
+
+    iterator.close()
+    return removed
+}

@@ -1,0 +1,50 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kir/os/system"
+
+pub fun runCompiler(arguments: string[]): int {
+    let result: int = runProcess("kirc", arguments)
+
+    let output: string = lastProcessStdout()
+    let errors: string = lastProcessStderr()
+
+    if output != "" {
+        println(output)
+    }
+
+    if errors != "" {
+        println(errors)
+    }
+
+    return result
+}
+
+pub fun runVm(arguments: string[]): int {
+    let result: int = runProcess("kvm", arguments)
+
+    let output: string = lastProcessStdout()
+    let errors: string = lastProcessStderr()
+
+    if output != "" {
+        println(output)
+    }
+
+    if errors != "" {
+        println(errors)
+    }
+
+    return result
+}
+
+pub fun runCompilerVersion(): int {
+    let arguments: string[] = new string[1]
+    arguments[0] = "-v"
+    return runCompiler(arguments)
+}
+
+pub fun runVmVersion(): int {
+    let arguments: string[] = new string[1]
+    arguments[0] = "-v"
+    return runVm(arguments)
+}

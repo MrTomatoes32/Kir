@@ -1043,7 +1043,8 @@ Bytecode BytecodeGenerator::generate(
 
                     registerFunction(
                         function,
-                        index
+                        index,
+                        moduleName
                     );
 
                     FunctionInfo info;
@@ -6109,7 +6110,49 @@ BytecodeGenerator::resolveFunction(
             entry.second;
 
         if (
+            function == nullptr ||
             function->name != name
+        ) {
+            continue;
+        }
+
+        const auto locationIt =
+            functionLocations.find(
+                function
+            );
+
+        if (
+            locationIt == functionLocations.end()
+        ) {
+            continue;
+        }
+
+        const DeclarationLocation& location =
+            locationIt->second;
+
+        const bool isCurrentModule =
+            location.moduleName ==
+            currentModuleName;
+
+        const bool isImportedModule =
+            currentImports.contains(
+                location.moduleName
+            );
+
+        if (
+            !isCurrentModule &&
+            !isImportedModule
+        ) {
+            continue;
+        }
+
+        if (
+            !canAccess(
+                function->visibility,
+                location.packageName,
+                location.moduleName,
+                nullptr
+            )
         ) {
             continue;
         }
@@ -6159,7 +6202,7 @@ BytecodeGenerator::resolveFunction(
                 target.valueType ==
                     ValueType::Object &&
                 !target.isGenericParameter &&
-                target.className.size() > 0
+                !target.className.empty()
             ) {
                 for (
                     std::size_t genericIndex = 0;
@@ -6256,13 +6299,20 @@ BytecodeGenerator::resolveFunction(
             continue;
         }
 
-        if (score < bestScore) {
-            selected = function;
-            bestScore = score;
+        if (
+            score < bestScore
+        ) {
+            selected =
+                function;
+
+            bestScore =
+                score;
         }
-        else if (score == bestScore) {
+        else if (
+            score == bestScore
+        ) {
             BytecodeError::error(
-            DiagnosticKind::AmbiguousOverload,
+                DiagnosticKind::AmbiguousOverload,
                 "Ambiguous call to overloaded function '" +
                 name +
                 "'"
@@ -6270,7 +6320,9 @@ BytecodeGenerator::resolveFunction(
         }
     }
 
-    if (selected == nullptr) {
+    if (
+        selected == nullptr
+    ) {
         BytecodeError::error(
             DiagnosticKind::NoMatchingOverload,
             "No matching overload for function '" +
@@ -7581,7 +7633,8 @@ std::uint16_t BytecodeGenerator::registerEnum(
 
 void BytecodeGenerator::registerFunction(
     const FunctionDeclaration& function,
-    std::uint16_t index
+    std::uint16_t index,
+    const std::string& moduleName
 ) {
     std::vector<Type> parameterTypes;
 
@@ -7598,11 +7651,16 @@ void BytecodeGenerator::registerFunction(
         );
     }
 
-    const std::string key =
+    const std::string signature =
         functionKey(
             function.name,
             parameterTypes
         );
+
+    const std::string key =
+        moduleName.empty()
+            ? signature
+            : moduleName + "::" + signature;
 
     if (
         functions.contains(
@@ -7616,7 +7674,9 @@ void BytecodeGenerator::registerFunction(
                 function.name,
                 parameterTypes
             ) +
-            "' already declared"
+            "' already declared in module '" +
+            moduleName +
+            "'"
         );
     }
 
@@ -7863,7 +7923,7 @@ std::uint16_t BytecodeGenerator::specializeFunction(
             it == functionIndices.end()
         ) {
             BytecodeError::error(
-            DiagnosticKind::CodegenError,
+                DiagnosticKind::CodegenError,
                 "Internal error: function not registered"
             );
         }
@@ -7871,11 +7931,26 @@ std::uint16_t BytecodeGenerator::specializeFunction(
         return it->second;
     }
 
-    const std::string key =
+    std::string key =
         specializationKey(
             function.name,
             typeArguments
         );
+
+    const auto locationIt =
+        functionLocations.find(
+            &function
+        );
+
+    if (
+        locationIt != functionLocations.end() &&
+        !locationIt->second.moduleName.empty()
+    ) {
+        key =
+            locationIt->second.moduleName +
+            "::" +
+            key;
+    }
 
     const auto existing =
         specializedFunctions.find(
@@ -7883,8 +7958,7 @@ std::uint16_t BytecodeGenerator::specializeFunction(
         );
 
     if (
-        existing !=
-        specializedFunctions.end()
+        existing != specializedFunctions.end()
     ) {
         return existing->second;
     }

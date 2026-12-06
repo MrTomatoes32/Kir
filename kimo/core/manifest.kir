@@ -1,0 +1,95 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kir/os/file"
+imp "kir/toml/toml"
+imp "kir/toml/tomlvalue"
+imp "kir/util/exception"
+
+pub class ProjectManifest {
+    pub let name: string
+    pub let version: string
+    pub let entry: string
+
+    pub ProjectManifest(name: string, version: string, entry: string) {
+        this.name = name
+        this.version = version
+        this.entry = entry
+    }
+}
+
+pub fun loadManifest(): ProjectManifest {
+    if !fileExists("manifest.toml") {
+        throw new RuntimeException("manifest.toml was not found in the current directory")
+    }
+
+    let root: TomlValue = parseFile("manifest.toml")
+
+    if !root.isTable() {
+        throw new RuntimeException("manifest.toml must contain a TOML table")
+    }
+
+    if !root.containsKey("package") {
+        throw new RuntimeException("manifest.toml is missing [package]")
+    }
+
+    let packageTable: TomlValue = root.get("package")
+
+    if !packageTable.isTable() {
+        throw new RuntimeException("[package] must be a table")
+    }
+
+    if !packageTable.containsKey("name") {
+        throw new RuntimeException("[package] is missing 'name'")
+    }
+
+    if !packageTable.containsKey("version") {
+        throw new RuntimeException("[package] is missing 'version'")
+    }
+
+    let name: string = packageTable.get("name").asString()
+    let version: string = packageTable.get("version").asString()
+    let entry: string = "src/main.kir"
+
+    if root.containsKey("build") {
+        let buildTable: TomlValue = root.get("build")
+
+        if !buildTable.isTable() {
+            throw new RuntimeException("[build] must be a table")
+        }
+
+        if buildTable.containsKey("entry") {
+            entry = buildTable.get("entry").asString()
+        }
+    }
+
+    if name == "" {
+        throw new RuntimeException("[package].name cannot be empty")
+    }
+
+    if version == "" {
+        throw new RuntimeException("[package].version cannot be empty")
+    }
+
+    if entry == "" {
+        throw new RuntimeException("[build].entry cannot be empty")
+    }
+
+    return new ProjectManifest(name, version, entry)
+}
+
+pub fun validateProject(): bool {
+    let manifest: ProjectManifest = loadManifest()
+
+    if !fileExists(manifest.entry) {
+        println("kimo: entry source does not exist: " + manifest.entry)
+        return false
+    }
+
+    if !fileIsFile(manifest.entry) {
+        println("kimo: entry path is not a file: " + manifest.entry)
+        return false
+    }
+
+    return true
+}
