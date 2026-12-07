@@ -396,9 +396,7 @@ static FunctionInfo readFunction(
         readUInt8(input);
 
     function.registerCount =
-        version >= 2
-            ? readUInt8(input)
-            : readUInt16(input);
+        readUInt16(input);
 
     const std::uint8_t isExtern =
         readUInt8(input);
@@ -415,35 +413,17 @@ static FunctionInfo readFunction(
     const std::uint8_t functionFlags =
         readUInt8(input);
 
-    if (
-        version == 1 &&
-        (functionFlags & 0xFC) != 0
-    ) {
+    if ((functionFlags & 0xFC) != 0) {
         throw std::runtime_error(
             "Invalid function flags"
-        );
-    }
-
-    if (version >= 2 && functionFlags > 1) {
-        throw std::runtime_error(
-            "Invalid variadic flag"
         );
     }
 
     function.isVariadic =
         (functionFlags & 0x01) != 0;
 
-    const std::uint8_t isAsync =
-        readUInt8(input);
-
-    if (isAsync > 1) {
-        throw std::runtime_error(
-            "Invalid async flag"
-        );
-    }
-
     function.isAsync =
-        isAsync != 0;
+        (functionFlags & 0x02) != 0;
 
     function.externLibraryPath =
         readString(input);
@@ -459,10 +439,6 @@ static FunctionInfo readFunction(
             "Function parameter type count mismatch"
         );
     }
-
-    function.parameterTypes.reserve(
-        parameterTypeCount
-    );
 
     for (
         std::uint32_t i = 0;
@@ -748,8 +724,7 @@ Bytecode readBytecode(
     ) {
         bytecode.functions.push_back(
             readFunction(
-                input,
-                version
+                input
             )
         );
     }
