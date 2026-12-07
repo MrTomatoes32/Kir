@@ -67,6 +67,12 @@ private:
         DeclarationLocation location;
     };
 
+    struct BinaryClassInfo {
+        const ::ClassInfo* declaration = nullptr;
+        const ModuleInfo* module = nullptr;
+        DeclarationLocation location;
+    };
+
     struct ConstructorInfo {
         const ConstructorDeclaration* declaration = nullptr;
         DeclarationLocation location;
@@ -111,7 +117,12 @@ private:
         std::string,
         std::vector<ClassInfo>
     > classes;
-    
+
+    std::unordered_map<
+        std::string,
+        std::vector<BinaryClassInfo>
+    > binaryClasses;
+
     std::unordered_map<
         const ClassDeclaration*,
         const ClassDeclaration*
@@ -493,6 +504,19 @@ private:
 
     const ClassDeclaration& lookupClass(
         const std::string& name
+    ) const;
+
+    const BinaryClassInfo* lookupBinaryClass(
+        const std::string& name
+    ) const;
+
+    bool hasAccessibleClass(
+        const std::string& name
+    ) const;
+
+    bool isSubclassOf(
+        const std::string& className,
+        const std::string& baseClassName
     ) const;
 
     const EnumInfo& lookupEnumInfo(

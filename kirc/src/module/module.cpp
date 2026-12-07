@@ -289,39 +289,13 @@ void skipConstant(
             readUInt64(input);
             break;
 
-        case 13: {
-            std::intptr_t value;
-
-            input.read(
-                reinterpret_cast<char*>(&value),
-                sizeof(value)
-            );
-
-            if (!input) {
-                throw std::runtime_error(
-                    "Unexpected end of BKIR file"
-                );
-            }
-
+        case 13:
+            readInt64(input);
             break;
-        }
 
-        case 14: {
-            std::uintptr_t value;
-
-            input.read(
-                reinterpret_cast<char*>(&value),
-                sizeof(value)
-            );
-
-            if (!input) {
-                throw std::runtime_error(
-                    "Unexpected end of BKIR file"
-                );
-            }
-
+        case 14:
+            readUInt64(input);
             break;
-        }
 
         default:
             throw std::runtime_error(

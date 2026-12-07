@@ -289,6 +289,7 @@ void TypeChecker::check(
     currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
+    binaryClasses.clear();
     classBaseDeclarations.clear();
     constructors.clear();
     enums.clear();
@@ -387,6 +388,7 @@ void TypeChecker::check(
     currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
+    binaryClasses.clear();
     classBaseDeclarations.clear();
     constructors.clear();
     enums.clear();
@@ -702,6 +704,119 @@ void TypeChecker::prepareModules(
             modules.end()
         ) {
             continue;
+        }
+
+        std::string packageName =
+            KirPath::toGenericUtf8(
+                KirPath::fromUtf8(module.moduleName).parent_path()
+            );
+
+        for (
+            char& character :
+            packageName
+        ) {
+            if (character == '/') {
+                character = '.';
+            }
+        }
+
+        const DeclarationLocation location{
+            packageName,
+            module.moduleName
+        };
+
+        std::unordered_set<std::string> binaryEnumNames;
+
+        for (
+            const ::EnumInfo& binaryEnum :
+            module.enums
+        ) {
+            binaryEnumNames.insert(
+                binaryEnum.name
+            );
+        }
+
+        for (
+            const ::ClassInfo& binaryClass :
+            module.classes
+        ) {
+            if (
+                binaryEnumNames.find(binaryClass.name) !=
+                binaryEnumNames.end()
+            ) {
+                continue;
+            }
+
+            if (
+                enums.find(binaryClass.name) !=
+                enums.end()
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Class and enum cannot have the same name: " +
+                        binaryClass.name
+                    )
+                );
+            }
+
+            const auto sourceIt =
+                classes.find(binaryClass.name);
+
+            if (sourceIt != classes.end()) {
+                for (
+                    const ClassInfo& existing :
+                    sourceIt->second
+                ) {
+                    if (
+                        existing.location.packageName ==
+                        location.packageName
+                    ) {
+                        throw CompilerError(
+                            DiagnosticKind::TypeMismatch,
+                            0,
+                            0,
+                            std::string("Type error: ") + (
+                                "Duplicate class declaration: " +
+                                binaryClass.name
+                            )
+                        );
+                    }
+                }
+            }
+
+            std::vector<BinaryClassInfo>& entries =
+                binaryClasses[binaryClass.name];
+
+            for (
+                const BinaryClassInfo& existing :
+                entries
+            ) {
+                if (
+                    existing.location.packageName ==
+                    location.packageName
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Duplicate class declaration: " +
+                            binaryClass.name
+                        )
+                    );
+                }
+            }
+
+            entries.push_back(
+                BinaryClassInfo{
+                    &binaryClass,
+                    &module,
+                    location
+                }
+            );
         }
 
         for (
@@ -3716,8 +3831,7 @@ void TypeChecker::checkThrow(
     exceptionType.className = "Exception";
 
     if (
-        classes.find("Exception") ==
-        classes.end()
+        !hasAccessibleClass("Exception")
     ) {
         throw CompilerError(
             DiagnosticKind::TypeMismatch,
@@ -3755,8 +3869,9 @@ void TypeChecker::checkThrow(
     validateType(thrownType);
 
     if (
-        classes.find(thrownType.className) ==
-        classes.end()
+        !hasAccessibleClass(
+            thrownType.className
+        )
     ) {
         throw CompilerError(
             DiagnosticKind::TypeMismatch,
@@ -3839,8 +3954,7 @@ void TypeChecker::checkTry(
 
     if (!statement.catches.empty()) {
         if (
-            classes.find("Exception") ==
-            classes.end()
+            !hasAccessibleClass("Exception")
         ) {
             throw CompilerError(
                 DiagnosticKind::TypeMismatch,
@@ -3898,8 +4012,9 @@ void TypeChecker::checkTry(
             validateType(catchType);
 
             if (
-                classes.find(catchType.className) ==
-                classes.end()
+                !hasAccessibleClass(
+                    catchType.className
+                )
             ) {
                 throw CompilerError(
                     DiagnosticKind::TypeMismatch,
@@ -11468,6 +11583,285 @@ TypeChecker::lookupClass(
     return *selected;
 }
 
+const TypeChecker::BinaryClassInfo*
+TypeChecker::lookupBinaryClass(
+    const std::string& name
+) const {
+    const auto it =
+        binaryClasses.find(name);
+
+    if (it == binaryClasses.end()) {
+        return nullptr;
+    }
+
+    const BinaryClassInfo* selected =
+        nullptr;
+
+    for (
+        const BinaryClassInfo& info :
+        it->second
+    ) {
+        if (
+            info.declaration == nullptr ||
+            info.module == nullptr
+        ) {
+            continue;
+        }
+
+        if (
+            !canAccess(
+                info.declaration->visibility,
+                info.location.packageName,
+                info.location.moduleName,
+                nullptr
+            )
+        ) {
+            continue;
+        }
+
+        if (selected != nullptr) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous class reference: " +
+                    name
+                )
+            );
+        }
+
+        selected = &info;
+    }
+
+    return selected;
+}
+
+bool TypeChecker::hasAccessibleClass(
+    const std::string& name
+) const {
+    bool found = false;
+
+    const auto sourceIt =
+        classes.find(name);
+
+    if (sourceIt != classes.end()) {
+        for (
+            const ClassInfo& info :
+            sourceIt->second
+        ) {
+            if (info.declaration == nullptr) {
+                continue;
+            }
+
+            if (
+                !canAccess(
+                    info.declaration->visibility,
+                    info.location.packageName,
+                    info.location.moduleName,
+                    nullptr
+                )
+            ) {
+                continue;
+            }
+
+            if (found) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Ambiguous class reference: " +
+                        name
+                    )
+                );
+            }
+
+            found = true;
+        }
+    }
+
+    if (lookupBinaryClass(name) != nullptr) {
+        if (found) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous class reference: " +
+                    name
+                )
+            );
+        }
+
+        found = true;
+    }
+
+    return found;
+}
+
+bool TypeChecker::isSubclassOf(
+    const std::string& className,
+    const std::string& baseClassName
+) const {
+    std::string currentName =
+        className;
+
+    std::unordered_set<std::string> visited;
+
+    while (!currentName.empty()) {
+        if (
+            currentName == baseClassName
+        ) {
+            return true;
+        }
+
+        if (
+            !visited.insert(currentName).second
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Inheritance cycle detected involving class '" +
+                    currentName +
+                    "'"
+                )
+            );
+        }
+
+        const ClassDeclaration* sourceClass =
+            nullptr;
+
+        const auto sourceIt =
+            classes.find(currentName);
+
+        if (sourceIt != classes.end()) {
+            for (
+                const ClassInfo& info :
+                sourceIt->second
+            ) {
+                if (info.declaration == nullptr) {
+                    continue;
+                }
+
+                if (
+                    !canAccess(
+                        info.declaration->visibility,
+                        info.location.packageName,
+                        info.location.moduleName,
+                        nullptr
+                    )
+                ) {
+                    continue;
+                }
+
+                if (sourceClass != nullptr) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        std::string("Type error: ") + (
+                            "Ambiguous class reference: " +
+                            currentName
+                        )
+                    );
+                }
+
+                sourceClass =
+                    info.declaration;
+            }
+        }
+
+        const BinaryClassInfo* binaryClass =
+            lookupBinaryClass(currentName);
+
+        if (
+            sourceClass != nullptr &&
+            binaryClass != nullptr
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous class reference: " +
+                    currentName
+                )
+            );
+        }
+
+        if (sourceClass != nullptr) {
+            if (!sourceClass->hasBaseClass) {
+                return false;
+            }
+
+            const auto baseIt =
+                classBaseDeclarations.find(
+                    sourceClass
+                );
+
+            if (
+                baseIt == classBaseDeclarations.end() ||
+                baseIt->second == nullptr
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Unresolved base class for '" +
+                        sourceClass->name +
+                        "'"
+                    )
+                );
+            }
+
+            currentName =
+                baseIt->second->name;
+
+            continue;
+        }
+
+        if (binaryClass != nullptr) {
+            const ::ClassInfo& declaration =
+                *binaryClass->declaration;
+
+            if (!declaration.hasBaseClass) {
+                return false;
+            }
+
+            if (
+                declaration.baseClassId >=
+                binaryClass->module->classes.size()
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    std::string("Type error: ") + (
+                        "Invalid binary base class metadata for '" +
+                        declaration.name +
+                        "'"
+                    )
+                );
+            }
+
+            currentName =
+                binaryClass->module->classes[
+                    declaration.baseClassId
+                ].name;
+
+            continue;
+        }
+
+        return false;
+    }
+
+    return false;
+}
+
 const ClassDeclaration&
 TypeChecker::lookupBaseClass(
     const ClassDeclaration& classDeclaration
@@ -11942,6 +12336,14 @@ void TypeChecker::validateType(
                 resolved.className
             );
 
+            return;
+        }
+
+        if (
+            lookupBinaryClass(
+                resolved.className
+            ) != nullptr
+        ) {
             return;
         }
 
@@ -13114,28 +13516,10 @@ bool TypeChecker::isAssignable(
             return false;
         }
 
-        const ClassDeclaration* current =
-            &lookupClass(
-                resolvedValue.className
-            );
-
-        while (current != nullptr) {
-            if (
-                current->name ==
-                resolvedTarget.className
-            ) {
-                return true;
-            }
-
-            if (!current->hasBaseClass) {
-                break;
-            }
-
-            current =
-                &lookupBaseClass(
-                    *current
-                );
-        }
+        return isSubclassOf(
+            resolvedValue.className,
+            resolvedTarget.className
+        );
     }
 
     return false;
