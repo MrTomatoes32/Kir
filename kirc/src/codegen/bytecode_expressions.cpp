@@ -29,7 +29,7 @@ std::uint16_t instructionAddress(
 
 }
 
-std::uint8_t BytecodeGenerator::generateExpression(
+RegisterIndex BytecodeGenerator::generateExpression(
     const Expression& expression,
     const Type* expectedType
 ) {
@@ -292,11 +292,11 @@ std::uint8_t BytecodeGenerator::generateExpression(
     );
 }
 
-std::uint8_t BytecodeGenerator::generateIntegerLiteral(
+RegisterIndex BytecodeGenerator::generateIntegerLiteral(
     const IntegerLiteral& expression,
     const Type* expectedType
 ) {
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     ValueType type =
@@ -567,10 +567,10 @@ std::uint8_t BytecodeGenerator::generateIntegerLiteral(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateFloatLiteral(
+RegisterIndex BytecodeGenerator::generateFloatLiteral(
     const FloatLiteral& expression
 ) {
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     const std::uint16_t constant =
@@ -589,10 +589,10 @@ std::uint8_t BytecodeGenerator::generateFloatLiteral(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateStringLiteral(
+RegisterIndex BytecodeGenerator::generateStringLiteral(
     const StringLiteral& expression
 ) {
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     const std::uint16_t constant =
@@ -611,20 +611,20 @@ std::uint8_t BytecodeGenerator::generateStringLiteral(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateInterpolatedString(
+RegisterIndex BytecodeGenerator::generateInterpolatedString(
     const InterpolatedString& expression
 ) {
     StringLiteral emptyString;
     emptyString.value = "";
 
-    std::uint8_t result =
+    RegisterIndex result =
         generateStringLiteral(emptyString);
 
     for (
         const InterpolatedStringPart& part :
         expression.parts
     ) {
-        std::uint8_t valueRegister = 0;
+        RegisterIndex valueRegister = 0;
 
         if (part.expression != nullptr) {
             valueRegister =
@@ -640,7 +640,7 @@ std::uint8_t BytecodeGenerator::generateInterpolatedString(
                 generateStringLiteral(literal);
         }
 
-        const std::uint8_t concatenated =
+        const RegisterIndex concatenated =
             allocateRegister();
 
         bytecode.instructions.push_back({
@@ -657,10 +657,10 @@ std::uint8_t BytecodeGenerator::generateInterpolatedString(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateCharLiteral(
+RegisterIndex BytecodeGenerator::generateCharLiteral(
     const CharLiteral& expression
 ) {
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     const std::uint16_t constant =
@@ -679,10 +679,10 @@ std::uint8_t BytecodeGenerator::generateCharLiteral(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateBoolLiteral(
+RegisterIndex BytecodeGenerator::generateBoolLiteral(
     const BoolLiteral& expression
 ) {
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     const std::uint16_t constant =
@@ -701,10 +701,10 @@ std::uint8_t BytecodeGenerator::generateBoolLiteral(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateNullLiteral(
+RegisterIndex BytecodeGenerator::generateNullLiteral(
     const NullLiteral&
 ) {
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     const std::uint16_t constant =
@@ -723,7 +723,7 @@ std::uint8_t BytecodeGenerator::generateNullLiteral(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateIdentifier(
+RegisterIndex BytecodeGenerator::generateIdentifier(
     const Identifier& expression
 ) {
     const auto localIt =
@@ -741,7 +741,7 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
         );
 
     if (globalIndex.has_value()) {
-        const std::uint8_t destination =
+        const RegisterIndex destination =
             allocateRegister();
 
         bytecode.instructions.push_back({
@@ -803,7 +803,7 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
     }
 
     if (selectedFunction != nullptr) {
-        const std::uint8_t destination =
+        const RegisterIndex destination =
             allocateRegister();
 
         const std::uint16_t constant =
@@ -832,7 +832,7 @@ std::uint8_t BytecodeGenerator::generateIdentifier(
     return 0;
 }
 
-std::uint8_t BytecodeGenerator::generateThisExpression(
+RegisterIndex BytecodeGenerator::generateThisExpression(
     const ThisExpression&
 ) {
     if (
@@ -848,7 +848,7 @@ std::uint8_t BytecodeGenerator::generateThisExpression(
     return thisRegister;
 }
 
-std::uint8_t BytecodeGenerator::generateClassMethodExpression(
+RegisterIndex BytecodeGenerator::generateClassMethodExpression(
     const ClassMethodExpression& expression
 ) {
     if (currentClass == nullptr) {
@@ -869,7 +869,7 @@ std::uint8_t BytecodeGenerator::generateClassMethodExpression(
     return thisRegister;
 }
 
-std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
+RegisterIndex BytecodeGenerator::generateMemberAccessExpression(
     const MemberAccessExpression& expression
 ) {
     if (expression.object == nullptr) {
@@ -1023,7 +1023,7 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
                     );
                 }
 
-                const std::uint8_t result =
+                const RegisterIndex result =
                     allocateRegister();
 
                 bytecode.instructions.push_back({
@@ -1054,12 +1054,12 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
             );
         }
 
-        const std::uint8_t objectRegister =
+        const RegisterIndex objectRegister =
             generateExpression(
                 *expression.object
             );
 
-        const std::uint8_t result =
+        const RegisterIndex result =
             allocateRegister();
 
         bytecode.instructions.push_back({
@@ -1092,12 +1092,12 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
             expression.member
         );
 
-    const std::uint8_t objectRegister =
+    const RegisterIndex objectRegister =
         generateExpression(
             *expression.object
         );
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     bytecode.instructions.push_back({
@@ -1111,7 +1111,7 @@ std::uint8_t BytecodeGenerator::generateMemberAccessExpression(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateIndexExpression(
+RegisterIndex BytecodeGenerator::generateIndexExpression(
     const IndexExpression& expression
 ) {
     if (
@@ -1136,17 +1136,17 @@ std::uint8_t BytecodeGenerator::generateIndexExpression(
         );
     }
 
-    const std::uint8_t objectRegister =
+    const RegisterIndex objectRegister =
         generateExpression(
             *expression.object
         );
 
-    const std::uint8_t indexRegister =
+    const RegisterIndex indexRegister =
         generateExpression(
             *expression.index
         );
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     bytecode.instructions.push_back({
@@ -1159,7 +1159,7 @@ std::uint8_t BytecodeGenerator::generateIndexExpression(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateNewExpression(
+RegisterIndex BytecodeGenerator::generateNewExpression(
     const NewExpression& expression
 ) {
     const auto sourceClassIt =
@@ -1386,7 +1386,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 );
             }
 
-            const std::uint8_t objectRegister =
+            const RegisterIndex objectRegister =
                 allocateRegister();
 
             bytecode.instructions.push_back({
@@ -1397,7 +1397,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 binaryClass->id
             });
 
-            std::vector<std::uint8_t> argumentRegisters;
+            std::vector<RegisterIndex> argumentRegisters;
 
             argumentRegisters.reserve(
                 expression.arguments.size() + 1
@@ -1430,17 +1430,17 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 );
             }
 
-            std::vector<std::uint8_t> callRegisters;
+            std::vector<RegisterIndex> callRegisters;
 
             callRegisters.reserve(
                 argumentRegisters.size()
             );
 
             for (
-                const std::uint8_t sourceRegister :
+                const RegisterIndex sourceRegister :
                 argumentRegisters
             ) {
-                const std::uint8_t destinationRegister =
+                const RegisterIndex destinationRegister =
                     allocateRegister();
 
                 bytecode.instructions.push_back({
@@ -1454,10 +1454,10 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 );
             }
 
-            const std::uint8_t constructorResultRegister =
+            const RegisterIndex constructorResultRegister =
                 allocateRegister();
 
-            const std::uint8_t argumentBase =
+            const RegisterIndex argumentBase =
                 callRegisters.empty()
                     ? 0
                     : callRegisters.front();
@@ -1466,7 +1466,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
                 OpCode::CALL,
                 constructorResultRegister,
                 argumentBase,
-                static_cast<std::uint8_t>(
+                static_cast<std::uint16_t>(
                     callRegisters.size()
                 ),
                 functionIndex
@@ -1610,7 +1610,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
             );
     }
 
-    const std::uint8_t objectRegister =
+    const RegisterIndex objectRegister =
         allocateRegister();
 
     bytecode.instructions.push_back({
@@ -1621,7 +1621,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         classIndex
     });
 
-    std::vector<std::uint8_t> argumentRegisters;
+    std::vector<RegisterIndex> argumentRegisters;
 
     argumentRegisters.reserve(
         expression.arguments.size() + 1
@@ -1683,17 +1683,17 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
-    std::vector<std::uint8_t> callRegisters;
+    std::vector<RegisterIndex> callRegisters;
 
     callRegisters.reserve(
         argumentRegisters.size()
     );
 
     for (
-        const std::uint8_t sourceRegister :
+        const RegisterIndex sourceRegister :
         argumentRegisters
     ) {
-        const std::uint8_t destinationRegister =
+        const RegisterIndex destinationRegister =
             allocateRegister();
 
         bytecode.instructions.push_back({
@@ -1707,10 +1707,10 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         );
     }
 
-    const std::uint8_t constructorResultRegister =
+    const RegisterIndex constructorResultRegister =
         allocateRegister();
 
-    const std::uint8_t argumentBase =
+    const RegisterIndex argumentBase =
         callRegisters.empty()
             ? 0
             : callRegisters.front();
@@ -1719,7 +1719,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
         OpCode::CALL,
         constructorResultRegister,
         argumentBase,
-        static_cast<std::uint8_t>(
+        static_cast<std::uint16_t>(
             callRegisters.size()
         ),
         constructorIt->second
@@ -1728,7 +1728,7 @@ std::uint8_t BytecodeGenerator::generateNewExpression(
     return objectRegister;
 }
 
-std::uint8_t BytecodeGenerator::generateNewArrayExpression(
+RegisterIndex BytecodeGenerator::generateNewArrayExpression(
     const NewArrayExpression& expression
 ) {
     if (expression.dimensions.empty()) {
@@ -1738,7 +1738,7 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
         );
     }
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     for (
@@ -1770,7 +1770,7 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
         }
     }
 
-    const std::uint8_t dimensionRegister =
+    const RegisterIndex dimensionRegister =
         generateExpression(
             *expression.dimensions.front()
         );
@@ -1786,7 +1786,7 @@ std::uint8_t BytecodeGenerator::generateNewArrayExpression(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
+RegisterIndex BytecodeGenerator::generateArrayLiteralExpression(
     const ArrayLiteralExpression& expression,
     const Type* expectedType
 ) {
@@ -1821,7 +1821,7 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
             ).type;
     }
 
-    const std::uint8_t lengthRegister =
+    const RegisterIndex lengthRegister =
         allocateRegister();
 
     const std::uint16_t lengthConstant =
@@ -1839,7 +1839,7 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
         lengthConstant
     });
 
-    const std::uint8_t arrayRegister =
+    const RegisterIndex arrayRegister =
         allocateRegister();
 
     bytecode.instructions.push_back({
@@ -1853,7 +1853,7 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
         i < expression.elements.size();
         ++i
     ) {
-        const std::uint8_t indexRegister =
+        const RegisterIndex indexRegister =
             allocateRegister();
 
         const std::uint16_t indexConstant =
@@ -1871,7 +1871,7 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
             indexConstant
         });
 
-        const std::uint8_t valueRegister =
+        const RegisterIndex valueRegister =
             generateExpression(
                 *expression.elements[i],
                 &elementType
@@ -1889,7 +1889,7 @@ std::uint8_t BytecodeGenerator::generateArrayLiteralExpression(
     return arrayRegister;
 }
 
-std::uint8_t BytecodeGenerator::generateBinaryExpression(
+RegisterIndex BytecodeGenerator::generateBinaryExpression(
     const BinaryExpression& expression
 ) {
     if (
@@ -1931,19 +1931,19 @@ std::uint8_t BytecodeGenerator::generateBinaryExpression(
             &leftInfo.type;
     }
 
-    const std::uint8_t left =
+    const RegisterIndex left =
         generateExpression(
             *expression.left,
             leftExpectedType
         );
 
-    const std::uint8_t right =
+    const RegisterIndex right =
         generateExpression(
             *expression.right,
             rightExpectedType
         );
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     OpCode opcode;
@@ -2000,7 +2000,7 @@ std::uint8_t BytecodeGenerator::generateBinaryExpression(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateComparisonExpression(
+RegisterIndex BytecodeGenerator::generateComparisonExpression(
     const ComparisonExpression& expression
 ) {
     if (
@@ -2040,19 +2040,19 @@ std::uint8_t BytecodeGenerator::generateComparisonExpression(
             &leftInfo.type;
     }
 
-    const std::uint8_t left =
+    const RegisterIndex left =
         generateExpression(
             *expression.left,
             leftExpectedType
         );
 
-    const std::uint8_t right =
+    const RegisterIndex right =
         generateExpression(
             *expression.right,
             rightExpectedType
         );
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     OpCode opcode;
@@ -2093,7 +2093,7 @@ std::uint8_t BytecodeGenerator::generateComparisonExpression(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateLogicalExpression(
+RegisterIndex BytecodeGenerator::generateLogicalExpression(
     const LogicalExpression& expression
 ) {
     if (
@@ -2116,7 +2116,7 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
         );
     }
 
-    const std::uint8_t left =
+    const RegisterIndex left =
         generateExpression(
             *expression.left
         );
@@ -2126,7 +2126,7 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
             *expression.left
         );
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     if (
@@ -2150,7 +2150,7 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
             leftFacts.whenTrue
         );
 
-        const std::uint8_t right =
+        const RegisterIndex right =
             generateExpression(
                 *expression.right
             );
@@ -2251,7 +2251,7 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
         leftFacts.whenFalse
     );
 
-    const std::uint8_t right =
+    const RegisterIndex right =
         generateExpression(
             *expression.right
         );
@@ -2275,7 +2275,7 @@ std::uint8_t BytecodeGenerator::generateLogicalExpression(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateUnaryExpression(
+RegisterIndex BytecodeGenerator::generateUnaryExpression(
     const UnaryExpression& expression,
     const Type* expectedType
 ) {
@@ -2331,12 +2331,12 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             );
         }
 
-        const std::uint8_t variableRegister =
+        const RegisterIndex variableRegister =
             generateExpression(
                 *expression.operand
             );
 
-        std::uint8_t previousRegister = 0;
+        RegisterIndex previousRegister = 0;
 
         if (expression.postfix) {
             previousRegister = allocateRegister();
@@ -2348,7 +2348,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             });
         }
 
-        const std::uint8_t oneRegister = allocateRegister();
+        const RegisterIndex oneRegister = allocateRegister();
 
         const std::uint16_t oneConstant =
             bytecode.constantPool.add(
@@ -2363,7 +2363,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             oneConstant
         });
 
-        const std::uint8_t resultRegister = allocateRegister();
+        const RegisterIndex resultRegister = allocateRegister();
 
         bytecode.instructions.push_back({
             expression.operatorType == UnaryOperator::Increment
@@ -2385,7 +2385,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             : resultRegister;
     }
 
-    const std::uint8_t operand =
+    const RegisterIndex operand =
         generateExpression(
             *expression.operand,
             expectedType
@@ -2396,7 +2396,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
             return operand;
 
         case UnaryOperator::Not: {
-            const std::uint8_t result = allocateRegister();
+            const RegisterIndex result = allocateRegister();
 
             bytecode.instructions.push_back({
                 OpCode::NOT,
@@ -2408,7 +2408,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
         }
 
         case UnaryOperator::Tilde: {
-            const std::uint8_t result = allocateRegister();
+            const RegisterIndex result = allocateRegister();
 
             bytecode.instructions.push_back({
                 OpCode::BIT_NOT,
@@ -2420,7 +2420,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
         }
 
         case UnaryOperator::Minus: {
-            const std::uint8_t result = allocateRegister();
+            const RegisterIndex result = allocateRegister();
 
             bytecode.instructions.push_back({
                 OpCode::NEGATE,
@@ -2442,7 +2442,7 @@ std::uint8_t BytecodeGenerator::generateUnaryExpression(
     );
 }
 
-std::uint8_t BytecodeGenerator::generateAwaitExpression(
+RegisterIndex BytecodeGenerator::generateAwaitExpression(
     const AwaitExpression& expression
 ) {
     if (expression.operand == nullptr) {
@@ -2452,10 +2452,10 @@ std::uint8_t BytecodeGenerator::generateAwaitExpression(
         );
     }
 
-    const std::uint8_t taskRegister =
+    const RegisterIndex taskRegister =
         generateExpression(*expression.operand);
 
-    const std::uint8_t resultRegister =
+    const RegisterIndex resultRegister =
         allocateRegister();
 
     bytecode.instructions.push_back({
@@ -2467,7 +2467,7 @@ std::uint8_t BytecodeGenerator::generateAwaitExpression(
     return resultRegister;
 }
 
-std::uint8_t BytecodeGenerator::generateIsExpression(
+RegisterIndex BytecodeGenerator::generateIsExpression(
     const IsExpression& expression
 ) {
     if (expression.value == nullptr) {
@@ -2477,12 +2477,12 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
         );
     }
 
-    const std::uint8_t value =
+    const RegisterIndex value =
         generateExpression(
             *expression.value
         );
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allocateRegister();
 
     const Type& targetType =
@@ -2565,7 +2565,7 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
         OpCode::IS,
         result,
         value,
-        static_cast<std::uint8_t>(
+        static_cast<RegisterIndex>(
             targetKind
         ),
         targetOperand
@@ -2574,7 +2574,7 @@ std::uint8_t BytecodeGenerator::generateIsExpression(
     return result;
 }
 
-std::uint8_t BytecodeGenerator::generateRangeExpression(
+RegisterIndex BytecodeGenerator::generateRangeExpression(
     const RangeExpression& expression
 ) {
     if (
@@ -2592,7 +2592,7 @@ std::uint8_t BytecodeGenerator::generateRangeExpression(
     );
 }
 
-std::uint8_t BytecodeGenerator::generateCallExpression(
+RegisterIndex BytecodeGenerator::generateCallExpression(
     const CallExpression& expression,
     bool allowNoReturn
 ) {
@@ -2776,7 +2776,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     );
                 }
 
-                const std::uint8_t objectRegister =
+                const RegisterIndex objectRegister =
                     allocateRegister();
 
                 bytecode.instructions.push_back({
@@ -2787,7 +2787,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     enumInfo.id
                 });
 
-                const std::uint8_t variantRegister =
+                const RegisterIndex variantRegister =
                     allocateRegister();
 
                 const std::uint16_t variantConstant =
@@ -2828,7 +2828,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     variantFieldIt->second
                 });
 
-                std::vector<std::uint8_t> argumentRegisters;
+                std::vector<RegisterIndex> argumentRegisters;
 
                 argumentRegisters.reserve(
                     expression.arguments.size() + 1
@@ -2851,17 +2851,17 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     );
                 }
 
-                std::vector<std::uint8_t> callRegisters;
+                std::vector<RegisterIndex> callRegisters;
 
                 callRegisters.reserve(
                     argumentRegisters.size()
                 );
 
                 for (
-                    const std::uint8_t sourceRegister :
+                    const RegisterIndex sourceRegister :
                     argumentRegisters
                 ) {
-                    const std::uint8_t destinationRegister =
+                    const RegisterIndex destinationRegister =
                         allocateRegister();
 
                     bytecode.instructions.push_back({
@@ -2875,14 +2875,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     );
                 }
 
-                const std::uint8_t constructorResult =
+                const RegisterIndex constructorResult =
                     allocateRegister();
 
                 bytecode.instructions.push_back({
                     OpCode::CALL,
                     constructorResult,
                     callRegisters.front(),
-                    static_cast<std::uint8_t>(
+                    static_cast<RegisterIndex>(
                         callRegisters.size()
                     ),
                     enumInfo.constructorFunctionIndex
@@ -2934,12 +2934,12 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
             }
 
-            const std::uint8_t functionRegister =
+            const RegisterIndex functionRegister =
                 generateExpression(
                     *expression.callee
                 );
 
-            std::vector<std::uint8_t> argumentRegisters;
+            std::vector<RegisterIndex> argumentRegisters;
 
             argumentRegisters.reserve(
                 expression.arguments.size()
@@ -2968,17 +2968,17 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
             }
 
-            std::vector<std::uint8_t> callRegisters;
+            std::vector<RegisterIndex> callRegisters;
 
             callRegisters.reserve(
                 argumentRegisters.size()
             );
 
             for (
-                const std::uint8_t sourceRegister :
+                const RegisterIndex sourceRegister :
                 argumentRegisters
             ) {
-                const std::uint8_t destinationRegister =
+                const RegisterIndex destinationRegister =
                     allocateRegister();
 
                 bytecode.instructions.push_back({
@@ -2992,14 +2992,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
             }
 
-            const std::uint8_t result =
+            const RegisterIndex result =
                 allowNoReturn &&
                 functionType.returnType == nullptr &&
                 !functionType.isAsyncFunction
                     ? 0
                     : allocateRegister();
 
-            const std::uint8_t argumentBase =
+            const RegisterIndex argumentBase =
                 callRegisters.empty()
                     ? 0
                     : callRegisters.front();
@@ -3417,7 +3417,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             }
 
             std::vector<
-                std::uint8_t
+                RegisterIndex
             > argumentRegisters;
 
             argumentRegisters.reserve(
@@ -3440,7 +3440,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             if (
                 argumentRegisters.size() >
                 std::numeric_limits<
-                    std::uint8_t
+                    RegisterIndex
                 >::max()
             ) {
                 BytecodeError::error(
@@ -3450,7 +3450,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             }
 
             std::vector<
-                std::uint8_t
+                RegisterIndex
             > callRegisters;
 
             callRegisters.reserve(
@@ -3458,10 +3458,10 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
             );
 
             for (
-                const std::uint8_t sourceRegister :
+                const RegisterIndex sourceRegister :
                 argumentRegisters
             ) {
-                const std::uint8_t destinationRegister =
+                const RegisterIndex destinationRegister =
                     allocateRegister();
 
                 bytecode.instructions.push_back({
@@ -3475,14 +3475,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
             }
 
-            const std::uint8_t result =
+            const RegisterIndex result =
                 allowNoReturn &&
                 !function->hasReturnType &&
                 !function->isAsync
                     ? 0
                     : allocateRegister();
 
-            const std::uint8_t argumentBase =
+            const RegisterIndex argumentBase =
                 callRegisters.empty()
                     ? 0
                     : callRegisters.front();
@@ -3492,7 +3492,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 result,
                 argumentBase,
                 static_cast<
-                    std::uint8_t
+                    RegisterIndex
                 >(
                     callRegisters.size()
                 ),
@@ -3503,7 +3503,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         }
     }
 
-    const std::uint8_t objectRegister =
+    const RegisterIndex objectRegister =
         member != nullptr &&
         !isImportedCall
             ? generateExpression(
@@ -3686,7 +3686,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 }
 
                 std::vector<
-                    std::uint8_t
+                    RegisterIndex
                 > argumentRegisters;
 
                 argumentRegisters.reserve(
@@ -3713,7 +3713,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 if (
                     argumentRegisters.size() >
                     std::numeric_limits<
-                        std::uint8_t
+                        RegisterIndex
                     >::max()
                 ) {
                     BytecodeError::error(
@@ -3723,7 +3723,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 }
 
                 std::vector<
-                    std::uint8_t
+                    RegisterIndex
                 > callRegisters;
 
                 callRegisters.reserve(
@@ -3731,10 +3731,10 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
 
                 for (
-                    const std::uint8_t sourceRegister :
+                    const RegisterIndex sourceRegister :
                     argumentRegisters
                 ) {
-                    const std::uint8_t destinationRegister =
+                    const RegisterIndex destinationRegister =
                         allocateRegister();
 
                     bytecode.instructions.push_back({
@@ -3748,14 +3748,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     );
                 }
 
-                const std::uint8_t result =
+                const RegisterIndex result =
                     allowNoReturn &&
                     !binaryFunction->hasReturnType &&
                     !binaryFunction->isAsync
                         ? 0
                         : allocateRegister();
 
-                const std::uint8_t argumentBase =
+                const RegisterIndex argumentBase =
                     callRegisters.empty()
                         ? 0
                         : callRegisters.front();
@@ -3765,7 +3765,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                     result,
                     argumentBase,
                     static_cast<
-                        std::uint8_t
+                        RegisterIndex
                     >(
                         callRegisters.size()
                     ),
@@ -4037,7 +4037,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
             info.parameterCount =
                 static_cast<
-                    std::uint8_t
+                    RegisterIndex
                 >(
                     function.parameters.size()
                 );
@@ -4405,7 +4405,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
 
                 info.parameterCount =
                     static_cast<
-                        std::uint8_t
+                        RegisterIndex
                     >(
                         function.parameters.size()
                     );
@@ -4475,7 +4475,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     }
 
     std::vector<
-        std::uint8_t
+        RegisterIndex
     > argumentRegisters;
 
     argumentRegisters.reserve(
@@ -4526,7 +4526,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
                 );
         }
 
-        const std::uint8_t argumentRegister =
+        const RegisterIndex argumentRegister =
             generateExpression(
                 *expression.arguments[i],
                 &parameterType
@@ -4540,7 +4540,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     if (
         argumentRegisters.size() >
         std::numeric_limits<
-            std::uint8_t
+            RegisterIndex
         >::max()
     ) {
         BytecodeError::error(
@@ -4550,7 +4550,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     }
 
     std::vector<
-        std::uint8_t
+        RegisterIndex
     > callRegisters;
 
     callRegisters.reserve(
@@ -4558,10 +4558,10 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
     );
 
     for (
-        const std::uint8_t sourceRegister :
+        const RegisterIndex sourceRegister :
         argumentRegisters
     ) {
-        const std::uint8_t destinationRegister =
+        const RegisterIndex destinationRegister =
             allocateRegister();
 
         bytecode.instructions.push_back({
@@ -4575,14 +4575,14 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         );
     }
 
-    const std::uint8_t result =
+    const RegisterIndex result =
         allowNoReturn &&
         !function.hasReturnType &&
         !function.isAsync
             ? 0
             : allocateRegister();
 
-    const std::uint8_t argumentBase =
+    const RegisterIndex argumentBase =
         callRegisters.empty()
             ? 0
             : callRegisters.front();
@@ -4592,7 +4592,7 @@ std::uint8_t BytecodeGenerator::generateCallExpression(
         result,
         argumentBase,
         static_cast<
-            std::uint8_t
+            RegisterIndex
         >(
             callRegisters.size()
         ),

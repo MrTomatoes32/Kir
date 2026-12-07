@@ -17,6 +17,8 @@
 #include <vector>
 #include <functional>
 
+using RegisterIndex = std::uint16_t;
+
 namespace BytecodeError {
 
 [[noreturn]] inline void error(
@@ -126,15 +128,15 @@ struct ConstantPool {
 struct Instruction {
     OpCode opcode;
 
-    std::uint8_t dst = 0;
-    std::uint8_t src1 = 0;
-    std::uint8_t src2 = 0;
+    RegisterIndex dst = 0;
+    RegisterIndex src1 = 0;
+    RegisterIndex src2 = 0;
 
     std::uint16_t operand = 0;
 };
 
 struct VariableInfo {
-    std::uint8_t reg = 0;
+    RegisterIndex reg = 0;
     Type type;
 };
 
@@ -154,7 +156,7 @@ struct FunctionInfo {
     std::uint16_t address = 0;
 
     std::uint8_t parameterCount = 0;
-    std::uint8_t registerCount = 0;
+    RegisterIndex registerCount = 0;
 
     bool isExtern = false;
     bool isVariadic = false;
@@ -385,7 +387,7 @@ private:
 
     Bytecode bytecode;
 
-    std::uint8_t nextRegister = 0;
+    RegisterIndex nextRegister = 0;
 
     std::unordered_map<
         std::string,
@@ -597,7 +599,7 @@ private:
         const std::vector<Type>& typeArguments
     ) const;
 
-    std::uint8_t thisRegister = 0;
+    RegisterIndex thisRegister = 0;
 
     std::string currentPackageName;
 
@@ -607,7 +609,7 @@ private:
         std::string
     > currentImports;
 
-    std::uint8_t allocateRegister();
+    RegisterIndex allocateRegister();
 
     void reset();
 
@@ -680,103 +682,103 @@ private:
         const ExpressionStatement& statement
     );
 
-    std::uint8_t generateExpression(
+    RegisterIndex generateExpression(
         const Expression& expression,
         const Type* expectedType = nullptr
     );
 
-    std::uint8_t generateIntegerLiteral(
+    RegisterIndex generateIntegerLiteral(
         const IntegerLiteral& expression,
         const Type* expectedType
     );
 
-    std::uint8_t generateFloatLiteral(
+    RegisterIndex generateFloatLiteral(
         const FloatLiteral& expression
     );
 
-    std::uint8_t generateStringLiteral(
+    RegisterIndex generateStringLiteral(
         const StringLiteral& expression
     );
 
-    std::uint8_t generateInterpolatedString(
+    RegisterIndex generateInterpolatedString(
         const InterpolatedString& expression
     );
 
-    std::uint8_t generateCharLiteral(
+    RegisterIndex generateCharLiteral(
         const CharLiteral& expression
     );
 
-    std::uint8_t generateBoolLiteral(
+    RegisterIndex generateBoolLiteral(
         const BoolLiteral& expression
     );
 
-    std::uint8_t generateNullLiteral(
+    RegisterIndex generateNullLiteral(
         const NullLiteral& expression
     );
 
-    std::uint8_t generateIdentifier(
+    RegisterIndex generateIdentifier(
         const Identifier& expression
     );
 
-    std::uint8_t generateMemberAccessExpression(
+    RegisterIndex generateMemberAccessExpression(
         const MemberAccessExpression& expression
     );
 
-    std::uint8_t generateIndexExpression(
+    RegisterIndex generateIndexExpression(
         const IndexExpression& expression
     );
 
-    std::uint8_t generateThisExpression(
+    RegisterIndex generateThisExpression(
         const ThisExpression& expression
     );
 
-    std::uint8_t generateClassMethodExpression(
+    RegisterIndex generateClassMethodExpression(
         const ClassMethodExpression& expression
     );
 
-    std::uint8_t generateNewExpression(
+    RegisterIndex generateNewExpression(
         const NewExpression& expression
     );
 
-    std::uint8_t generateNewArrayExpression(
+    RegisterIndex generateNewArrayExpression(
         const NewArrayExpression& expression
     );
 
-    std::uint8_t generateArrayLiteralExpression(
+    RegisterIndex generateArrayLiteralExpression(
         const ArrayLiteralExpression& expression,
         const Type* expectedType
     );
 
-    std::uint8_t generateBinaryExpression(
+    RegisterIndex generateBinaryExpression(
         const BinaryExpression& expression
     );
 
-    std::uint8_t generateComparisonExpression(
+    RegisterIndex generateComparisonExpression(
         const ComparisonExpression& expression
     );
 
-    std::uint8_t generateLogicalExpression(
+    RegisterIndex generateLogicalExpression(
         const LogicalExpression& expression
     );
 
-    std::uint8_t generateUnaryExpression(
+    RegisterIndex generateUnaryExpression(
         const UnaryExpression& expression,
         const Type* expectedType
     );
 
-    std::uint8_t generateAwaitExpression(
+    RegisterIndex generateAwaitExpression(
         const AwaitExpression& expression
     );
 
-    std::uint8_t generateIsExpression(
+    RegisterIndex generateIsExpression(
         const IsExpression& expression
     );
 
-    std::uint8_t generateRangeExpression(
+    RegisterIndex generateRangeExpression(
         const RangeExpression& expression
     );
 
-    std::uint8_t generateCallExpression(
+    RegisterIndex generateCallExpression(
         const CallExpression& expression,
         bool allowNoReturn = false
     );

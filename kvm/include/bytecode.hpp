@@ -9,6 +9,8 @@
 #include <variant>
 #include <vector>
 
+using RegisterIndex = std::uint16_t;
+
 struct NullValue {
     friend bool operator==(
         const NullValue&,
@@ -142,9 +144,9 @@ struct ConstantPool {
 struct Instruction {
     OpCode opcode;
 
-    std::uint8_t dst = 0;
-    std::uint8_t src1 = 0;
-    std::uint8_t src2 = 0;
+    RegisterIndex dst = 0;
+    RegisterIndex src1 = 0;
+    RegisterIndex src2 = 0;
 
     std::uint16_t operand = 0;
 };
@@ -191,12 +193,16 @@ using RegisterValue = std::variant<
 struct FunctionInfo {
     std::string name;
     std::string ownerClass;
+
+   std::uint16_t ownerClassId = 0;
+    bool hasOwnerClassId = false;
+
     bool isConstructor = false;
 
     std::uint16_t address = 0;
 
     std::uint8_t parameterCount = 0;
-    std::uint8_t registerCount = 0;
+    RegisterIndex registerCount = 0;
 
     bool isExtern = false;
     bool isVariadic = false;

@@ -3,6 +3,7 @@
 #include "path.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
@@ -18,6 +19,26 @@ static std::filesystem::path normalizePath(
     return std::filesystem::absolute(
         path
     ).lexically_normal();
+}
+
+static std::filesystem::path getKirHomePath() {
+#ifdef _WIN32
+    const wchar_t* value = _wgetenv(L"KIR_HOME");
+
+    if (value == nullptr || *value == L'\0') {
+        return {};
+    }
+
+    return std::filesystem::path(value);
+#else
+    const char* value = std::getenv("KIR_HOME");
+
+    if (value == nullptr || *value == '\0') {
+        return {};
+    }
+
+    return KirPath::fromUtf8(value);
+#endif
 }
 
 static std::filesystem::path resolveImportPath(
@@ -39,14 +60,23 @@ static std::filesystem::path resolveImportPath(
         }
     }
 
-    std::vector<std::filesystem::path> baseDirectories;
+    std::vector<std::filesystem::path> searchDirectories;
+
+    const std::filesystem::path kirHome =
+        getKirHomePath();
+
+    if (!kirHome.empty()) {
+        searchDirectories.push_back(
+            kirHome / "stdlib"
+        );
+    }
 
     for (
         std::filesystem::path directory = baseDirectory;
         !directory.empty();
         directory = directory.parent_path()
     ) {
-        baseDirectories.push_back(directory);
+        searchDirectories.push_back(directory);
 
         if (directory == directory.root_path()) {
             break;
@@ -55,13 +85,17 @@ static std::filesystem::path resolveImportPath(
 
     std::vector<std::filesystem::path> candidates;
 
-    for (const auto& directory : baseDirectories) {
+    for (
+        const std::filesystem::path& directory :
+        searchDirectories
+    ) {
         if (rawPath.extension() == ".bkir") {
             candidates.push_back(
                 directory / rawPath
             );
         }
         else {
+            // Module path as written.
             candidates.push_back(
                 (
                     directory /
@@ -80,6 +114,7 @@ static std::filesystem::path resolveImportPath(
                 )
             );
 
+            // Filename-only fallback.
             candidates.push_back(
                 directory /
                 (
@@ -93,7 +128,7 @@ static std::filesystem::path resolveImportPath(
     std::error_code error;
 
     for (
-        const auto& candidate :
+        const std::filesystem::path& candidate :
         candidates
     ) {
         if (
@@ -1457,6 +1492,80 @@ static Bytecode linkBytecode(
 
             FunctionInfo function =
                 source.functions[i];
+
+            if (!function.ownerClass.empty()) {
+                const ClassInfo* ownerClass = nullptr;
+
+                for (
+                    const ClassInfo& candidate :
+                    source.classes
+                ) {
+                    if (
+                        candidate.name !=
+                        function.ownerClass
+                    ) {
+                        continue;
+                    }
+
+                    if (ownerClass != nullptr) {
+                        throw std::runtime_error(
+                            "Ambiguous owner class '" +
+                            function.ownerClass +
+                            "' in module '" +
+                            KirPath::toUtf8(
+                                modules[moduleIndex].path
+                            ) +
+                            "'"
+                        );
+                    }
+
+                    ownerClass = &candidate;
+                }
+
+                if (ownerClass == nullptr) {
+                    throw std::runtime_error(
+                        "Owner class '" +
+                        function.ownerClass +
+                        "' not found in module '" +
+                        KirPath::toUtf8(
+                            modules[moduleIndex].path
+                        ) +
+                        "'"
+                    );
+                }
+
+                if (
+                    ownerClass->id >=
+                    classMaps[moduleIndex].size()
+                ) {
+                    throw std::runtime_error(
+                        "Invalid owner class id for '" +
+                        function.name +
+                        "'"
+                    );
+                }
+
+                const std::size_t globalClassId =
+                    classMaps[moduleIndex][ownerClass->id];
+
+                if (
+                    globalClassId == noMapping ||
+                    globalClassId > maxValue
+                ) {
+                    throw std::runtime_error(
+                        "Owner class mapping not found for '" +
+                        function.name +
+                        "'"
+                    );
+                }
+
+                function.ownerClassId =
+                    static_cast<std::uint16_t>(
+                        globalClassId
+                    );
+
+                function.hasOwnerClassId = true;
+            }
 
             if (
                 !function.isExtern

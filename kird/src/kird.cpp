@@ -628,10 +628,10 @@ void printInstructions(const Bytecode& bytecode) {
                         << argumentCount;
                 }
 
-                if (firstRegister + argumentCount > 256) {
+                if (firstRegister + argumentCount > 65535) {
                     std::cout
                         << " ; warning: argument register range "
-                        << "exceeds the byte-sized register index";
+                        << "exceeds the 16-bit register range";
                 }
             } else {
                 std::cout
@@ -821,10 +821,10 @@ void printInstructions(const Bytecode& bytecode) {
                         instruction.dst
                     );
 
-                if (firstRegister + argumentCount > 256) {
+                if (firstRegister + argumentCount > 65535) {
                     std::cout
                         << " ; warning: argument register range "
-                        << "exceeds the byte-sized register index";
+                        << "exceeds the 16-bit register range";
                 }
             } else if (
                 instruction.opcode == OpCode::AWAIT
@@ -993,10 +993,10 @@ int checkFile(const std::string& filePath) {
                 const unsigned int argumentCount = instruction.src2;
                 const unsigned int firstRegister = instruction.src1;
 
-                if (firstRegister + argumentCount > 256) {
+                if (firstRegister + argumentCount > 65535) {
                     errors.push_back(
                         location +
-                        "argument register range exceeds r255"
+                        "argument register range exceeds the 16-bit register range"
                     );
                 }
 
@@ -1032,10 +1032,10 @@ int checkFile(const std::string& filePath) {
                 const unsigned int argumentCount =
                     instruction.operand;
 
-                if (firstRegister + argumentCount > 256) {
+                if (firstRegister + argumentCount > 65535) {
                     errors.push_back(
                         location +
-                        "indirect call argument register range exceeds r255"
+                        "indirect call argument register range exceeds the 16-bit register range"
                     );
                 }
 

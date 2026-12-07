@@ -367,8 +367,7 @@ static FieldInfo readField(
 }
 
 static FunctionInfo readFunction(
-    std::ifstream& input,
-    std::uint16_t version
+    std::ifstream& input
 ) {
     FunctionInfo function;
 
@@ -397,7 +396,9 @@ static FunctionInfo readFunction(
         readUInt8(input);
 
     function.registerCount =
-        readUInt8(input);
+        version >= 2
+            ? readUInt8(input)
+            : readUInt16(input);
 
     const std::uint8_t isExtern =
         readUInt8(input);
@@ -411,31 +412,38 @@ static FunctionInfo readFunction(
     function.isExtern =
         isExtern != 0;
 
-    const std::uint8_t isVariadic =
+    const std::uint8_t functionFlags =
         readUInt8(input);
 
-    if (isVariadic > 1) {
+    if (
+        version == 1 &&
+        (functionFlags & 0xFC) != 0
+    ) {
+        throw std::runtime_error(
+            "Invalid function flags"
+        );
+    }
+
+    if (version >= 2 && functionFlags > 1) {
         throw std::runtime_error(
             "Invalid variadic flag"
         );
     }
 
     function.isVariadic =
-        isVariadic != 0;
+        (functionFlags & 0x01) != 0;
 
-    if (version >= 2) {
-        const std::uint8_t isAsync =
-            readUInt8(input);
+    const std::uint8_t isAsync =
+        readUInt8(input);
 
-        if (isAsync > 1) {
-            throw std::runtime_error(
-                "Invalid async flag"
-            );
-        }
-
-        function.isAsync =
-            isAsync != 0;
+    if (isAsync > 1) {
+        throw std::runtime_error(
+            "Invalid async flag"
+        );
     }
+
+    function.isAsync =
+        isAsync != 0;
 
     function.externLibraryPath =
         readString(input);
@@ -590,7 +598,7 @@ Bytecode readBytecode(
     const std::uint16_t version =
         readUInt16(input);
 
-    if (version != 1 && version != 2) {
+    if (version != 1) {
         throw std::runtime_error(
             "unsupported BKIR version"
         );
@@ -864,14 +872,15 @@ Bytecode readBytecode(
                 readUInt8(input)
             );
 
-        instruction.dst =
-            readUInt8(input);
-
-        instruction.src1 =
-            readUInt8(input);
-
-        instruction.src2 =
-            readUInt8(input);
+        if (version == 1) {
+            instruction.dst = readUInt16(input);
+            instruction.src1 = readUInt16(input);
+            instruction.src2 = readUInt16(input);
+        } else {
+            instruction.dst = readUInt8(input);
+            instruction.src1 = readUInt8(input);
+            instruction.src2 = readUInt8(input);
+        }
 
         instruction.operand =
             readUInt16(input);

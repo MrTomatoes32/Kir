@@ -176,7 +176,7 @@ void Encoder::write(
         sizeof(magic)
     );
 
-    const std::uint16_t version = 2;
+    const std::uint16_t version = 1;
 
     output.write(
         reinterpret_cast<const char*>(&version),
@@ -643,22 +643,13 @@ void Encoder::write(
             sizeof(isExtern)
         );
         
-        const std::uint8_t isVariadic =
-    function.isVariadic
-                ? 1
-                : 0;
+        const std::uint8_t functionFlags =
+            (function.isVariadic ? 0x01 : 0x00) |
+            (function.isAsync ? 0x02 : 0x00);
 
         output.write(
-            reinterpret_cast<const char*>(&isVariadic),
-            sizeof(isVariadic)
-        );
-
-        const std::uint8_t isAsync =
-            function.isAsync ? 1 : 0;
-
-        output.write(
-            reinterpret_cast<const char*>(&isAsync),
-            sizeof(isAsync)
+            reinterpret_cast<const char*>(&functionFlags),
+            sizeof(functionFlags)
         );
 
         writeString(

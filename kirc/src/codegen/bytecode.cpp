@@ -1,4 +1,5 @@
 #include "bytecode.hpp"
+#include "optimizer.hpp"
 
 #include "path.hpp"
 
@@ -2140,6 +2141,10 @@ Bytecode BytecodeGenerator::generate(
 
     registerModuleInitializerImports();
 
+    optimizeBytecode(
+        bytecode
+    );
+
     return std::move(
         bytecode
     );
@@ -2773,10 +2778,10 @@ void BytecodeGenerator::reset() {
     methodSpecializations.clear();
 }
 
-std::uint8_t BytecodeGenerator::allocateRegister() {
+RegisterIndex BytecodeGenerator::allocateRegister() {
     if (
         nextRegister >=
-        std::numeric_limits<std::uint8_t>::max()
+        std::numeric_limits<RegisterIndex>::max()
     ) {
         BytecodeError::error(
             DiagnosticKind::InvalidBytecode,
@@ -3337,7 +3342,7 @@ void BytecodeGenerator::generateModule(
                             globalIt->second
                         ].type;
 
-                    const std::uint8_t valueRegister =
+                    const RegisterIndex valueRegister =
                         generateExpression(
                             *constant.numericValue,
                             &numericType
@@ -3354,7 +3359,7 @@ void BytecodeGenerator::generateModule(
                     continue;
                 }
 
-                const std::uint8_t objectRegister =
+                const RegisterIndex objectRegister =
                     allocateRegister();
 
                 bytecode.instructions.push_back({
@@ -3380,7 +3385,7 @@ void BytecodeGenerator::generateModule(
                     );
                 }
 
-                const std::uint8_t variantRegister =
+                const RegisterIndex variantRegister =
                     allocateRegister();
 
                 const std::uint16_t variantConstant =
@@ -3408,7 +3413,7 @@ void BytecodeGenerator::generateModule(
                     )
                 });
 
-                std::vector<std::uint8_t> argumentRegisters;
+                std::vector<RegisterIndex> argumentRegisters;
 
                 argumentRegisters.reserve(
                     constant.arguments.size() + 1
@@ -3462,17 +3467,17 @@ void BytecodeGenerator::generateModule(
                         );
                     }
 
-                    std::vector<std::uint8_t> callRegisters;
+                    std::vector<RegisterIndex> callRegisters;
 
                     callRegisters.reserve(
                         argumentRegisters.size()
                     );
 
                     for (
-                        const std::uint8_t sourceRegister :
+                        const RegisterIndex sourceRegister :
                         argumentRegisters
                     ) {
-                        const std::uint8_t destinationRegister =
+                        const RegisterIndex destinationRegister =
                             allocateRegister();
 
                         bytecode.instructions.push_back({
@@ -3486,14 +3491,14 @@ void BytecodeGenerator::generateModule(
                         );
                     }
 
-                    const std::uint8_t constructorResultRegister =
+                    const RegisterIndex constructorResultRegister =
                         allocateRegister();
 
                     bytecode.instructions.push_back({
                         OpCode::CALL,
                         constructorResultRegister,
                         callRegisters.front(),
-                        static_cast<std::uint8_t>(
+                        static_cast<std::uint16_t>(
                             callRegisters.size()
                         ),
                         enumInfo.constructorFunctionIndex
@@ -3603,7 +3608,7 @@ void BytecodeGenerator::generateModuleInitializer(
     auto previousSmartCastScopes =
         std::move(smartCastScopes);
 
-    const std::uint8_t previousNextRegister =
+    const RegisterIndex previousNextRegister =
         nextRegister;
 
     const bool previousInsideFunction =
@@ -3624,7 +3629,7 @@ void BytecodeGenerator::generateModuleInitializer(
     const EnumDeclaration* previousEnum =
         currentEnum;
 
-    const std::uint8_t previousThisRegister =
+    const RegisterIndex previousThisRegister =
         thisRegister;
 
     const std::string previousPackageName =
@@ -3669,7 +3674,7 @@ void BytecodeGenerator::generateModuleInitializer(
         moduleName
     );
 
-    const std::uint8_t nullRegister =
+    const RegisterIndex nullRegister =
         generateNullLiteral(
             NullLiteral{}
         );
@@ -3900,7 +3905,7 @@ void BytecodeGenerator::generateFunction(
     auto previousSmartCastScopes =
         std::move(smartCastScopes);
 
-    const std::uint8_t previousNextRegister =
+    const RegisterIndex previousNextRegister =
         nextRegister;
 
     const bool previousInsideFunction =
@@ -3921,7 +3926,7 @@ void BytecodeGenerator::generateFunction(
     const EnumDeclaration* previousEnum =
         currentEnum;
 
-    const std::uint8_t previousThisRegister =
+    const RegisterIndex previousThisRegister =
         thisRegister;
 
     variables.clear();
@@ -4032,7 +4037,7 @@ void BytecodeGenerator::generateFunction(
                 );
         }
 
-        const std::uint8_t parameterRegister =
+        const RegisterIndex parameterRegister =
             allocateRegister();
 
         variables.emplace(
@@ -4062,7 +4067,7 @@ void BytecodeGenerator::generateFunction(
         ) != nullptr;
 
     if (!endsWithReturn) {
-        const std::uint8_t nullRegister =
+        const RegisterIndex nullRegister =
             generateNullLiteral(
                 NullLiteral{}
             );
@@ -4158,7 +4163,7 @@ void BytecodeGenerator::generateConstructor(
     auto previousSmartCastScopes =
         std::move(smartCastScopes);
 
-    const std::uint8_t previousNextRegister =
+    const RegisterIndex previousNextRegister =
         nextRegister;
 
     const bool previousInsideFunction =
@@ -4179,7 +4184,7 @@ void BytecodeGenerator::generateConstructor(
     const EnumDeclaration* previousEnum =
         currentEnum;
 
-    const std::uint8_t previousThisRegister =
+    const RegisterIndex previousThisRegister =
         thisRegister;
 
     variables.clear();
@@ -4255,7 +4260,7 @@ void BytecodeGenerator::generateConstructor(
                 );
         }
 
-        const std::uint8_t parameterRegister =
+        const RegisterIndex parameterRegister =
             allocateRegister();
 
         variables.emplace(
@@ -4289,7 +4294,7 @@ void BytecodeGenerator::generateConstructor(
         ) != nullptr;
 
     if (!endsWithReturn) {
-        const std::uint8_t nullRegister =
+        const RegisterIndex nullRegister =
             generateNullLiteral(
                 NullLiteral{}
             );
@@ -4396,7 +4401,7 @@ void BytecodeGenerator::generateFieldInitializers(
             continue;
         }
 
-        const std::uint8_t valueRegister =
+        const RegisterIndex valueRegister =
             generateExpression(
                 *field->initializer,
                 &field->type

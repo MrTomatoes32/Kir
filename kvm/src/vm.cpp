@@ -1687,7 +1687,7 @@ template <typename FrameType>
 void storeFFIReturn(
     ValueType type,
     FrameType& frame,
-    std::uint8_t destination,
+    RegisterIndex destination,
     const FFIReturnStorage& storage
 ) {
     switch (type) {
@@ -1859,7 +1859,7 @@ VM::VM(
 
 void VM::checkRegister(
     const Frame& frame,
-    std::uint8_t index,
+    RegisterIndex index,
     const char* operation
 ) const {
     if (
@@ -1917,6 +1917,14 @@ const FunctionInfo& VM::resolveVirtualMethod(
         return declaredFunction;
     }
 
+    if (!declaredFunction.hasOwnerClassId) {
+        throw std::runtime_error(
+            "Method '" +
+            declaredFunction.name +
+            "' has no linked owner class"
+        );
+    }
+
     std::uint16_t classId = 0;
 
     {
@@ -1937,8 +1945,8 @@ const FunctionInfo& VM::resolveVirtualMethod(
             getClass(classId);
 
         if (
-            classInfo.name ==
-            declaredFunction.ownerClass
+            classInfo.id ==
+            declaredFunction.ownerClassId
         ) {
             declaredOwnerFound = true;
         }
@@ -1951,8 +1959,8 @@ const FunctionInfo& VM::resolveVirtualMethod(
             functions
         ) {
             if (
-                candidate.ownerClass !=
-                classInfo.name
+                !candidate.hasOwnerClassId ||
+                candidate.ownerClassId != classInfo.id
             ) {
                 continue;
             }
@@ -2446,7 +2454,7 @@ void VM::invokeRuntime(
     ) {
         checkRegister(
             frame,
-            static_cast<std::uint8_t>(
+            static_cast<RegisterIndex>(
                 instruction.src1 + i
             ),
             "Runtime argument"
@@ -3823,7 +3831,7 @@ RegisterValue VM::runInternal(
                 break;
             }
 
-            const std::uint8_t returnRegister =
+            const RegisterIndex returnRegister =
                 frame.returnRegister;
 
             const std::size_t returnInstructionPointer =

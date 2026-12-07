@@ -113,7 +113,7 @@ private:
 
     struct ExceptionHandler {
         std::size_t targetInstruction = 0;
-        std::uint8_t exceptionRegister = 0;
+        RegisterIndex exceptionRegister = 0;
     };
 
     struct Frame {
@@ -125,7 +125,7 @@ private:
 
         std::size_t returnInstructionPointer = 0;
 
-        std::uint8_t returnRegister = 0;
+        RegisterIndex returnRegister = 0;
 
         bool hasCaller = false;
         bool returnsValue = false;
@@ -202,7 +202,7 @@ private:
 
     void checkRegister(
         const Frame& frame,
-        std::uint8_t index,
+        RegisterIndex index,
         const char* operation
     ) const;
 

@@ -523,8 +523,7 @@ GlobalVariableInfo readGlobal(
 }
 
 FunctionInfo readFunction(
-    std::ifstream& input,
-    std::uint16_t version
+    std::ifstream& input
 ) {
     FunctionInfo function;
 
@@ -553,7 +552,13 @@ FunctionInfo readFunction(
         readUInt8(input);
 
     function.registerCount =
-        readUInt8(input);
+        readUInt16(input);
+
+    if ((functionFlags & 0xFC) != 0) {
+        throw std::runtime_error(
+            "Invalid function flags"
+        );
+    }
 
     const std::uint8_t isExtern =
         readUInt8(input);
@@ -567,31 +572,32 @@ FunctionInfo readFunction(
     function.isExtern =
         isExtern != 0;
 
-    const std::uint8_t isVariadic =
+    const std::uint8_t functionFlags =
         readUInt8(input);
 
-    if (isVariadic > 1) {
+    function.registerCount =
+        readUInt16(input);
+
+    if ((functionFlags & 0xFC) != 0) {
         throw std::runtime_error(
-            "Invalid variadic flag"
+            "Invalid function flags"
         );
     }
 
     function.isVariadic =
-        isVariadic != 0;
+        (functionFlags & 0x01) != 0;
 
-    if (version >= 2) {
-        const std::uint8_t isAsync =
-            readUInt8(input);
+    const std::uint8_t isAsync =
+        readUInt8(input);
 
-        if (isAsync > 1) {
-            throw std::runtime_error(
-                "Invalid async flag"
-            );
-        }
-
-        function.isAsync =
-            isAsync != 0;
+    if (isAsync > 1) {
+        throw std::runtime_error(
+            "Invalid async flag"
+        );
     }
+
+    function.isAsync =
+        isAsync != 0;
 
     function.externLibraryPath =
         readString(input);
@@ -978,7 +984,7 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     const std::uint16_t version =
         readUInt16(input);
 
-    if (version != 1 && version != 2) {
+    if (version != 1) {
         throw std::runtime_error(
             "Unsupported BKIR version: " +
             std::to_string(version)
@@ -1057,8 +1063,7 @@ ModuleInfo ModuleLoader::loadBinaryModule(
     ) {
         module.functions.push_back(
             readFunction(
-                input,
-                version
+                input
             )
         );
     }
@@ -1171,9 +1176,17 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         ++i
     ) {
         readUInt8(input);
-        readUInt8(input);
-        readUInt8(input);
-        readUInt8(input);
+
+        if (version == 1) {
+            readUInt16(input);
+            readUInt16(input);
+            readUInt16(input);
+        } else {
+            readUInt8(input);
+            readUInt8(input);
+            readUInt8(input);
+        }
+
         readUInt16(input);
     }
 
