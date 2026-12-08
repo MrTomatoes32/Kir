@@ -605,7 +605,10 @@ Bytecode BytecodeGenerator::generate(
         };
 
     auto registerClassesFromProgram =
-        [this](const Program& module) {
+        [this, &program](const Program& module) {
+            const bool isCurrentModule =
+                &module == &program;
+
             for (
                 const auto& statement :
                 module.statements
@@ -628,9 +631,11 @@ Bytecode BytecodeGenerator::generate(
                     classIndexIt !=
                     classIndices.end()
                 ) {
-                    bytecode.classes[
-                        classIndexIt->second
-                    ].isDeclared = true;
+                    if (isCurrentModule) {
+                        bytecode.classes[
+                            classIndexIt->second
+                        ].isDeclared = true;
+                    }
 
                     continue;
                 }
@@ -640,9 +645,11 @@ Bytecode BytecodeGenerator::generate(
                         *classDeclaration
                     );
 
-                bytecode.classes[
-                    classId
-                ].isDeclared = true;
+                if (isCurrentModule) {
+                    bytecode.classes[
+                        classId
+                    ].isDeclared = true;
+                }
             }
         };
 
