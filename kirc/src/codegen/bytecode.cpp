@@ -432,17 +432,17 @@ Bytecode BytecodeGenerator::generate(
 ) {
     reset();
 
-    if (hasGenericDeclarations(program)) {
-        if (program.sourceText.empty()) {
-            BytecodeError::error(
-                DiagnosticKind::CodegenError,
-                "Cannot export Generic declarations without source text"
-            );
-        }
-
-        bytecode.genericSource =
-            program.sourceText;
+    // Every module carries its source: the BKIR signatures alone do not keep
+    // class names, so the compiler rebuilds the declarations from the source.
+    if (hasGenericDeclarations(program) && program.sourceText.empty()) {
+        BytecodeError::error(
+            DiagnosticKind::CodegenError,
+            "Cannot export Generic declarations without source text"
+        );
     }
+
+    bytecode.genericSource =
+        program.sourceText;
 
     moduleGraph =
         &modules;
@@ -2373,9 +2373,11 @@ std::string BytecodeGenerator::resolveImportedModuleName(
             }
 
             const std::string normalized =
-                KirPath::toGenericUtf8(
-                    KirPath::fromUtf8(modulePath)
-                );
+            KirPath::toGenericUtf8(
+                KirPath::fromUtf8(modulePath).extension() == ".bkir"
+                    ? KirPath::fromUtf8(modulePath).replace_extension(".kir")
+                    : KirPath::fromUtf8(modulePath)
+            );
 
             const std::string suffix =
                 "/" + expected;

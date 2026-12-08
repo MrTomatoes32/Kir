@@ -3,6 +3,7 @@ pkg kimo.core
 imp "kir/io/println"
 imp "kir/os/file"
 imp "kimo/core/manifest"
+imp "kimo/core/paths"
 
 pub fun initializeProject() {
     if fileExists("manifest.toml") {
@@ -10,7 +11,7 @@ pub fun initializeProject() {
         return
     }
 
-    if !fileCreateDirectories("src") {
+    if !ensureDirectory("src") {
         println(
             "kimo: could not create src directory: " +
             fileLastError()
@@ -39,7 +40,7 @@ pub fun createProject(path: string) {
         return
     }
 
-    if !fileCreateDirectories(
+    if !ensureDirectory(
         fileJoinPath(path, "src")
     ) {
         println(

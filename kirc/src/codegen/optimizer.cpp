@@ -399,6 +399,21 @@ bool optimizeFunction(
         return false;
     }
 
+    // Linear live intervals are not sufficient for loop-carried values: a
+    // register read before a back-edge may remain live after the branch.
+    // Leave functions containing backward branches untouched until the
+    // optimizer has CFG-based liveness information.
+    for (std::size_t i = begin; i < end; ++i) {
+        const Instruction& instruction = bytecode.instructions[i];
+        if (
+            (instruction.opcode == OpCode::JUMP ||
+             instruction.opcode == OpCode::JUMP_IF_FALSE) &&
+            instruction.operand <= i
+        ) {
+            return false;
+        }
+    }
+
     std::vector<RegisterInterval> intervals(
         function.registerCount
     );

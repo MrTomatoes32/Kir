@@ -1751,7 +1751,9 @@ std::string TypeChecker::resolveImportedModuleName(
 
         const std::string normalized =
             KirPath::toGenericUtf8(
-                KirPath::fromUtf8(modulePath)
+                KirPath::fromUtf8(modulePath).extension() == ".bkir"
+                    ? KirPath::fromUtf8(modulePath).replace_extension(".kir")
+                    : KirPath::fromUtf8(modulePath)
             );
 
         std::string expected =
@@ -11570,6 +11572,19 @@ TypeChecker::lookupClass(
 
         selected =
             info.declaration;
+    }
+
+    // A public type can reach this module through another module's
+    // signature (parse() returns TomlValue) without a direct import.
+    if (selected == nullptr && it->second.size() == 1) {
+        const ClassInfo& only = it->second.front();
+
+        if (
+            only.declaration != nullptr &&
+            only.declaration->visibility == Visibility::Public
+        ) {
+            selected = only.declaration;
+        }
     }
 
     if (selected == nullptr) {

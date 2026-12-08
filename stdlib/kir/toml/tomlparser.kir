@@ -867,6 +867,17 @@ pub class TomlParser {
 }
 
 pub fun tomlParse(source: string): TomlValue {
-    let parser = new TomlParser(source)
+    let normalized: string = source
+
+    # TOML documents may begin with an optional UTF-8 byte-order mark.
+    if stringStartsWith(normalized, "﻿") {
+        normalized = stringSubstring(
+            normalized,
+            1,
+            stringLength(normalized) - 1
+        )
+    }
+
+    let parser = new TomlParser(normalized)
     return parser.parse()
 }

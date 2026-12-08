@@ -6,6 +6,7 @@ imp "kir/lang/string"
 imp "kir/lang/types"
 imp "kir/util/zip"
 imp "kimo/core/manifest"
+imp "kimo/core/paths"
 imp "kimo/core/process"
 
 pub fun checkProject() {
@@ -86,7 +87,7 @@ pub fun buildProject(): bool {
 
     println("[1/7] Preparing build directories...")
 
-    if !fileCreateDirectories("build/compiled") {
+    if !ensureDirectory("build/compiled") {
         println(
             "kimo: could not create build/compiled: " +
             fileLastError()
@@ -114,7 +115,7 @@ pub fun buildProject(): bool {
         }
     }
 
-    if !fileCreateDirectories(compiledPackagePath) {
+    if !ensureDirectory(compiledPackagePath) {
         println(
             "kimo: could not create compiled package directory: " +
             fileLastError()
@@ -182,7 +183,7 @@ pub fun buildProject(): bool {
 
     println("[5/7] Preparing archive contents...")
 
-    if !fileCreateDirectories(metadataDirectory) {
+    if !ensureDirectory(metadataDirectory) {
         println(
             "kimo: could not create metadata directory: " +
             fileLastError()
@@ -190,7 +191,7 @@ pub fun buildProject(): bool {
         return false
     }
 
-    if !fileCreateDirectories(resourceDirectory) {
+    if !ensureDirectory(resourceDirectory) {
         println(
             "kimo: could not create res directory: " +
             fileLastError()
@@ -198,7 +199,7 @@ pub fun buildProject(): bool {
         return false
     }
 
-    if !fileCreateDirectories(stagingPackagePath) {
+    if !ensureDirectory(stagingPackagePath) {
         println(
             "kimo: could not create package staging directory: " +
             fileLastError()
@@ -227,7 +228,7 @@ pub fun buildProject(): bool {
 
     println("[6/7] Creating archive...")
 
-    if !fileCreateDirectories(archiveDirectory) {
+    if !ensureDirectory(archiveDirectory) {
         println(
             "kimo: could not create archive directory: " +
             fileLastError()
@@ -493,7 +494,7 @@ fun moveBytecodeFiles(
 
     iterator.close()
 
-    if !fileCreateDirectories(destination) {
+    if !ensureDirectory(destination) {
         return -1
     }
 
@@ -577,7 +578,7 @@ fun copyDirectoryContents(
 
     iterator.close()
 
-    if !fileCreateDirectories(destination) {
+    if !ensureDirectory(destination) {
         return false
     }
 

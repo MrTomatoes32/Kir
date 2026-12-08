@@ -348,7 +348,10 @@ pub fun extractTarAll(
     let reader: TarReader = new TarReader(archivePath)
 
     try {
-        if (!fileCreateDirectories(destinationDirectory)) {
+        if (
+            !fileIsDirectory(destinationDirectory) &&
+            !fileCreateDirectories(destinationDirectory)
+        ) {
             throw new IOException(
                 "Cannot create destination directory: " +
                 destinationDirectory

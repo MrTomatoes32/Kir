@@ -339,6 +339,88 @@ static std::string globalVariableKey(
         global.name;
 }
 
+static bool sameFieldDefinition(
+    const FieldInfo& left,
+    const FieldInfo& right
+) {
+    return
+        left.name == right.name &&
+        left.index == right.index &&
+        left.type == right.type &&
+        left.nullable == right.nullable &&
+        left.isArray == right.isArray &&
+        left.elementType == right.elementType &&
+        left.className == right.className &&
+        left.elementClassName == right.elementClassName;
+}
+
+static bool sameClassDefinition(
+    const ClassInfo& left,
+    const Bytecode& leftModule,
+    const ClassInfo& right,
+    const Bytecode& rightModule
+) {
+    if (
+        left.name != right.name ||
+        left.hasBaseClass != right.hasBaseClass ||
+        left.fields.size() != right.fields.size()
+    ) {
+        return false;
+    }
+
+    if (left.hasBaseClass) {
+        if (
+            left.baseClassId >= leftModule.classes.size() ||
+            right.baseClassId >= rightModule.classes.size()
+        ) {
+            return false;
+        }
+
+        if (
+            leftModule.classes[left.baseClassId].name !=
+            rightModule.classes[right.baseClassId].name
+        ) {
+            return false;
+        }
+    }
+
+    for (
+        std::size_t i = 0;
+        i < left.fields.size();
+        ++i
+    ) {
+        if (
+            !sameFieldDefinition(
+                left.fields[i],
+                right.fields[i]
+            )
+        ) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool sameClassMethodSignature(
+    const FunctionInfo& left,
+    const FunctionInfo& right
+) {
+    return
+        left.name == right.name &&
+        left.ownerClassId == right.ownerClassId &&
+        left.hasOwnerClassId == right.hasOwnerClassId &&
+        left.isConstructor == right.isConstructor &&
+        left.parameterCount == right.parameterCount &&
+        left.parameterTypes == right.parameterTypes &&
+        left.isExtern == right.isExtern &&
+        left.isVariadic == right.isVariadic &&
+        left.isAsync == right.isAsync &&
+        left.externLibraryPath == right.externLibraryPath &&
+        left.hasReturnType == right.hasReturnType &&
+        left.returnType == right.returnType;
+}
+
 static std::size_t resolveFunctionGlobal(
     std::size_t moduleIndex,
     std::size_t localFunctionIndex,
@@ -970,6 +1052,12 @@ static Bytecode linkBytecode(
         modules.size()
     );
 
+    // The same imported class may be present in both the root bytecode and
+    // its standalone dependency module. Keep source locations so equal class
+    // definitions can be mapped to one runtime class id.
+    std::vector<std::size_t> classOriginModules;
+    std::vector<std::size_t> classOriginLocalIds;
+
     std::size_t instructionTotal = 0;
 
     for (
@@ -1081,6 +1169,47 @@ static Bytecode linkBytecode(
                 continue;
             }
 
+            std::size_t matchingClassId = noMapping;
+
+            for (
+                std::size_t existingId = 0;
+                existingId < linked.classes.size();
+                ++existingId
+            ) {
+                const std::size_t originModule =
+                    classOriginModules[existingId];
+
+                const std::size_t originLocalId =
+                    classOriginLocalIds[existingId];
+
+                const Bytecode& originBytecode =
+                    modules[originModule].bytecode;
+
+                const ClassInfo& originClass =
+                    originBytecode.classes[originLocalId];
+
+                if (
+                    sameClassDefinition(
+                        sourceClass,
+                        source,
+                        originClass,
+                        originBytecode
+                    )
+                ) {
+                    matchingClassId = existingId;
+                    break;
+                }
+            }
+
+            if (matchingClassId != noMapping) {
+                const std::uint16_t globalId =
+                    static_cast<std::uint16_t>(matchingClassId);
+
+                classMaps[moduleIndex][sourceClass.id] = globalId;
+                classDefinitionMaps[moduleIndex][sourceClass.id] = globalId;
+                continue;
+            }
+
             if (
                 linked.classes.size() >=
                 maxValue
@@ -1120,6 +1249,9 @@ static Bytecode linkBytecode(
                     classInfo
                 )
             );
+
+            classOriginModules.push_back(moduleIndex);
+            classOriginLocalIds.push_back(sourceClass.id);
         }
 
         globalMaps[
@@ -1565,6 +1697,34 @@ static Bytecode linkBytecode(
                     );
 
                 function.hasOwnerClassId = true;
+
+                // When the root bytecode embeds an imported source module,
+                // the standalone dependency .bkir contains the same methods.
+                // After their classes are unified, keep just one method body
+                // for each identical class signature.
+                for (
+                    std::size_t existingIndex = 0;
+                    existingIndex < linked.functions.size();
+                    ++existingIndex
+                ) {
+                    if (
+                        sameClassMethodSignature(
+                            function,
+                            linked.functions[existingIndex]
+                        )
+                    ) {
+                        functionMaps[moduleIndex][i] = existingIndex;
+                        function.address = 0;
+                        function.registerCount = 0;
+                        break;
+                    }
+                }
+
+                if (
+                    functionMaps[moduleIndex][i] != noMapping
+                ) {
+                    continue;
+                }
             }
 
             if (

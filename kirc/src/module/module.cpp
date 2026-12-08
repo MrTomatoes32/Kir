@@ -2073,18 +2073,13 @@ void ModuleLoader::loadImports(
                         genericProgram
                     );
 
-                auto [binaryIterator, binaryInserted] =
+                if (genericProgram == nullptr) {
+                    // BKIR without embedded source: only the binary metadata.
                     binaryModules.emplace(
                         moduleName,
                         std::move(binaryModule)
                     );
 
-                if (!binaryInserted) {
-                    loadingStack.pop_back();
-                    continue;
-                }
-
-                if (genericProgram == nullptr) {
                     loadingStack.pop_back();
                     continue;
                 }
@@ -2094,8 +2089,11 @@ void ModuleLoader::loadImports(
                     importedPath
                 );
 
-                genericProgram->binaryModuleName =
-                    moduleName;
+                // Handled exactly like a source module from here on.
+                genericProgram->binaryModuleName.clear();
+
+                filePackages[moduleName] =
+                    genericProgram->packageName;
 
                 auto [moduleIterator, moduleInserted] =
                     modules.emplace(

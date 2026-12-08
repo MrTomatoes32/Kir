@@ -20,3 +20,11 @@ pub fun bytecodePath(sourcePath: string): string {
 
     return stringSubstring(sourcePath, 0, length - 4) + ".bkir"
 }
+
+pub fun ensureDirectory(path: string): bool {
+    if fileIsDirectory(path) {
+        return true
+    }
+
+    return fileCreateDirectories(path)
+}

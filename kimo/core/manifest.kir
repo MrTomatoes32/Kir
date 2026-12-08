@@ -5,6 +5,7 @@ imp "kir/os/file"
 imp "kir/lang/string"
 imp "kir/toml/toml"
 imp "kir/toml/tomlvalue"
+imp "kir/toml/tomlerror"
 imp "kir/util/exception"
 
 pub class ProjectManifest {
@@ -162,25 +163,39 @@ pub fun loadManifest(): ProjectManifest {
 }
 
 pub fun validateProject(): bool {
-    let manifest: ProjectManifest = loadManifest()
+    try {
+        let manifest: ProjectManifest = loadManifest()
 
-    if !fileExists(manifest.entry) {
+        if !fileExists(manifest.entry) {
+            println(
+                "kimo: entry source does not exist: " +
+                manifest.entry
+            )
+            return false
+        }
+
+        if !fileIsFile(manifest.entry) {
+            println(
+                "kimo: entry path is not a file: " +
+                manifest.entry
+            )
+            return false
+        }
+
+        return true
+    } catch error: TomlError {
         println(
-            "kimo: entry source does not exist: " +
-            manifest.entry
+            "kimo: invalid manifest.toml: " +
+            error.toString()
+        )
+        return false
+    } catch error: Exception {
+        println(
+            "kimo: project configuration error: " +
+            error.message
         )
         return false
     }
-
-    if !fileIsFile(manifest.entry) {
-        println(
-            "kimo: entry path is not a file: " +
-            manifest.entry
-        )
-        return false
-    }
-
-    return true
 }
 
 pub fun isValidPackageName(value: string): bool {
@@ -226,7 +241,7 @@ fun isValidProjectName(value: string): bool {
 
     while i < length {
         let character: string =
-            stringSubstring(value, i, i + 1)
+            stringSubstring(value, i, 1)
 
         if (
             character == "/" ||
