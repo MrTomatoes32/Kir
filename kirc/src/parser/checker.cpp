@@ -740,6 +740,10 @@ void TypeChecker::prepareModules(
             const ::ClassInfo& binaryClass :
             module.classes
         ) {
+            if (!binaryClass.isDeclared) {
+                continue;
+            }
+
             if (
                 binaryEnumNames.find(binaryClass.name) !=
                 binaryEnumNames.end()

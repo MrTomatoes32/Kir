@@ -1604,6 +1604,153 @@ ModuleInfo ModuleLoader::loadBinaryModule(
         );
     }
 
+    bool declaredClassMetadataFound = false;
+
+    if (
+        input.peek() !=
+        std::char_traits<char>::eof()
+    ) {
+        char declaredClassMetadataMagic[4];
+
+        input.read(
+            declaredClassMetadataMagic,
+            sizeof(declaredClassMetadataMagic)
+        );
+
+        if (
+            !input ||
+            declaredClassMetadataMagic[0] != 'K' ||
+            declaredClassMetadataMagic[1] != 'I' ||
+            declaredClassMetadataMagic[2] != 'R' ||
+            declaredClassMetadataMagic[3] != 'D'
+        ) {
+            throw std::runtime_error(
+                "Invalid BKIR declared class metadata section: " +
+                KirPath::toUtf8(path)
+            );
+        }
+
+        declaredClassMetadataFound = true;
+
+        const std::uint32_t declaredClassCount =
+            readUInt32(input);
+
+        if (
+            declaredClassCount >
+            module.classes.size()
+        ) {
+            throw std::runtime_error(
+                "Invalid declared class count: " +
+                KirPath::toUtf8(path)
+            );
+        }
+
+        std::unordered_set<std::uint16_t>
+            enumClassIds;
+
+        for (
+            const EnumInfo& enumInfo :
+            module.enums
+        ) {
+            enumClassIds.insert(
+                enumInfo.id
+            );
+        }
+
+        std::unordered_set<std::uint16_t>
+            declaredClassIds;
+
+        for (
+            std::uint32_t i = 0;
+            i < declaredClassCount;
+            ++i
+        ) {
+            const std::uint16_t classId =
+                readUInt16(input);
+
+            if (
+                classId >=
+                module.classes.size()
+            ) {
+                throw std::runtime_error(
+                    "Invalid declared class ID: " +
+                    KirPath::toUtf8(path)
+                );
+            }
+
+            if (
+                module.classes[classId].id !=
+                classId
+            ) {
+                throw std::runtime_error(
+                    "Declared class ID mismatch: " +
+                    KirPath::toUtf8(path)
+                );
+            }
+
+            if (
+                enumClassIds.contains(
+                    classId
+                )
+            ) {
+                throw std::runtime_error(
+                    "Enum runtime class cannot be declared as a regular class: " +
+                    KirPath::toUtf8(path)
+                );
+            }
+
+            const bool inserted =
+                declaredClassIds.insert(
+                    classId
+                ).second;
+
+            if (!inserted) {
+                throw std::runtime_error(
+                    "Duplicate declared class ID: " +
+                    KirPath::toUtf8(path)
+                );
+            }
+
+            module.classes[
+                classId
+            ].isDeclared = true;
+        }
+    }
+    else if (input.bad()) {
+        throw std::runtime_error(
+            "Failed while reading declared class metadata"
+        );
+    }
+
+    if (!declaredClassMetadataFound) {
+        std::unordered_set<std::uint16_t>
+            enumClassIds;
+
+        for (
+            const EnumInfo& enumInfo :
+            module.enums
+        ) {
+            enumClassIds.insert(
+                enumInfo.id
+            );
+        }
+
+        for (
+            ClassInfo& classInfo :
+            module.classes
+        ) {
+            if (
+                enumClassIds.find(
+                    classInfo.id
+                ) != enumClassIds.end()
+            ) {
+                continue;
+            }
+
+            classInfo.isDeclared = true;
+        }
+    }
+
     if (genericSourceFound) {
         Lexer lexer(genericSource);
 

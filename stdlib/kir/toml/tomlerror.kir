@@ -1,6 +1,6 @@
 pkg kir.toml
 
-imp "kir/util/exception" as exception
+imp "kir/util/exception"
 imp "kir/lang/types"
 
 pub class TomlError: Exception {

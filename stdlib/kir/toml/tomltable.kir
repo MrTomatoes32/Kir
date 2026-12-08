@@ -1,5 +1,6 @@
 pkg kir.toml
 
+imp "kir/util/exception"
 imp "kir/toml/tomlvalue"
 imp "kir/toml/tomlarray"
 imp "kir/toml/tomlerror"

@@ -207,6 +207,8 @@ struct ClassInfo {
 
     Visibility visibility = Visibility::Private;
 
+    bool isDeclared = false;
+
     bool hasBaseClass = false;
     std::uint16_t baseClassId = 0;
 

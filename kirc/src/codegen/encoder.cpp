@@ -1446,6 +1446,52 @@ void Encoder::write(
         }
     }
 
+    const char declaredClassMetadataMagic[4] = {
+        'K',
+        'I',
+        'R',
+        'D'
+    };
+
+    output.write(
+        declaredClassMetadataMagic,
+        sizeof(declaredClassMetadataMagic)
+    );
+
+    std::uint32_t declaredClassCount = 0;
+
+    for (
+        const ClassInfo& classInfo :
+        bytecode.classes
+    ) {
+        if (classInfo.isDeclared) {
+            ++declaredClassCount;
+        }
+    }
+
+    output.write(
+        reinterpret_cast<const char*>(
+            &declaredClassCount
+        ),
+        sizeof(declaredClassCount)
+    );
+
+    for (
+        const ClassInfo& classInfo :
+        bytecode.classes
+    ) {
+        if (!classInfo.isDeclared) {
+            continue;
+        }
+
+        output.write(
+            reinterpret_cast<const char*>(
+                &classInfo.id
+            ),
+            sizeof(classInfo.id)
+        );
+    }
+
     if (!output) {
         throw std::runtime_error(
             "failed while writing bytecode"

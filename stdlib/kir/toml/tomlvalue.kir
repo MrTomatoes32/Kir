@@ -1,5 +1,6 @@
 pkg kir.toml
 
+imp "kir/util/exception"
 imp "kir/toml/tomlerror"
 
 pub enum TomlValueKind {

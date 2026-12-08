@@ -619,17 +619,30 @@ Bytecode BytecodeGenerator::generate(
                     continue;
                 }
 
-                if (
-                    classIndices.contains(
+                const auto classIndexIt =
+                    classIndices.find(
                         classDeclaration
-                    )
+                    );
+
+                if (
+                    classIndexIt !=
+                    classIndices.end()
                 ) {
+                    bytecode.classes[
+                        classIndexIt->second
+                    ].isDeclared = true;
+
                     continue;
                 }
 
-                registerClass(
-                    *classDeclaration
-                );
+                const std::uint16_t classId =
+                    registerClass(
+                        *classDeclaration
+                    );
+
+                bytecode.classes[
+                    classId
+                ].isDeclared = true;
             }
         };
 
@@ -4366,12 +4379,21 @@ void BytecodeGenerator::generateClass(
         it ==
         classIndices.end()
     ) {
-        registerClass(
-            classDeclaration
-        );
+        const std::uint16_t classId =
+            registerClass(
+                classDeclaration
+            );
+
+        bytecode.classes[
+            classId
+        ].isDeclared = true;
 
         return;
     }
+
+    bytecode.classes[
+        it->second
+    ].isDeclared = true;
 }
 
 void BytecodeGenerator::generateFieldInitializers(

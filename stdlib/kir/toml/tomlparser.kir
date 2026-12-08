@@ -1,5 +1,6 @@
 pkg kir.toml
 
+imp "kir/util/exception"
 imp "kir/lang/string"
 imp "kir/lang/types"
 imp "kir/os/date"
