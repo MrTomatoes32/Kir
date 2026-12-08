@@ -256,28 +256,53 @@ void writeEntryData(
             break;
         }
 
-        const la_ssize_t written =
-            archive_write_data(
-                writer,
-                buffer,
-                static_cast<std::size_t>(count)
-            );
+        std::size_t offset = 0;
+        const std::size_t total =
+            static_cast<std::size_t>(count);
 
-        if (written < 0) {
-            const char* message =
-                archive_error_string(writer);
+        while (offset < total) {
+            const la_ssize_t written =
+                archive_write_data(
+                    writer,
+                    buffer + offset,
+                    total - offset
+                );
 
-            throw std::runtime_error(
-                message != nullptr
-                    ? message
-                    : "Cannot write ZIP entry"
-            );
-        }
+            if (written < 0) {
+                const char* message =
+                    archive_error_string(writer);
 
-        if (written != count) {
-            throw std::runtime_error(
-                "Incomplete ZIP entry write"
-            );
+                throw std::runtime_error(
+                    message != nullptr
+                        ? message
+                        : "Cannot write ZIP entry"
+                );
+            }
+
+            if (written == 0) {
+                const char* message =
+                    archive_error_string(writer);
+
+                throw std::runtime_error(
+                    "ZIP writer made no progress while writing '" +
+                    KirPath::toUtf8(source) +
+                    "' at offset " +
+                    std::to_string(offset) +
+                    " of " +
+                    std::to_string(total) +
+                    "; archive errno: " +
+                    std::to_string(archive_errno(writer)) +
+                    "; archive error: " +
+                    (
+                        message != nullptr
+                            ? message
+                            : "no error message"
+                    )
+                );
+            }
+
+            offset +=
+                static_cast<std::size_t>(written);
         }
     }
 

@@ -817,11 +817,18 @@ ModuleLoader::resolveModulePath(
         }
     }
 
-    const std::filesystem::path localPath =
-        resolveFromRoot(sourceRoot);
+    const std::filesystem::path localRoots[] = {
+        sourceRoot,
+        sourceRoot / "src"
+    };
 
-    if (!localPath.empty()) {
-        return localPath;
+    for (const std::filesystem::path& localRoot : localRoots) {
+        const std::filesystem::path localPath =
+            resolveFromRoot(localRoot);
+
+        if (!localPath.empty()) {
+            return localPath;
+        }
     }
 
     std::filesystem::path fallbackPath =
@@ -1870,12 +1877,19 @@ void ModuleLoader::expandFacadeImports(
         }
 
         if (targetDirectory.empty()) {
-            const std::filesystem::path localDirectory =
-                sourceRoot / relativeDirectory;
+            const std::filesystem::path localRoots[] = {
+                sourceRoot,
+                sourceRoot / "src"
+            };
 
+            for (const std::filesystem::path& localRoot : localRoots) {
+                const std::filesystem::path localDirectory =
+                    localRoot / relativeDirectory;
 
-            if (std::filesystem::is_directory(localDirectory)) {
-                targetDirectory = localDirectory;
+                if (std::filesystem::is_directory(localDirectory)) {
+                    targetDirectory = localDirectory;
+                    break;
+                }
             }
         }
 

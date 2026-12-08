@@ -8,25 +8,41 @@ imp "kir/toml/tomlvalue"
 imp "kir/toml/tomlerror"
 imp "kir/util/exception"
 
+pub class ProjectDependency {
+    pub let packageName: string
+    pub let path: string
+
+    pub ProjectDependency(
+        packageName: string,
+        path: string
+    ) {
+        this.packageName = packageName
+        this.path = path
+    }
+}
+
 pub class ProjectManifest {
     pub let type: string
     pub let name: string
     pub let packageName: string
     pub let version: string
     pub let entry: string
+    pub let dependencies: ProjectDependency[]
 
     pub ProjectManifest(
         type: string,
         name: string,
         packageName: string,
         version: string,
-        entry: string
+        entry: string,
+        dependencies: ProjectDependency[]
     ) {
         this.type = type
         this.name = name
         this.packageName = packageName
         this.version = version
         this.entry = entry
+        this.dependencies = dependencies
     }
 }
 
@@ -83,16 +99,23 @@ pub fun loadManifest(): ProjectManifest {
         )
     }
 
-    let type: string = packageTable.get("type").asString()
-    let name: string = packageTable.get("name").asString()
+    let type: string =
+        packageTable.get("type").asString()
+
+    let name: string =
+        packageTable.get("name").asString()
+
     let packageName: string =
         packageTable.get("package").asString()
-    let version: string = packageTable.get("version").asString()
+
+    let version: string =
+        packageTable.get("version").asString()
 
     let entry: string = "src/main.kir"
 
     if root.containsKey("build") {
-        let buildTable: TomlValue = root.get("build")
+        let buildTable: TomlValue =
+            root.get("build")
 
         if !buildTable.isTable() {
             throw new RuntimeException(
@@ -101,7 +124,8 @@ pub fun loadManifest(): ProjectManifest {
         }
 
         if buildTable.containsKey("entry") {
-            entry = buildTable.get("entry").asString()
+            entry =
+                buildTable.get("entry").asString()
         }
     }
 
@@ -153,18 +177,118 @@ pub fun loadManifest(): ProjectManifest {
         )
     }
 
+    let dependencies: ProjectDependency[] =
+        new ProjectDependency[0]
+
+    if root.containsKey("dependencies") {
+        let dependencyTable: TomlValue =
+            root.get("dependencies")
+
+        if !dependencyTable.isTable() {
+            throw new RuntimeException(
+                "[dependencies] must be a table"
+            )
+        }
+
+        let i: int = 0
+
+        while i < dependencyTable.size() {
+            let dependencyPackage: string =
+                dependencyTable.keyAt(i)
+
+            let dependencyValue: TomlValue =
+                dependencyTable.valueAt(i)
+
+            if !isValidPackageName(dependencyPackage) {
+                throw new RuntimeException(
+                    "Invalid dependency package name: " +
+                    dependencyPackage
+                )
+            }
+
+            if dependencyPackage == packageName {
+                throw new RuntimeException(
+                    "A project cannot depend on its own package: " +
+                    packageName
+                )
+            }
+
+            if !dependencyValue.isTable() {
+                throw new RuntimeException(
+                    "Dependency '" +
+                    dependencyPackage +
+                    "' must be an inline table with a path"
+                )
+            }
+
+            if !dependencyValue.containsKey("path") {
+                throw new RuntimeException(
+                    "Dependency '" +
+                    dependencyPackage +
+                    "' is missing 'path'"
+                )
+            }
+
+            let dependencyPath: string =
+                dependencyValue.get("path").asString()
+
+            if !isSafeRelativePath(dependencyPath) {
+                throw new RuntimeException(
+                    "Dependency '" +
+                    dependencyPackage +
+                    "' has an invalid relative path"
+                )
+            }
+
+            if !stringEndsWith(dependencyPath, ".kl") {
+                throw new RuntimeException(
+                    "Dependency '" +
+                    dependencyPackage +
+                    "' must point to a .kl file"
+                )
+            }
+
+            if !fileExists(dependencyPath) {
+                throw new RuntimeException(
+                    "Dependency archive was not found: " +
+                    dependencyPath
+                )
+            }
+
+            if !fileIsFile(dependencyPath) {
+                throw new RuntimeException(
+                    "Dependency path is not a file: " +
+                    dependencyPath
+                )
+            }
+
+            dependencies =
+                appendDependency(
+                    dependencies,
+                    new ProjectDependency(
+                        dependencyPackage,
+                        dependencyPath
+                    )
+                )
+
+            i += 1
+        }
+    }
+
     return new ProjectManifest(
         type,
         name,
         packageName,
         version,
-        entry
+        entry,
+        dependencies
     )
 }
 
 pub fun validateProject(): bool {
     try {
-        let manifest: ProjectManifest = loadManifest()
+        let manifest: ProjectManifest =
+            loadManifest()
 
         if !fileExists(manifest.entry) {
             println(
@@ -203,7 +327,9 @@ pub fun isValidPackageName(value: string): bool {
         return false
     }
 
-    let length: int = stringLength(value)
+    let length: int =
+        stringLength(value)
+
     let segmentLength: int = 0
     let i: int = 0
 
@@ -236,7 +362,9 @@ pub fun isValidPackageName(value: string): bool {
 }
 
 fun isValidProjectName(value: string): bool {
-    let length: int = stringLength(value)
+    let length: int =
+        stringLength(value)
+
     let i: int = 0
 
     while i < length {
@@ -255,4 +383,71 @@ fun isValidProjectName(value: string): bool {
     }
 
     return true
+}
+
+fun isSafeRelativePath(value: string): bool {
+    if value == "" {
+        return false
+    }
+
+    if (
+        stringStartsWith(value, "/") ||
+        stringStartsWith(value, "\\") ||
+        stringContains(value, "\\") ||
+        stringContains(value, ":")
+    ) {
+        return false
+    }
+
+    let length: int =
+        stringLength(value)
+
+    let segment: string = ""
+    let i: int = 0
+
+    while i < length {
+        let character: string =
+            stringSubstring(value, i, 1)
+
+        if character == "/" {
+            if (
+                segment == "" ||
+                segment == "." ||
+                segment == ".."
+            ) {
+                return false
+            }
+
+            segment = ""
+        } else {
+            segment = segment + character
+        }
+
+        i += 1
+    }
+
+    return (
+        segment != "" &&
+        segment != "." &&
+        segment != ".."
+    )
+}
+
+fun appendDependency(
+    values: ProjectDependency[],
+    value: ProjectDependency
+): ProjectDependency[] {
+    let result: ProjectDependency[] =
+        new ProjectDependency[values.length + 1]
+
+    let i: int = 0
+
+    while i < values.length {
+        result[i] = values[i]
+        i += 1
+    }
+
+    result[values.length] = value
+
+    return result
 }
