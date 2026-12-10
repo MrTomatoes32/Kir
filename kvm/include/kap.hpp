@@ -18,6 +18,8 @@ public:
 
     const std::filesystem::path& entryPoint() const;
 
+    std::filesystem::path nativeLibraryDirectory() const;
+
 private:
     std::filesystem::path temporaryDirectory;
     std::filesystem::path entry;

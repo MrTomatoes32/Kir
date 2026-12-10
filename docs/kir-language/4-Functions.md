@@ -1,50 +1,10 @@
 # Functions
 
-Functions are reusable blocks of code. They let you organize your program into smaller parts, pass values to them, and return results.
+Functions group statements that can be called from other parts of a program. A function can receive parameters and, if it declares a return type, return a value.
 
-In Kir, functions are declared using the `fun` keyword.
+## Declaring a function
 
-## Declaring a Function
-
-Use `fun` followed by the function name, parentheses, and a block of code.
-
-```kir
-imp "kir/io/println"
-
-fun greet() {
-    println("Hello, Kir!")
-}
-```
-
-## Calling a Function
-
-To execute a function, write its name followed by parentheses.
-
-```kir
-imp "kir/io/println"
-
-fun greet() {
-    println("Hello, Kir!")
-}
-
-fun main() {
-    greet()
-    greet()
-}
-```
-
-Output:
-
-```text
-Hello, Kir!
-Hello, Kir!
-```
-
-You can call a function multiple times without repeating its implementation.
-
-## Function Parameters
-
-Parameters allow a function to receive values. Each parameter has a name and a type.
+Use `fun`, followed by the function name and its parameter list.
 
 ```kir
 imp "kir/io/println"
@@ -55,18 +15,157 @@ fun greet(name: string) {
 
 fun main() {
     greet("Kir")
-    greet("World")
 }
 ```
 
-Output:
+Each parameter needs a name and a type. Separate parameters with commas.
 
-```text
-Hello, Kir
-Hello, World
+## Return values
+
+Write the return type after the parameter list, preceded by `:`. Use `return` to send a value back to the caller.
+
+```kir
+fun add(a: int, b: int): int {
+    return a + b
+}
 ```
 
-A function can have multiple parameters. Separate them with commas.
+The returned expression must be compatible with the declared return type. A function without a return type does not declare a result value.
+
+## Calling functions
+
+Call a function by writing its name and passing arguments in parentheses.
+
+```kir
+imp "kir/io/println"
+
+fun multiply(a: int, b: int): int {
+    return a * b
+}
+
+fun main() {
+    let result = multiply(4, 5)
+    println(result)
+}
+```
+
+## The `main` function
+
+For a normal executable program, `main()` is the entry point used by the VM.
+
+```kir
+imp "kir/io/println"
+
+fun main() {
+    println("Program started")
+}
+```
+
+## Function overloading
+
+Several functions can share a name if their parameter signatures are different.
+
+```kir
+imp "kir/io/println"
+
+fun display(value: int) {
+    println(value)
+}
+
+fun display(value: string) {
+    println(value)
+}
+
+fun main() {
+    display(42)
+    display("Kir")
+}
+```
+
+The compiler selects an overload using the argument types. A different return type alone does not make a separate overload.
+
+## Generic functions
+
+A generic function declares type parameters after its name.
+
+```kir
+fun identity<T>(value: T): T {
+    return value
+}
+
+fun main() {
+    let number = identity<int>(42)
+    let text = identity<string>("Kir")
+}
+```
+
+Calls to generic functions require explicit type arguments. The number and order of supplied type arguments must match the declaration.
+
+See [Generics](10-Generics.md) for more examples and current restrictions.
+
+## Synchronous functions
+
+A function declared with `fun` runs synchronously. The caller continues after the function returns.
+
+You can write `sync fun` to state this explicitly. It has the same synchronous behavior as an ordinary `fun`.
+
+```kir
+sync fun calculate(value: int): int {
+    return value * 2
+}
+```
+
+## Asynchronous functions
+
+An `async fun` starts its work on a VM thread and returns a task value. If the function declares a return type, the task carries a result of that type.
+
+Use `await` inside another asynchronous function to wait for the task. `await` is not valid inside an ordinary or `sync fun`.
+
+```kir
+imp "kir/io/println"
+
+async fun double(value: int): int {
+    return value * 2
+}
+
+async fun showResult() {
+    let task = double(21)
+    let result = await task
+    println(result)
+}
+
+fun main() {
+    showResult()
+}
+```
+
+An asynchronous function without a declared return type can also be awaited as a statement:
+
+```kir
+async fun doWork() {
+    # Work goes here.
+}
+
+async fun run() {
+    await doWork()
+}
+```
+
+Errors from an awaited task propagate to the function that awaits it. The VM joins outstanding tasks when the program exits. If multiple asynchronous functions access the same mutable object, coordinate that access yourself.
+
+## Public functions
+
+Declarations are private by default. Add `pub` to make a function accessible from other modules, subject to the module and package visibility rules.
+
+```kir
+pub fun version(): string {
+    return "0.1.0"
+}
+```
+
+See [Modules](11-Modules.md) for imports and visibility.
+
+## Example
 
 ```kir
 imp "kir/io/println"
@@ -86,251 +185,3 @@ Output:
 ```text
 30
 ```
-
-## Return Types
-
-A function can return a value to the code that called it. Specify the return type after the closing parenthesis of the parameter list, using `:`.
-
-```kir
-fun getNumber(): int {
-    return 42
-}
-```
-
-Here, `int` is the return type.
-
-The returned value must be compatible with the declared return type.
-
-## Synchronous and Asynchronous Functions
-
-Functions declared with `fun` run synchronously: the caller waits for the function to return. You can write `sync fun` to make this explicit; it has the same behavior as `fun`.
-
-Use `async fun` to run a function on a VM thread. Calling it starts the work and produces an inferred task value. Use `await` inside another async function to wait for that task and obtain its result.
-
-```kir
-imp "kir/io/println"
-
-async fun double(value: int): int {
-    return value * 2
-}
-
-sync fun identity(value: int): int {
-    return value
-}
-
-async fun showResult() {
-    let task = double(identity(21))
-    println(await task)
-}
-
-fun main() {
-    showResult()
-}
-```
-
-Output:
-
-```text
-42
-```
-
-`await` is only valid inside an `async fun`. Async functions without a return type can also be awaited as statements. Errors from awaited tasks propagate to the awaiter; outstanding tasks are joined when the program exits. Avoid concurrently mutating the same object from multiple async functions unless you synchronize access.
-
-```kir
-imp "kir/io/println"
-
-fun multiply(a: int, b: int): int {
-    return a * b
-}
-
-fun main() {
-    let result = multiply(4, 5)
-    println(result)
-}
-```
-
-Output:
-
-```text
-20
-```
-
-## The `return` Statement
-
-The `return` statement ends the current function and returns a value to the caller.
-
-```kir
-imp "kir/io/println"
-
-fun square(number: int): int {
-    return number * number
-}
-
-fun main() {
-    println(square(5))
-}
-```
-
-Output:
-
-```text
-25
-```
-
-Use `return` when a function needs to produce a result. The returned value must match the function's return type.
-
-## The `main()` Function
-
-The `main()` function is the entry point of a Kir program. Program execution starts there.
-
-```kir
-imp "kir/io/println"
-
-fun main() {
-    println("Program started")
-}
-```
-
-You can call other functions from `main()` to organize your program.
-
-```kir
-imp "kir/io/println"
-
-fun greet() {
-    println("Welcome to Kir!")
-}
-
-fun main() {
-    greet()
-    println("Program finished")
-}
-```
-
-Output:
-
-```text
-Welcome to Kir!
-Program finished
-```
-
-## Function Overloading
-
-Function overloading allows multiple functions to use the same name with different parameter signatures.
-
-```kir
-imp "kir/io/println"
-
-fun display(number: int) {
-    println(number)
-}
-
-fun display(text: string) {
-    println(text)
-}
-
-fun main() {
-    display(42)
-    display("Kir")
-}
-```
-
-Output:
-
-```text
-42
-Kir
-```
-
-The compiler selects the matching function based on the arguments supplied in the call.
-
-Overloaded functions must have distinguishable parameter signatures. Changing only the return type does not create a distinct overload.
-
-## Generic Functions
-
-Generic functions use type parameters to work with different types without duplicating the same implementation.
-
-```kir
-fun identity<T>(value: T): T {
-    return value
-}
-```
-
-Here, `T` is a type parameter. It represents a type supplied when the generic function is used.
-
-For example:
-
-```kir
-imp "kir/io/println"
-
-fun identity<T>(value: T): T {
-    return value
-}
-
-fun main() {
-    let number = identity<int>(42)
-    let text = identity<string>("Kir")
-
-    println(number)
-    println(text)
-}
-```
-
-Output:
-
-```text
-42
-Kir
-```
-
-Generic functions are useful when the same operation can be performed on values of different types.
-
-## Public Functions
-
-Functions are private by default. Use `pub` to make a function public.
-
-```kir
-imp "kir/io/println"
-
-pub fun greet() {
-    println("Hello from Kir!")
-}
-```
-
-Public functions can be exposed for use by other modules, subject to Kir's module and import rules.
-
-## Complete Example
-
-The following program combines parameters, return values, function calls, and `main()`.
-
-```kir
-imp "kir/io/println"
-
-fun add(a: int, b: int): int {
-    return a + b
-}
-
-fun multiply(a: int, b: int): int {
-    return a * b
-}
-
-fun main() {
-    let sum = add(10, 5)
-    let product = multiply(4, 3)
-
-    println(sum)
-    println(product)
-}
-```
-
-Output:
-
-```text
-15
-12
-```
-
-## That's It!
-
-Functions help you reuse code, divide programs into smaller parts, and pass values between different parts of your application.
-
-Kir supports typed parameters, return types, function overloading, and generic functions. Use these features to write code that is easier to organize and maintain.

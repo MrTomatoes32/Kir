@@ -1,0 +1,617 @@
+pkg kimo.core
+
+imp "kir/io/println"
+imp "kir/os/file"
+imp "kir/os/system"
+imp "kir/lang/string"
+imp "kir/toml/toml"
+imp "kir/toml/tomlvalue"
+imp "kir/util/exception"
+imp "kimo/core/paths"
+
+pub fun buildNativeLibraries(stagingPath: string): bool {
+    let root: TomlValue = parseFile("manifest.toml")
+
+    if !root.containsKey("native") {
+        return true
+    }
+
+    let native: TomlValue = root.get("native")
+
+    if !native.isTable() {
+        println("kimo: [native] must be a TOML table")
+        return false
+    }
+
+    if !native.containsKey("type") {
+        println("kimo: [native] is missing 'type'")
+        return false
+    }
+
+    if !native.containsKey("abi") {
+        println("kimo: [native] is missing 'abi'")
+        return false
+    }
+
+    if !native.containsKey("cmake") {
+        println("kimo: [native] is missing 'cmake'")
+        return false
+    }
+
+    let nativeType: string =
+        native.get("type").asString()
+
+    if nativeType != "cpp" {
+        println("kimo: unsupported native type: " + nativeType)
+        return false
+    }
+
+    if !native.get("cmake").asBoolean() {
+        println(
+            "kimo: native C++ projects currently require cmake = true"
+        )
+        return false
+    }
+
+    let abiValues: TomlValue =
+        native.get("abi")
+
+    if !abiValues.isArray() {
+        println("kimo: native.abi must be an array")
+        return false
+    }
+
+    if abiValues.size() == 0 {
+        println("kimo: native.abi cannot be empty")
+        return false
+    }
+
+    if !fileIsDirectory("native/cpp") {
+        println("kimo: native/cpp directory was not found")
+        return false
+    }
+
+    if !fileIsFile("native/cpp/CMakeLists.txt") {
+        println("kimo: native/cpp/CMakeLists.txt was not found")
+        return false
+    }
+
+    let hostOS: string = systemOsName()
+    let packageOS: string = ""
+    let cmakeOS: string = ""
+
+    if hostOS == "Windows" {
+        packageOS = "windows"
+        cmakeOS = "Windows"
+    } else if hostOS == "Linux" {
+        packageOS = "linux"
+        cmakeOS = "Linux"
+    } else {
+        println(
+            "kimo: unsupported native build OS: " + hostOS
+        )
+        return false
+    }
+
+    if fileExists("build/native") {
+        if !fileDeleteRecursively("build/native") {
+            println(
+                "kimo: could not clean native build directory: " +
+                fileLastError()
+            )
+            return false
+        }
+    }
+
+    if !ensureDirectory("build/native") {
+        println(
+            "kimo: could not create native build directory: " +
+            fileLastError()
+        )
+        return false
+    }
+
+    let i: int = 0
+
+    while i < abiValues.size() {
+        let abiValue: TomlValue =
+            abiValues.getAt(i)
+
+        if !abiValue.isString() {
+            println(
+                "kimo: every native.abi entry must be a string"
+            )
+            return false
+        }
+
+        let abi: string =
+            abiValue.asString()
+
+        if !isSupportedNativeAbi(abi) {
+            println(
+                "kimo: unsupported native ABI: " + abi
+            )
+            return false
+        }
+
+        let j: int = 0
+
+        while j < i {
+            if abiValues.getAt(j).asString() == abi {
+                println(
+                    "kimo: duplicate native ABI: " + abi
+                )
+                return false
+            }
+
+            j += 1
+        }
+
+        println("")
+        println(
+            "Building native target: " +
+            packageOS +
+            "-" +
+            abi
+        )
+
+        if !buildNativeTarget(
+            packageOS,
+            cmakeOS,
+            abi,
+            stagingPath
+        ) {
+            return false
+        }
+
+        i += 1
+    }
+
+    println("")
+    println("Native libraries built successfully.")
+
+    return true
+}
+
+fun isSupportedNativeAbi(abi: string): bool {
+    return (
+        abi == "x86_64" ||
+        abi == "arm64" ||
+        abi == "arm" ||
+        abi == "x86"
+    )
+}
+
+fun buildNativeTarget(
+    packageOS: string,
+    cmakeOS: string,
+    abi: string,
+    stagingPath: string
+): bool {
+    let targetName: string =
+        packageOS + "-" + abi
+
+    let targetRoot: string =
+        fileJoinPath(
+            "build/native",
+            targetName
+        )
+
+    let buildDirectory: string =
+        fileJoinPath(
+            targetRoot,
+            "cmake"
+        )
+
+    let outputDirectory: string =
+        fileJoinPath(
+            targetRoot,
+            "output"
+        )
+
+    let archiveDirectory: string =
+        fileJoinPath(
+            targetRoot,
+            "archive"
+        )
+
+    if !ensureDirectory(outputDirectory) {
+        println(
+            "kimo: could not create native output directory"
+        )
+        return false
+    }
+
+    if !ensureDirectory(archiveDirectory) {
+        println(
+            "kimo: could not create native archive directory"
+        )
+        return false
+    }
+
+    let outputAbsolute: string =
+        fileAbsolutePath(outputDirectory)
+
+    let archiveAbsolute: string =
+        fileAbsolutePath(archiveDirectory)
+
+    let buildAbsolute: string =
+        fileAbsolutePath(buildDirectory)
+
+    let sourceAbsolute: string =
+        fileAbsolutePath("native/cpp")
+
+    let toolchainPath: string =
+        "native/toolchains/" +
+        targetName +
+        ".cmake"
+
+    let arguments: string[] =
+        new string[0]
+
+    arguments = appendNativeArgument(arguments, "-S")
+    arguments = appendNativeArgument(arguments, sourceAbsolute)
+
+    arguments = appendNativeArgument(arguments, "-B")
+    arguments = appendNativeArgument(arguments, buildAbsolute)
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_SYSTEM_NAME=" + cmakeOS
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_BUILD_TYPE=Release"
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=" + outputAbsolute
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=" + outputAbsolute
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=" + archiveAbsolute
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=" + outputAbsolute
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=" + outputAbsolute
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=" + archiveAbsolute
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_C_COMPILER=clang"
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_CXX_COMPILER=clang++"
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_C_COMPILER_TARGET=" +
+        nativeTargetTriple(packageOS, abi)
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_CXX_COMPILER_TARGET=" +
+        nativeTargetTriple(packageOS, abi)
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-DCMAKE_SYSTEM_PROCESSOR=" +
+        nativeProcessor(abi)
+    )
+
+    if fileIsFile(toolchainPath) {
+        arguments = appendNativeArgument(
+            arguments,
+            "-DCMAKE_TOOLCHAIN_FILE=" +
+            fileAbsolutePath(toolchainPath)
+        )
+    }
+
+    println("  Configuring CMake...")
+
+    if !runNativeCommand("cmake", arguments) {
+        println(
+            "kimo: CMake configuration failed for " +
+            targetName
+        )
+        return false
+    }
+
+    let buildArguments: string[] =
+        new string[5]
+
+    buildArguments[0] = "--build"
+    buildArguments[1] = buildAbsolute
+    buildArguments[2] = "--config"
+    buildArguments[3] = "Release"
+    buildArguments[4] = "--parallel"
+
+    println("  Building with Clang...")
+
+    if !runNativeCommand("cmake", buildArguments) {
+        println(
+            "kimo: native compilation failed for " +
+            targetName
+        )
+        return false
+    }
+
+    let destination: string =
+        fileJoinPath(
+            fileJoinPath(
+                stagingPath,
+                "libs"
+            ),
+            targetName
+        )
+
+    let copied: int =
+        copyNativeLibraries(
+            outputDirectory,
+            destination,
+            packageOS
+        )
+
+    if copied < 0 {
+        return false
+    }
+
+    if copied == 0 {
+        println(
+            "kimo: CMake completed but produced no dynamic libraries for " +
+            targetName
+        )
+        println(
+            "Use add_library(... SHARED ...) in CMakeLists.txt."
+        )
+        return false
+    }
+
+    println(
+        "  Native libraries: " +
+        intToString(copied)
+    )
+
+    return true
+}
+
+fun nativeTargetTriple(
+    packageOS: string,
+    abi: string
+): string {
+    if packageOS == "linux" {
+        if abi == "x86_64" {
+            return "x86_64-linux-gnu"
+        }
+
+        if abi == "arm64" {
+            return "aarch64-linux-gnu"
+        }
+
+        if abi == "arm" {
+            return "arm-linux-gnueabihf"
+        }
+
+        if abi == "x86" {
+            return "i686-linux-gnu"
+        }
+    }
+
+    if packageOS == "windows" {
+        if abi == "x86_64" {
+            return "x86_64-w64-windows-gnu"
+        }
+
+        if abi == "arm64" {
+            return "aarch64-pc-windows-msvc"
+        }
+
+        if abi == "arm" {
+            return "armv7-pc-windows-msvc"
+        }
+
+        if abi == "x86" {
+            return "i686-w64-windows-gnu"
+        }
+    }
+
+    return ""
+}
+
+fun nativeProcessor(abi: string): string {
+    if abi == "x86_64" {
+        return "x86_64"
+    }
+
+    if abi == "arm64" {
+        return "aarch64"
+    }
+
+    if abi == "arm" {
+        return "arm"
+    }
+
+    return "i686"
+}
+
+fun runNativeCommand(
+    program: string,
+    arguments: string[]
+): bool {
+    let result: int =
+        runProcess(program, arguments)
+
+    let output: string =
+        lastProcessStdout()
+
+    let errors: string =
+        lastProcessStderr()
+
+    if output != "" {
+        println(output)
+    }
+
+    if errors != "" {
+        println(errors)
+    }
+
+    return result == 0
+}
+
+fun copyNativeLibraries(
+    source: string,
+    destination: string,
+    packageOS: string
+): int {
+    let iterator: DirectoryIterator =
+        new DirectoryIterator(source)
+
+    if !iterator.isOpen() {
+        println(
+            "kimo: could not open native output directory: " +
+            source
+        )
+        return -1
+    }
+
+    let names: string[] =
+        new string[0]
+
+    while iterator.next() {
+        let name: string =
+            iterator.name()
+
+        if name != "." && name != ".." {
+            names =
+                appendNativeArgument(names, name)
+        }
+    }
+
+    iterator.close()
+
+    let copied: int = 0
+    let i: int = 0
+
+    while i < names.length {
+        let name: string =
+            names[i]
+
+        let sourcePath: string =
+            fileJoinPath(source, name)
+
+        let destinationPath: string =
+            fileJoinPath(destination, name)
+
+        if fileIsDirectory(sourcePath) {
+            let nested: int =
+                copyNativeLibraries(
+                    sourcePath,
+                    destinationPath,
+                    packageOS
+                )
+
+            if nested < 0 {
+                return -1
+            }
+
+            copied += nested
+        } else if (
+            fileIsFile(sourcePath) &&
+            isNativeLibraryFile(name, packageOS)
+        ) {
+            if !ensureDirectory(destination) {
+                println(
+                    "kimo: could not create native package directory: " +
+                    fileLastError()
+                )
+                return -1
+            }
+
+            if fileExists(destinationPath) {
+                println(
+                    "kimo: native library collision: " +
+                    destinationPath
+                )
+                return -1
+            }
+
+            if !fileCopy(
+                sourcePath,
+                destinationPath
+            ) {
+                println(
+                    "kimo: could not copy native library: " +
+                    sourcePath +
+                    ": " +
+                    fileLastError()
+                )
+                return -1
+            }
+
+            copied += 1
+        }
+
+        i += 1
+    }
+
+    return copied
+}
+
+fun isNativeLibraryFile(
+    name: string,
+    packageOS: string
+): bool {
+    if packageOS == "windows" {
+        return stringEndsWith(name, ".dll")
+    }
+
+    return stringContains(name, ".so")
+}
+
+fun appendNativeArgument(
+    values: string[],
+    value: string
+): string[] {
+    let result: string[] =
+        new string[values.length + 1]
+
+    let i: int = 0
+
+    while i < values.length {
+        result[i] = values[i]
+        i += 1
+    }
+
+    result[i] = value
+
+    return result
+}

@@ -1,8 +1,0 @@
-[package]
-type = "Application"
-name = "kimo"
-package = "kimo"
-version = "0.1.0"
-
-[build]
-entry = "src/kimo/main.kir"

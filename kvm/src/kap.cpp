@@ -629,3 +629,32 @@ KapPackage::~KapPackage() {
 const fs::path& KapPackage::entryPoint() const {
     return entry;
 }
+
+std::filesystem::path KapPackage::nativeLibraryDirectory() const {
+    std::string operatingSystem;
+    std::string architecture;
+
+#if defined(_WIN32)
+    operatingSystem = "windows";
+#elif defined(__linux__)
+    operatingSystem = "linux";
+#else
+    return {};
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64)
+    architecture = "x86_64";
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    architecture = "arm64";
+#elif defined(__arm__) || defined(_M_ARM)
+    architecture = "arm";
+#elif defined(__i386__) || defined(_M_IX86)
+    architecture = "x86";
+#else
+    return {};
+#endif
+
+    return temporaryDirectory /
+        "libs" /
+        (operatingSystem + "-" + architecture);
+}

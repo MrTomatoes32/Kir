@@ -17,6 +17,14 @@ public:
     KFFI(const KFFI&) = delete;
     KFFI& operator=(const KFFI&) = delete;
 
+    void addSearchPath(
+        const std::string& path
+    ) {
+        if (!path.empty()) {
+            librarySearchPaths.push_back(path);
+        }
+    }
+
     void invoke(
         const FunctionInfo& function,
         ffi_type* returnType,
@@ -55,6 +63,8 @@ private:
         std::string,
         LibraryHandle
     > libraries;
+
+    std::vector<std::string> librarySearchPaths;
 
     LibraryHandle getLibrary(
         const std::string& path

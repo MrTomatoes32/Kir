@@ -1,12 +1,8 @@
 # Classes
 
-Classes define object types that combine fields, constructors, and methods. An object is created with the `new` expression.
+A class declares an object type. It can contain fields, constructors, and methods. Create an instance with `new`.
 
-This document describes the class syntax and behavior currently represented by the Kir compiler.
-
-## Declaring a Class
-
-Use `class` to declare a class.
+## Declaring a class
 
 ```kir
 class Player {
@@ -14,7 +10,7 @@ class Player {
 }
 ```
 
-A class is private by default. Add `pub` before `class` to make the class public:
+A class is private by default. Use `pub` when it needs to be accessible from another module:
 
 ```kir
 pub class Player {
@@ -22,11 +18,9 @@ pub class Player {
 }
 ```
 
-A public class can be referenced from another module when it is imported and its visibility rules allow access.
+## Creating objects
 
-## Creating Objects
-
-Use `new` followed by the class name and constructor arguments.
+Use `new`, followed by the class name and constructor arguments.
 
 ```kir
 imp "kir/io/println"
@@ -38,28 +32,18 @@ pub class Player {
 }
 
 fun main() {
-    let player: Player = new Player()
+    let player = new Player()
     println(player.health)
 }
 ```
 
-Output:
-
-```text
-100
-```
-
-The result of `new Player()` is an object whose type is `Player`.
-
-A constructor must be declared explicitly. The compiler does not synthesize a default constructor for a class that has no constructor declaration.
+A class must declare a constructor. The compiler does not generate an implicit default constructor.
 
 ## Constructors
 
-A constructor has the same name as its class. It can accept typed parameters and initialize fields through `this`.
+A constructor has the same name as its class. Its parameters use the usual `name: Type` syntax. Use `this` to refer to the object being initialized.
 
 ```kir
-imp "kir/io/println"
-
 pub class Player {
     pub let health: int
 
@@ -67,60 +51,9 @@ pub class Player {
         this.health = health
     }
 }
-
-fun main() {
-    let player: Player = new Player(75)
-    println(player.health)
-}
 ```
 
-Output:
-
-```text
-75
-```
-
-`this` refers to the current object.
-
-### Constructor Visibility
-
-A constructor is private by default. Put `pub` before the constructor name to make it public.
-
-```kir
-pub class Player {
-    Player() {}
-}
-```
-
-The constructor above is private. Code outside the class cannot call it.
-
-```kir
-pub class Player {
-    pub Player() {}
-}
-```
-
-The constructor above is public and can be called from code that can access the class.
-
-This distinction matters when creating objects with `new`: the selected constructor must be accessible from the call site.
-
-### Constructor Parameters and Overloads
-
-Constructor parameters use the `name: Type` form.
-
-```kir
-pub class Point {
-    pub let x: int
-    pub let y: int
-
-    pub Point(x: int, y: int) {
-        this.x = x
-        this.y = y
-    }
-}
-```
-
-A class can declare multiple constructors with different parameter lists. The compiler selects a matching constructor based on the arguments passed to `new`.
+A class can have more than one constructor, provided their parameter signatures are distinguishable.
 
 ```kir
 pub class Message {
@@ -136,23 +69,41 @@ pub class Message {
 }
 ```
 
-## Fields
+### Constructor visibility
 
-Fields store data in an object. Declare a field with `let`.
-
-A field can have an explicit type and an optional initializer. If the type is omitted, an initializer is required so that the compiler can infer the field type.
+Constructors are private by default. Add `pub` before the constructor name to allow calls from outside the declaring class context.
 
 ```kir
 pub class Player {
-    pub let health: int = 100
+    Player() {}
+}
+```
+
+The constructor in this example is private, even though the class is public.
+
+```kir
+pub class PublicPlayer {
+    pub PublicPlayer() {}
+}
+```
+
+Here the constructor is public. The selected constructor must be accessible at the location where `new` is used.
+
+## Fields
+
+Declare a field with `let`. A field can have an explicit type and an optional initializer. If the type is omitted, the initializer must provide enough information for type inference.
+
+```kir
+pub class Player {
+    let health: int = 100
     pub let name: string = "Player"
-    pub let speed = 5
+    let speed = 5
 
     pub Player() {}
 }
 ```
 
-Fields are mutable: their values can be assigned after object creation, provided the assignment has a compatible type.
+Fields can be assigned after object creation when the assignment is type-compatible and the field is accessible.
 
 ```kir
 imp "kir/io/println"
@@ -164,46 +115,40 @@ pub class Player {
 }
 
 fun main() {
-    let player: Player = new Player()
-
+    let player = new Player()
     player.health = 50
     println(player.health)
 }
 ```
 
-Output:
+### Field visibility
 
-```text
-50
-```
-
-### Field Visibility
-
-In the current class parser, field declarations inside a class are accepted with the `pub` modifier:
+Fields are private by default. Put `pub` before `let` when other code needs to access a field.
 
 ```kir
 pub class Player {
+    let internalId: int = 1
     pub let health: int = 100
 
     pub Player() {}
 }
 ```
 
-Do not omit `pub` from a field declaration in the current compiler grammar.
+Both forms are accepted by the class parser. The first field is private; the second is public.
 
 ## Methods
 
-Methods are functions declared inside a class. A method can read and modify the object's fields and can return a value.
+Methods are functions declared inside a class. They can read or update fields and can return values.
 
 ```kir
 imp "kir/io/println"
 
 pub class Player {
-    pub let health: int = 100
+    let health: int = 100
 
     pub Player() {}
 
-    pub fun damage(amount: int) {
+    fun damage(amount: int) {
         this.health = this.health - amount
     }
 
@@ -213,38 +158,25 @@ pub class Player {
 }
 
 fun main() {
-    let player: Player = new Player()
-
+    let player = new Player()
     player.damage(25)
     println(player.getHealth())
 }
 ```
 
-Output:
+Methods are private by default. Add `pub` to expose a method to code that can access the class.
 
-```text
-75
-```
-
-Declare a method with `fun`. Parameters use `name: Type`, and the return type follows the parameter list after `:`.
-
-A method without an explicit return type does not declare a return value.
-
-### Method Visibility
-
-In the current class parser, methods inside a class are accepted with the `pub` modifier:
+A method can declare its own generic parameters:
 
 ```kir
-pub class Player {
-    pub Player() {}
+pub class Converter {
+    pub Converter() {}
 
-    pub fun getHealth(): int {
-        return 100
+    pub fun identity<T>(value: T): T {
+        return value
     }
 }
 ```
-
-Do not omit `pub` from a method declaration in the current compiler grammar.
 
 ## Inheritance
 
@@ -270,28 +202,23 @@ pub class Dog: Animal {
 }
 
 fun main() {
-    let dog: Dog = new Dog()
-
+    let dog = new Dog()
     dog.speak()
     dog.bark()
 }
 ```
 
-`Dog` inherits the accessible methods of `Animal`. The compiler resolves inherited methods through the base-class chain.
+The compiler resolves inherited members through the base-class chain. Kir supports single inheritance; a class declaration names at most one base class.
 
-Kir supports single inheritance: a class declaration names at most one base class.
+The compiler rejects inheritance cycles, including a class inheriting from itself.
 
-The compiler checks the class hierarchy and rejects a class that inherits from itself or participates in an inheritance cycle.
+## Generic classes
 
-## Generic Classes
-
-A class can declare generic type parameters after its name.
+A class can declare type parameters after its name.
 
 ```kir
-imp "kir/io/println"
-
 pub class Box<T> {
-    pub let value: T
+    let value: T
 
     pub Box(value: T) {
         this.value = value
@@ -301,42 +228,19 @@ pub class Box<T> {
         return this.value
     }
 }
-
-fun main() {
-    let box: Box<int> = new Box<int>(42)
-    println(box.getValue())
-}
 ```
 
-Output:
-
-```text
-42
-```
-
-`T` is a generic type parameter. `Box<int>` is the class instantiated with `int` as its type argument.
-
-The number of supplied type arguments must match the number of generic parameters declared by the class.
-
-## Methods with Generic Parameters
-
-Methods can declare their own generic parameters.
+When creating an instance, provide the required type arguments:
 
 ```kir
-pub class Converter {
-    pub Converter() {}
-
-    pub fun identity<T>(value: T): T {
-        return value
-    }
-}
+let box = new Box<int>(42)
 ```
 
-The method's generic parameter is declared after the method name and is separate from any generic parameters declared by the class.
+The compiler checks the supplied type arguments and uses them when checking the class's fields, constructor parameters, and methods.
 
-## The `this` Expression
+## The `this` expression
 
-Use `this` inside a class method or constructor to refer to the current object.
+Inside a constructor or method, `this` refers to the current object.
 
 ```kir
 pub class Counter {
@@ -350,73 +254,14 @@ pub class Counter {
 }
 ```
 
-It is useful when a parameter or local name is the same as a field name, and when explicitly accessing the current object's members.
+Use `this.field` when you want to make it clear that you are accessing a member of the current object.
 
-## Class Visibility and Member Access
+## Current limitations
 
-Visibility is controlled with `pub`.
+- A class must declare its constructor; no implicit zero-argument constructor is generated.
+- Only single inheritance is supported.
+- The class declaration syntax names a base class directly. Generic base-class syntax is not part of the current grammar.
+- This class syntax does not declare interfaces, abstract classes, static members, or nested classes.
+- Do not assume that `override` or `final` modifiers are supported.
 
-- A class is private by default; `pub class` makes it public.
-- A constructor is private by default; `pub` makes it public.
-- Fields and methods are declared with `pub` in the current class parser.
-- Private constructors can be called only from the declaring class context.
-- Public members can be accessed when the class itself is accessible.
-
-Visibility is checked by the compiler. A declaration being present in source code does not automatically make it accessible from every module.
-
-## Current Implementation Boundaries
-
-The following points are important when writing class code for the current compiler:
-
-- A class must declare a constructor; no implicit zero-argument constructor is generated.
-- Class inheritance is single inheritance.
-- The class parser currently accepts class fields and methods in `pub` form. Private field/method declaration syntax is not accepted by the current parser.
-- Class inheritance syntax names a base class directly; generic base-class syntax is not part of the class declaration grammar shown by the current parser.
-- Do not assume that features such as interfaces, abstract classes, `override`, `final`, static members, or nested classes are supported by this class syntax.
-
-## Complete Example
-
-```kir
-imp "kir/io/println"
-
-pub class Player {
-    pub let name: string
-    pub let health: int
-
-    pub Player(name: string, health: int) {
-        this.name = name
-        this.health = health
-    }
-
-    pub fun takeDamage(amount: int) {
-        this.health = this.health - amount
-    }
-
-    pub fun isAlive(): bool {
-        return this.health > 0
-    }
-}
-
-fun main() {
-    let player: Player = new Player("Alex", 100)
-
-    println(player.name)
-    println(player.health)
-
-    player.takeDamage(30)
-
-    println(player.health)
-    println(player.isAlive())
-}
-```
-
-Output:
-
-```text
-Alex
-100
-70
-true
-```
-
-This example declares a public class, initializes its fields through a public constructor, modifies its state through a method, and reads the resulting values.
+Visibility is checked by the compiler. A public member is not accessible if its containing class is itself inaccessible.

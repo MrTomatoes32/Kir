@@ -61,6 +61,12 @@ public:
 
     ~VM();
 
+    void addNativeLibrarySearchPath(
+        const std::string& path
+    ) {
+        kffi.addSearchPath(path);
+    }
+
     VM(const VM&) = delete;
     VM& operator=(const VM&) = delete;
 

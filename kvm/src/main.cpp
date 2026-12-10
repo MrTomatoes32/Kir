@@ -313,6 +313,15 @@ static int runKapPackage(
         gcStress
     );
 
+    const std::filesystem::path nativeDirectory =
+        package.nativeLibraryDirectory();
+
+    if (!nativeDirectory.empty()) {
+        vm.addNativeLibrarySearchPath(
+            KirPath::toUtf8(nativeDirectory)
+        );
+    }
+
     vm.run(
         bytecode,
         programArguments

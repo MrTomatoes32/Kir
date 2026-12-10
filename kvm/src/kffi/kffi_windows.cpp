@@ -11,6 +11,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <filesystem>
 #include <vector>
 
 namespace {
@@ -460,6 +461,8 @@ KFFI::~KFFI() {
 KFFI::LibraryHandle KFFI::getLibrary(
     const std::string& path
 ) {
+    namespace fs = std::filesystem;
+
     if (path.empty()) {
         throw std::invalid_argument(
             "KFFI: library path cannot be empty"
@@ -475,9 +478,71 @@ KFFI::LibraryHandle KFFI::getLibrary(
     const std::wstring widePath =
         utf8ToWide(path);
 
-    HMODULE module = loadWindowsLibrary(
-        widePath
-    );
+    const fs::path requestedPath(widePath);
+
+    std::string lastError;
+
+    auto tryLoad = [&lastError](
+        const fs::path& candidate
+    ) -> HMODULE {
+        try {
+            return loadWindowsLibrary(
+                candidate.wstring()
+            );
+        }
+        catch (const std::exception& error) {
+            lastError = error.what();
+            return nullptr;
+        }
+    };
+
+    if (!requestedPath.is_absolute()) {
+        for (const std::string& searchPath : librarySearchPaths) {
+            const fs::path candidate =
+                fs::path(
+                    utf8ToWide(searchPath)
+                ) / requestedPath;
+
+            HMODULE module = tryLoad(candidate);
+
+            if (module == nullptr) {
+                continue;
+            }
+
+            LibraryHandle handle =
+                reinterpret_cast<LibraryHandle>(
+                    module
+                );
+
+            try {
+                libraries.emplace(
+                    path,
+                    handle
+                );
+            }
+            catch (...) {
+                FreeLibrary(module);
+                throw;
+            }
+
+            return handle;
+        }
+    }
+
+    HMODULE module = tryLoad(requestedPath);
+
+    if (module == nullptr) {
+        throw std::runtime_error(
+            "KFFI: failed to load library '" +
+            path +
+            "': " +
+            (
+                lastError.empty()
+                    ? "unknown error"
+                    : lastError
+            )
+        );
+    }
 
     LibraryHandle handle =
         reinterpret_cast<LibraryHandle>(
@@ -485,16 +550,10 @@ KFFI::LibraryHandle KFFI::getLibrary(
         );
 
     try {
-        const auto insertion = libraries.emplace(
+        libraries.emplace(
             path,
             handle
         );
-
-        if (!insertion.second) {
-            FreeLibrary(module);
-
-            return insertion.first->second;
-        }
     }
     catch (...) {
         FreeLibrary(module);

@@ -4,6 +4,8 @@
 
 #include <stdexcept>
 #include <string>
+#include <filesystem>
+#include <vector>
 
 KFFI::KFFI() = default;
 
@@ -18,6 +20,8 @@ KFFI::~KFFI() {
 KFFI::LibraryHandle KFFI::getLibrary(
     const std::string& path
 ) {
+    namespace fs = std::filesystem;
+
     if (path.empty()) {
         throw std::invalid_argument(
             "KFFI: library path cannot be empty"
@@ -30,29 +34,85 @@ KFFI::LibraryHandle KFFI::getLibrary(
         return it->second;
     }
 
-    dlerror();
+    const fs::path requestedPath(path);
 
-    LibraryHandle handle = dlopen(
-        path.c_str(),
-        RTLD_LAZY
-    );
+    std::string lastError;
 
-    if (handle == nullptr) {
+    auto tryLoad = [&lastError](
+        const std::string& candidate
+    ) -> LibraryHandle {
+        dlerror();
+
+        LibraryHandle handle = dlopen(
+            candidate.c_str(),
+            RTLD_LAZY
+        );
+
+        if (handle != nullptr) {
+            return handle;
+        }
+
         const char* error = dlerror();
 
+        lastError =
+            error != nullptr
+                ? error
+                : "unknown error";
+
+        return nullptr;
+    };
+
+    if (!requestedPath.is_absolute()) {
+        for (const std::string& searchPath : librarySearchPaths) {
+            const fs::path candidate =
+                fs::path(searchPath) / requestedPath;
+
+            const std::string candidateString =
+                candidate.string();
+
+            LibraryHandle handle =
+                tryLoad(candidateString);
+
+            if (handle == nullptr) {
+                continue;
+            }
+
+            try {
+                libraries.emplace(
+                    path,
+                    handle
+                );
+            }
+            catch (...) {
+                dlclose(handle);
+                throw;
+            }
+
+            return handle;
+        }
+    }
+
+    LibraryHandle handle = tryLoad(path);
+
+    if (handle == nullptr) {
         throw std::runtime_error(
             "KFFI: failed to load library '" +
             path +
             "': " +
-            (
-                error != nullptr
-                    ? error
-                    : "unknown error"
-            )
+            lastError
         );
     }
 
-    libraries.emplace(path, handle);
+    try {
+        libraries.emplace(
+            path,
+            handle
+        );
+    }
+    catch (...) {
+        dlclose(handle);
+        throw;
+    }
 
     return handle;
 }
