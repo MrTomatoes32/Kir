@@ -41,6 +41,12 @@ pub extern fun intToShort(value: int): short
 pub extern fun longToInt(value: long): int
 pub extern fun intToLong(value: int): long
 
+pub extern fun sizeToInt(value: size): int
+pub extern fun intToSize(value: int): size
+
+pub extern fun sizeToLong(value: size): long
+pub extern fun longToSize(value: long): size
+
 pub fun parseByte(value: string): byte {
 return byteParse(value)
 }

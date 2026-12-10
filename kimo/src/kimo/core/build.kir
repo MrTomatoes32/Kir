@@ -11,6 +11,7 @@ imp "kir/util/exception"
 imp "kimo/core/manifest"
 imp "kimo/core/paths"
 imp "kimo/core/process"
+imp "kimo/core/native"
 
 pub class BuildState {
     pub let extractedFiles: string[]
@@ -188,7 +189,7 @@ fun buildProjectInternal(
     println("Entry: " + manifest.entry)
     println(
         "Dependencies: " +
-        intToString(manifest.dependencies.length)
+        intToString(sizeToInt(manifest.dependencies.length))
     )
     println("")
 
@@ -358,6 +359,13 @@ fun buildProjectInternal(
         }
     }
 
+    println("Building native libraries...")
+
+    if !buildNativeLibraries(stagingPath) {
+        println("kimo: native build failed")
+        return false
+    }
+
     if !writeArchiveManifest(
         manifest,
         stagingPath
@@ -456,25 +464,16 @@ pub fun runProject(commandArguments: string[]) {
         return
     }
 
-    let packagePath: string =
-        packageNameToPath(manifest.packageName)
-
-    let entryName: string =
-        fileStem(manifest.entry)
-
-    let bytecodePath: string =
+    let archivePath: string =
         fileJoinPath(
-            fileJoinPath(
-                "build/compiled",
-                packagePath
-            ),
-            entryName + ".bkir"
+            "build/kap",
+            manifest.name + ".kap"
         )
 
-    if !fileExists(bytecodePath) {
+    if !fileExists(archivePath) {
         println(
-            "kimo: compiled entry was not found: " +
-            bytecodePath
+            "kimo: application archive was not found: " +
+            archivePath
         )
         return
     }
@@ -492,14 +491,15 @@ pub fun runProject(commandArguments: string[]) {
     }
 
     let arguments: string[] =
-        new string[1 + extraCount]
+        new string[2 + extraCount]
 
-    arguments[0] = bytecodePath
+    arguments[0] = "-kap"
+    arguments[1] = archivePath
 
     let i: int = 0
 
     while i < extraCount {
-        arguments[i + 1] =
+        arguments[i + 2] =
             commandArguments[
                 separator + i + 1
             ]

@@ -8,6 +8,7 @@ imp "kir/toml/toml"
 imp "kir/toml/tomlvalue"
 imp "kir/util/exception"
 imp "kimo/core/paths"
+imp "kir/lang/types"
 
 pub fun buildNativeLibraries(stagingPath: string): bool {
     let root: TomlValue = parseFile("manifest.toml")

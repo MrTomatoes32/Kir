@@ -169,4 +169,78 @@ void registerRuntimeNumericConversion(Runtime& runtime) {
             );
         }
     );
+
+    runtime.registerFunction(
+        "sizeToInt",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, "sizeToInt");
+
+            const auto value =
+                getArgument<KirSize>(
+                    arguments,
+                    "sizeToInt",
+                    "size"
+                ).value;
+
+            if (
+                value < std::numeric_limits<std::int32_t>::min() ||
+                value > std::numeric_limits<std::int32_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "sizeToInt: value is outside the int range"
+                );
+            }
+
+            return static_cast<std::int32_t>(value);
+        }
+    );
+
+    runtime.registerFunction(
+        "intToSize",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, "intToSize");
+
+            return KirSize{
+                static_cast<std::int64_t>(
+                    getArgument<std::int32_t>(
+                        arguments,
+                        "intToSize",
+                        "int"
+                    )
+                )
+            };
+        }
+    );
+
+    runtime.registerFunction(
+        "sizeToLong",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, "sizeToLong");
+
+            return getArgument<KirSize>(
+                arguments,
+                "sizeToLong",
+                "size"
+            ).value;
+        }
+    );
+
+    runtime.registerFunction(
+        "longToSize",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, "longToSize");
+
+            return KirSize{
+                getArgument<std::int64_t>(
+                    arguments,
+                    "longToSize",
+                    "long"
+                )
+            };
+        }
+    );
 }
