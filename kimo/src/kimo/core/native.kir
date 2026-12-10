@@ -11,13 +11,15 @@ imp "kimo/core/paths"
 imp "kir/lang/types"
 
 pub fun buildNativeLibraries(stagingPath: string): bool {
-    let root: TomlValue = parseFile("manifest.toml")
+    let root: TomlValue =
+        parseFile("manifest.toml")
 
     if !root.containsKey("native") {
         return true
     }
 
-    let native: TomlValue = root.get("native")
+    let native: TomlValue =
+        root.get("native")
 
     if !native.isTable() {
         println("kimo: [native] must be a TOML table")
@@ -43,7 +45,10 @@ pub fun buildNativeLibraries(stagingPath: string): bool {
         native.get("type").asString()
 
     if nativeType != "cpp" {
-        println("kimo: unsupported native type: " + nativeType)
+        println(
+            "kimo: unsupported native type: " +
+            nativeType
+        )
         return false
     }
 
@@ -77,7 +82,9 @@ pub fun buildNativeLibraries(stagingPath: string): bool {
         return false
     }
 
-    let hostOS: string = systemOsName()
+    let hostOS: string =
+        systemOsName()
+
     let packageOS: string = ""
     let cmakeOS: string = ""
 
@@ -89,7 +96,8 @@ pub fun buildNativeLibraries(stagingPath: string): bool {
         cmakeOS = "Linux"
     } else {
         println(
-            "kimo: unsupported native build OS: " + hostOS
+            "kimo: unsupported native build OS: " +
+            hostOS
         )
         return false
     }
@@ -130,7 +138,8 @@ pub fun buildNativeLibraries(stagingPath: string): bool {
 
         if !isSupportedNativeAbi(abi) {
             println(
-                "kimo: unsupported native ABI: " + abi
+                "kimo: unsupported native ABI: " +
+                abi
             )
             return false
         }
@@ -140,7 +149,8 @@ pub fun buildNativeLibraries(stagingPath: string): bool {
         while j < i {
             if abiValues.getAt(j).asString() == abi {
                 println(
-                    "kimo: duplicate native ABI: " + abi
+                    "kimo: duplicate native ABI: " +
+                    abi
                 )
                 return false
             }
@@ -247,18 +257,41 @@ fun buildNativeTarget(
         targetName +
         ".cmake"
 
+    let hasCustomToolchain: bool =
+        fileIsFile(toolchainPath)
+
+    if (
+        fileExists(toolchainPath) &&
+        !hasCustomToolchain
+    ) {
+        println(
+            "kimo: toolchain path is not a file: " +
+            toolchainPath
+        )
+        return false
+    }
+
     let arguments: string[] =
         new string[0]
 
-    arguments = appendNativeArgument(arguments, "-S")
-    arguments = appendNativeArgument(arguments, sourceAbsolute)
-
-    arguments = appendNativeArgument(arguments, "-B")
-    arguments = appendNativeArgument(arguments, buildAbsolute)
+    arguments = appendNativeArgument(
+        arguments,
+        "-S"
+    )
 
     arguments = appendNativeArgument(
         arguments,
-        "-DCMAKE_SYSTEM_NAME=" + cmakeOS
+        sourceAbsolute
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        "-B"
+    )
+
+    arguments = appendNativeArgument(
+        arguments,
+        buildAbsolute
     )
 
     arguments = appendNativeArgument(
@@ -273,73 +306,97 @@ fun buildNativeTarget(
 
     arguments = appendNativeArgument(
         arguments,
-        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=" + outputAbsolute
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=" +
+        outputAbsolute
     )
 
     arguments = appendNativeArgument(
         arguments,
-        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=" + outputAbsolute
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=" +
+        outputAbsolute
     )
 
     arguments = appendNativeArgument(
         arguments,
-        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=" + archiveAbsolute
+        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=" +
+        archiveAbsolute
     )
 
     arguments = appendNativeArgument(
         arguments,
-        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=" + outputAbsolute
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=" +
+        outputAbsolute
     )
 
     arguments = appendNativeArgument(
         arguments,
-        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=" + outputAbsolute
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=" +
+        outputAbsolute
     )
 
     arguments = appendNativeArgument(
         arguments,
-        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=" + archiveAbsolute
+        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=" +
+        archiveAbsolute
     )
 
-    arguments = appendNativeArgument(
-        arguments,
-        "-DCMAKE_C_COMPILER=clang"
-    )
+    if hasCustomToolchain {
+        println(
+            "  Using custom toolchain: " +
+            toolchainPath
+        )
 
-    arguments = appendNativeArgument(
-        arguments,
-        "-DCMAKE_CXX_COMPILER=clang++"
-    )
-
-    arguments = appendNativeArgument(
-        arguments,
-        "-DCMAKE_C_COMPILER_TARGET=" +
-        nativeTargetTriple(packageOS, abi)
-    )
-
-    arguments = appendNativeArgument(
-        arguments,
-        "-DCMAKE_CXX_COMPILER_TARGET=" +
-        nativeTargetTriple(packageOS, abi)
-    )
-
-    arguments = appendNativeArgument(
-        arguments,
-        "-DCMAKE_SYSTEM_PROCESSOR=" +
-        nativeProcessor(abi)
-    )
-
-    if fileIsFile(toolchainPath) {
         arguments = appendNativeArgument(
             arguments,
             "-DCMAKE_TOOLCHAIN_FILE=" +
             fileAbsolutePath(toolchainPath)
         )
+    } else {
+        println(
+            "  Using default Clang toolchain..."
+        )
+
+        arguments = appendNativeArgument(
+            arguments,
+            "-DCMAKE_SYSTEM_NAME=" +
+            cmakeOS
+        )
+
+        arguments = appendNativeArgument(
+            arguments,
+            "-DCMAKE_C_COMPILER=clang"
+        )
+
+        arguments = appendNativeArgument(
+            arguments,
+            "-DCMAKE_CXX_COMPILER=clang++"
+        )
+
+        arguments = appendNativeArgument(
+            arguments,
+            "-DCMAKE_C_COMPILER_TARGET=" +
+            nativeTargetTriple(packageOS, abi)
+        )
+
+        arguments = appendNativeArgument(
+            arguments,
+            "-DCMAKE_CXX_COMPILER_TARGET=" +
+            nativeTargetTriple(packageOS, abi)
+        )
+
+        arguments = appendNativeArgument(
+            arguments,
+            "-DCMAKE_SYSTEM_PROCESSOR=" +
+            nativeProcessor(abi)
+        )
     }
 
     println("  Configuring CMake...")
 
-    if !runNativeCommand("cmake", arguments) {
+    if !runNativeCommand(
+        "cmake",
+        arguments
+    ) {
         println(
             "kimo: CMake configuration failed for " +
             targetName
@@ -356,9 +413,12 @@ fun buildNativeTarget(
     buildArguments[3] = "Release"
     buildArguments[4] = "--parallel"
 
-    println("  Building with Clang...")
+    println("  Building native libraries...")
 
-    if !runNativeCommand("cmake", buildArguments) {
+    if !runNativeCommand(
+        "cmake",
+        buildArguments
+    ) {
         println(
             "kimo: native compilation failed for " +
             targetName
@@ -391,9 +451,11 @@ fun buildNativeTarget(
             "kimo: CMake completed but produced no dynamic libraries for " +
             targetName
         )
+
         println(
             "Use add_library(... SHARED ...) in CMakeLists.txt."
         )
+
         return false
     }
 
@@ -513,7 +575,10 @@ fun copyNativeLibraries(
 
         if name != "." && name != ".." {
             names =
-                appendNativeArgument(names, name)
+                appendNativeArgument(
+                    names,
+                    name
+                )
         }
     }
 

@@ -189,7 +189,7 @@ fun buildProjectInternal(
     println("Entry: " + manifest.entry)
     println(
         "Dependencies: " +
-        intToString(sizeToInt(manifest.dependencies.length))
+        intToString(manifest.dependencies.length)
     )
     println("")
 
