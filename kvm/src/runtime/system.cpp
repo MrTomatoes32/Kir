@@ -426,6 +426,69 @@ std::wstring utf8ToWide(const std::string& value) {
     return result;
 }
 
+std::wstring resolveWindowsExecutable(const std::string& program) {
+    if (program.empty()) {
+        throw std::runtime_error(
+            "program cannot be empty"
+        );
+    }
+
+    const std::wstring wideProgram = utf8ToWide(program);
+
+    std::vector<wchar_t> buffer(32768);
+
+    DWORD length = SearchPathW(
+        nullptr,
+        wideProgram.c_str(),
+        L".exe",
+        static_cast<DWORD>(buffer.size()),
+        buffer.data(),
+        nullptr
+    );
+
+    if (length == 0) {
+        const DWORD error = GetLastError();
+
+        throw std::system_error(
+            static_cast<int>(error),
+            std::system_category(),
+            "cannot resolve executable: " + program
+        );
+    }
+
+    if (length >= buffer.size()) {
+        buffer.resize(
+            static_cast<std::size_t>(length) + 1
+        );
+
+        length = SearchPathW(
+            nullptr,
+            wideProgram.c_str(),
+            L".exe",
+            static_cast<DWORD>(buffer.size()),
+            buffer.data(),
+            nullptr
+        );
+
+        if (length == 0 || length >= buffer.size()) {
+            const DWORD error = length == 0
+                ? GetLastError()
+                : ERROR_INSUFFICIENT_BUFFER;
+
+            throw std::system_error(
+                static_cast<int>(error),
+                std::system_category(),
+                "cannot resolve executable: " + program
+            );
+        }
+    }
+
+    return std::wstring(
+        buffer.data(),
+        static_cast<std::size_t>(length)
+    );
+}
+
 std::string wideToUtf8(const std::wstring& value) {
     if (value.empty()) {
         return {};
@@ -998,7 +1061,7 @@ std::int32_t runProcessWithCapture(
     startup.StartupInfo.hStdError = stderrWrite.get();
     startup.lpAttributeList = attributeList.get();
 
-    std::wstring applicationName = utf8ToWide(program);
+    std::wstring applicationName = resolveWindowsExecutable(program);
     std::wstring commandLine = makeWindowsCommandLine(
         program,
         arguments
@@ -1696,7 +1759,7 @@ void registerRuntimeSystem(Runtime& runtime) {
                     );
                 }
 
-                std::wstring applicationName = utf8ToWide(program);
+                std::wstring applicationName = resolveWindowsExecutable(program);
 
                 std::wstring commandLine = makeWindowsCommandLine(
                     program,
