@@ -3202,18 +3202,22 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
             const ::FunctionInfo* function =
                 nullptr;
 
+            int bestScore =
+                std::numeric_limits<int>::max();
+
             for (
                 const ::FunctionInfo& candidate :
                 binaryModule->functions
             ) {
                 if (
                     !canAccessBinaryFunction(
-                candidate,
-                    *binaryModule
-                        )
-                    ) {
-                        continue;
-                    }
+                        candidate,
+                        *binaryModule
+                    )
+                ) {
+                    continue;
+                }
+
                 if (
                     candidate.name !=
                     importedFunctionName
@@ -3222,7 +3226,8 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
                 }
 
                 if (
-                    !candidate.ownerClass.empty()
+                    !candidate.ownerClass.empty() ||
+                    candidate.isConstructor
                 ) {
                     continue;
                 }
@@ -3234,25 +3239,47 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
                     continue;
                 }
 
-                bool matches =
-                    true;
+                int score = 0;
+                bool matches = true;
 
                 for (
                     std::size_t i = 0;
                     i < arguments.size();
                     ++i
                 ) {
+                    const Type& target =
+                        candidate.parameterTypes[i];
+
+                    const ExpressionInfo& argument =
+                        arguments[i];
+
                     if (
                         !isAssignable(
-                            candidate.parameterTypes[i],
-                            arguments[i]
+                            target,
+                            argument
                         )
                     ) {
-                        matches =
-                            false;
-
+                        matches = false;
                         break;
                     }
+
+                    if (
+                        argument.isNullLiteral
+                    ) {
+                        ++score;
+                        continue;
+                    }
+
+                    if (
+                        sameType(
+                            target,
+                            argument.type
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    ++score;
                 }
 
                 if (!matches) {
@@ -3260,7 +3287,19 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
                 }
 
                 if (
-                    function != nullptr
+                    score < bestScore
+                ) {
+                    function =
+                        &candidate;
+
+                    bestScore =
+                        score;
+
+                    continue;
+                }
+
+                if (
+                    score == bestScore
                 ) {
                     BytecodeError::error(
                         DiagnosticKind::AmbiguousOverload,
@@ -3271,9 +3310,6 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
                             "'"
                     );
                 }
-
-                function =
-                    &candidate;
             }
 
             if (

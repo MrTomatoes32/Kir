@@ -66,7 +66,9 @@ bool Parser::isNameToken() const {
            check(TokenKind::Float) ||
            check(TokenKind::String) ||
            check(TokenKind::Bool) ||
-           check(TokenKind::Char);
+           check(TokenKind::Char) ||
+           check(TokenKind::New) ||
+           check(TokenKind::This);
 }
 
 const Token& Parser::expectName() {

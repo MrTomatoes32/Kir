@@ -1,6 +1,7 @@
 pkg kir.io
 
 imp "kir/os/writeout"
+imp "kir/lang/object"
 
 pub fun print(value: char) {
     writeChar(value)
@@ -9,6 +10,11 @@ pub fun print(value: char) {
 
 pub fun print(value: string) {
     writeString(value)
+    writeFlush()
+}
+
+pub fun print(value: Object) {
+    writeString(value.toString())
     writeFlush()
 }
 

@@ -9902,6 +9902,9 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
         const ::FunctionInfo* selected =
             nullptr;
 
+        int bestScore =
+            std::numeric_limits<int>::max();
+
         for (
             const ::FunctionInfo& function :
             module.functions
@@ -9936,6 +9939,7 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
                 continue;
             }
 
+            int score = 0;
             bool matches = true;
 
             for (
@@ -9943,22 +9947,60 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
                 i < arguments.size();
                 ++i
             ) {
+                const Type& target =
+                    function.parameterTypes[i];
+
+                const ExpressionInfo& argument =
+                    arguments[i];
+
                 if (
                     !isAssignable(
-                        function.parameterTypes[i],
-                        arguments[i]
+                        target,
+                        argument
                     )
                 ) {
                     matches = false;
                     break;
                 }
+
+                if (
+                    argument.isNullLiteral
+                ) {
+                    ++score;
+                    continue;
+                }
+
+                if (
+                    sameType(
+                        target,
+                        argument.type
+                    )
+                ) {
+                    continue;
+                }
+
+                ++score;
             }
 
             if (!matches) {
                 continue;
             }
 
-            if (selected != nullptr) {
+            if (
+                score < bestScore
+            ) {
+                selected =
+                    &function;
+
+                bestScore =
+                    score;
+
+                continue;
+            }
+
+            if (
+                score == bestScore
+            ) {
                 throw CompilerError(
                     DiagnosticKind::TypeMismatch,
                     0,
@@ -9972,8 +10014,6 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
                     )
                 );
             }
-
-            selected = &function;
         }
 
         if (selected != nullptr) {

@@ -5732,20 +5732,36 @@ BytecodeGenerator::expressionInfo(
                     std::numeric_limits<int>::max();
 
                 for (
-                    const auto& [moduleName, module] :
+                    const auto& [modulePath, module] :
                     *binaryModuleGraph
                 ) {
-                    (void)moduleName;
+                    (void)modulePath;
+
+                    if (
+                        !currentImports.contains(
+                            module.moduleName
+                        )
+                    ) {
+                        continue;
+                    }
 
                     for (
                         const ::FunctionInfo& candidate :
                         module.functions
                     ) {
                         if (
-                            candidate.ownerClass !=
-                                object.type.className ||
+                            !canAccessBinaryFunction(
+                                candidate,
+                                module
+                            )
+                        ) {
+                            continue;
+                        }
+
+                        if (
                             candidate.name !=
                                 member->member ||
+                            !candidate.ownerClass.empty() ||
                             candidate.isConstructor
                         ) {
                             continue;
@@ -5753,7 +5769,7 @@ BytecodeGenerator::expressionInfo(
 
                         if (
                             candidate.parameterTypes.size() !=
-                            arguments.size() + 1
+                            arguments.size()
                         ) {
                             continue;
                         }
@@ -5767,32 +5783,25 @@ BytecodeGenerator::expressionInfo(
                             ++i
                         ) {
                             const Type& target =
-                                candidate.parameterTypes[
-                                    i + 1
-                                ];
+                                candidate.parameterTypes[i];
 
                             const ExpressionInfo& argument =
                                 arguments[i];
 
                             if (
-                                argument.isNullLiteral
+                                !isAssignable(
+                                    target,
+                                    argument
+                                )
                             ) {
-                                if (
-                                    !target.nullable &&
-                                    !target.isGenericParameter
-                                ) {
-                                    matches = false;
-                                    break;
-                                }
-
-                                ++score;
-                                continue;
+                                matches = false;
+                                break;
                             }
 
                             if (
-                                target.isGenericParameter
+                                argument.isNullLiteral
                             ) {
-                                score += 2;
+                                ++score;
                                 continue;
                             }
 
@@ -5805,35 +5814,14 @@ BytecodeGenerator::expressionInfo(
                                 continue;
                             }
 
-                            if (
-                                target.valueType ==
-                                    ValueType::Byte &&
-                                !target.nullable &&
-                                !target.isArray &&
-                                argument.type.valueType ==
-                                    ValueType::Int &&
-                                !argument.type.nullable &&
-                                !argument.type.isArray &&
-                                argument.integerLiteral.has_value() &&
-                                *argument.integerLiteral >= 0 &&
-                                *argument.integerLiteral <= 255
-                            ) {
-                                ++score;
-                                continue;
-                            }
-
-                            matches = false;
-                            break;
+                            ++score;
                         }
 
-                        if (
-                            !matches
-                        ) {
+                        if (!matches) {
                             continue;
                         }
 
                         if (
-                            selected == nullptr ||
                             score < bestScore
                         ) {
                             selected =
@@ -5841,18 +5829,18 @@ BytecodeGenerator::expressionInfo(
 
                             bestScore =
                                 score;
+
+                            continue;
                         }
-                        else if (
-                            score ==
-                            bestScore
+
+                        if (
+                            score == bestScore
                         ) {
                             BytecodeError::error(
-            DiagnosticKind::AmbiguousOverload,
-                                "Ambiguous call to overloaded binary method '" +
-                                object.type.className +
-                                "." +
-                                member->member +
-                                "'"
+                                DiagnosticKind::AmbiguousOverload,
+                                "Ambiguous call to overloaded function '" +
+                                    member->member +
+                                    "'"
                             );
                         }
                     }

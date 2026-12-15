@@ -1,6 +1,7 @@
 pkg kir.io
 
 imp "kir/os/writeout"
+imp "kir/lang/object"
 
 pub fun println(value: char) {
     writeChar(value)
@@ -9,6 +10,11 @@ pub fun println(value: char) {
 
 pub fun println(value: string) {
     writeString(value)
+    writeLine()
+}
+
+pub fun println(value: Object) {
+    writeString(value.toString())
     writeLine()
 }
 
