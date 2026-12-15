@@ -6191,6 +6191,8 @@ BytecodeGenerator::resolveFunction(
     int bestScore =
         std::numeric_limits<int>::max();
 
+    bool ambiguous = false;
+
     for (
         const auto& entry :
         functionDeclarations
@@ -6396,17 +6398,23 @@ BytecodeGenerator::resolveFunction(
 
             bestScore =
                 score;
+
+            ambiguous = false;
         }
         else if (
             score == bestScore
         ) {
-            BytecodeError::error(
-                DiagnosticKind::AmbiguousOverload,
-                "Ambiguous call to overloaded function '" +
-                name +
-                "'"
-            );
+            ambiguous = true;
         }
+    }
+
+    if (ambiguous) {
+        BytecodeError::error(
+            DiagnosticKind::AmbiguousOverload,
+            "Ambiguous call to overloaded function '" +
+            name +
+            "'"
+        );
     }
 
     if (

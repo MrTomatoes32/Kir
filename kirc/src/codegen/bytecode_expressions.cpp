@@ -3205,6 +3205,8 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
             int bestScore =
                 std::numeric_limits<int>::max();
 
+            bool ambiguous = false;
+
             for (
                 const ::FunctionInfo& candidate :
                 binaryModule->functions
@@ -3295,21 +3297,26 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
                     bestScore =
                         score;
 
+                    ambiguous = false;
                     continue;
                 }
 
                 if (
                     score == bestScore
                 ) {
-                    BytecodeError::error(
-                        DiagnosticKind::AmbiguousOverload,
-                        "Ambiguous call to overloaded function '" +
-                            importedFunctionName +
-                            "' in module '" +
-                            importedModuleName +
-                            "'"
-                    );
+                    ambiguous = true;
                 }
+            }
+
+            if (ambiguous) {
+                BytecodeError::error(
+                    DiagnosticKind::AmbiguousOverload,
+                    "Ambiguous call to overloaded function '" +
+                        importedFunctionName +
+                        "' in module '" +
+                        importedModuleName +
+                        "'"
+                );
             }
 
             if (

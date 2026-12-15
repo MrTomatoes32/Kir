@@ -9905,6 +9905,8 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
         int bestScore =
             std::numeric_limits<int>::max();
 
+        bool ambiguous = false;
+
         for (
             const ::FunctionInfo& function :
             module.functions
@@ -9995,25 +9997,30 @@ const ::FunctionInfo& TypeChecker::resolveBinaryFunction(
                 bestScore =
                     score;
 
+                ambiguous = false;
                 continue;
             }
 
             if (
                 score == bestScore
             ) {
-                throw CompilerError(
-                    DiagnosticKind::TypeMismatch,
-                    0,
-                    0,
-                    std::string("Type error: ") + (
-                        "Ambiguous call to overloaded function '" +
-                        name +
-                        "' in module '" +
-                        moduleName +
-                        "'"
-                    )
-                );
+                ambiguous = true;
             }
+        }
+
+        if (ambiguous) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                std::string("Type error: ") + (
+                    "Ambiguous call to overloaded function '" +
+                    name +
+                    "' in module '" +
+                    moduleName +
+                    "'"
+                )
+            );
         }
 
         if (selected != nullptr) {
@@ -10073,6 +10080,8 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
 
     int bestScore =
         std::numeric_limits<int>::max();
+
+    bool ambiguous = false;
 
     for (
         const FunctionInfo& info :
@@ -10333,6 +10342,7 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             selected =
                 function;
 
+            ambiguous = false;
             continue;
         }
 
@@ -10340,7 +10350,12 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
             score ==
             bestScore
         ) {
-            throw CompilerError(
+            ambiguous = true;
+        }
+    }
+
+    if (ambiguous) {
+        throw CompilerError(
             DiagnosticKind::TypeMismatch,
             0,
             0,
@@ -10350,7 +10365,6 @@ const FunctionDeclaration& TypeChecker::resolveFunction(
                 "'"
             )
         );
-        }
     }
 
     if (
