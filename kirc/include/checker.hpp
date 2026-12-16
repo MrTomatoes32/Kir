@@ -67,6 +67,11 @@ private:
         DeclarationLocation location;
     };
 
+    struct CustomPrimitiveInfo {
+        const CustomPrimitiveDeclaration* declaration = nullptr;
+        DeclarationLocation location;
+    };
+
     struct BinaryClassInfo {
         const ::ClassInfo* declaration = nullptr;
         const ModuleInfo* module = nullptr;
@@ -117,6 +122,11 @@ private:
         std::string,
         std::vector<ClassInfo>
     > classes;
+
+    std::unordered_map<
+        std::string,
+        std::vector<CustomPrimitiveInfo>
+    > customPrimitives;
 
     std::unordered_map<
         std::string,
@@ -175,6 +185,7 @@ private:
     const FunctionDeclaration* currentFunction = nullptr;
     const ConstructorDeclaration* currentConstructor = nullptr;
     const ClassDeclaration* currentClass = nullptr;
+    const CustomPrimitiveDeclaration* currentCustomPrimitive = nullptr;
     const EnumDeclaration* currentEnum = nullptr;
     const Program* currentProgram = nullptr;
 
@@ -234,6 +245,11 @@ private:
     );
 
     void collectClasses(
+        const Program& program,
+        const std::string& moduleName
+    );
+
+    void collectCustomPrimitives(
         const Program& program,
         const std::string& moduleName
     );
@@ -328,6 +344,10 @@ private:
 
     void checkClass(
         const ClassDeclaration& statement
+    );
+
+    void checkCustomPrimitive(
+        const CustomPrimitiveDeclaration& declaration
     );
 
     void checkEnum(

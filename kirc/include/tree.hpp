@@ -344,6 +344,8 @@ struct ClassDeclaration : Statement {
 
 struct CustomPrimitiveDeclaration : Statement {
     std::string name;
+
+    bool hasBaseType = false;
     Type baseType;
 
     std::vector<std::unique_ptr<Statement>> members;

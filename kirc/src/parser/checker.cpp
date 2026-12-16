@@ -289,6 +289,7 @@ void TypeChecker::check(
     currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
+    customPrimitives.clear();
     binaryClasses.clear();
     classBaseDeclarations.clear();
     constructors.clear();
@@ -306,6 +307,7 @@ void TypeChecker::check(
     currentFunction = nullptr;
     currentConstructor = nullptr;
     currentClass = nullptr;
+    currentCustomPrimitive = nullptr;
     currentEnum = nullptr;
     currentProgram = nullptr;
 
@@ -317,6 +319,11 @@ void TypeChecker::check(
     moduleGraph = nullptr;
 
     collectClasses(
+        program,
+        ""
+    );
+
+    collectCustomPrimitives(
         program,
         ""
     );
@@ -388,6 +395,7 @@ void TypeChecker::check(
     currentFunctionGenericParameters.clear();
     functions.clear();
     classes.clear();
+    customPrimitives.clear();
     binaryClasses.clear();
     classBaseDeclarations.clear();
     constructors.clear();
@@ -405,6 +413,7 @@ void TypeChecker::check(
     currentFunction = nullptr;
     currentConstructor = nullptr;
     currentClass = nullptr;
+    currentCustomPrimitive = nullptr;
     currentEnum = nullptr;
     currentProgram = nullptr;
 
@@ -666,6 +675,11 @@ void TypeChecker::prepareModules(
             );
 
         collectClasses(
+            *module,
+            moduleName
+        );
+
+        collectCustomPrimitives(
             *module,
             moduleName
         );
@@ -1215,6 +1229,80 @@ void TypeChecker::collectClasses(
         classLocations.emplace(
             classDeclaration,
             location
+        );
+    }
+}
+
+void TypeChecker::collectCustomPrimitives(
+    const Program& program,
+    const std::string& moduleName
+) {
+    const DeclarationLocation location{
+        program.packageName,
+        moduleName
+    };
+
+    for (
+        const std::unique_ptr<Statement>& statement :
+        program.statements
+    ) {
+        const auto* declaration =
+            dynamic_cast<const CustomPrimitiveDeclaration*>(
+                statement.get()
+            );
+
+        if (declaration == nullptr) {
+            continue;
+        }
+
+        if (declaration->name.empty()) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: Custom primitive name cannot be empty"
+            );
+        }
+
+        if (
+            classes.find(declaration->name) != classes.end() ||
+            enums.find(declaration->name) != enums.end()
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: Custom primitive name conflicts with another type: " +
+                    declaration->name
+            );
+        }
+
+        auto& entries =
+            customPrimitives[declaration->name];
+
+        for (
+            const CustomPrimitiveInfo& existing :
+            entries
+        ) {
+            if (
+                existing.location.packageName ==
+                location.packageName
+            ) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: Duplicate custom primitive declaration: " +
+                        declaration->name
+                );
+            }
+        }
+
+        entries.push_back(
+            CustomPrimitiveInfo{
+                declaration,
+                location
+            }
         );
     }
 }
@@ -1930,6 +2018,16 @@ void TypeChecker::checkTopLevelStatement(
 void TypeChecker::checkStatement(
     const Statement& statement
 ) {
+    if (
+        const auto* value =
+            dynamic_cast<const CustomPrimitiveDeclaration*>(
+                &statement
+            )
+    ) {
+        checkCustomPrimitive(*value);
+        return;
+    }
+
     if (
         const auto* value =
             dynamic_cast<const ClassDeclaration*>(
@@ -4624,6 +4722,168 @@ void TypeChecker::checkClass(
     }
 }
 
+void TypeChecker::checkCustomPrimitive(
+    const CustomPrimitiveDeclaration& declaration
+) {
+    const CustomPrimitiveDeclaration* previous =
+        currentCustomPrimitive;
+
+    currentCustomPrimitive =
+        &declaration;
+
+    if (declaration.hasBaseType) {
+        validateType(
+            declaration.baseType
+        );
+
+        const Type baseType =
+            resolveType(declaration.baseType);
+
+        if (
+            baseType.isArray ||
+            baseType.nullable ||
+            baseType.valueType == ValueType::Object ||
+            baseType.isFunction ||
+            baseType.isTask ||
+            baseType.isVoid ||
+            baseType.isGenericParameter
+        ) {
+            throw CompilerError(
+                DiagnosticKind::TypeMismatch,
+                0,
+                0,
+                "Type error: Custom primitive base must be a non-null primitive type"
+            );
+        }
+    }
+
+    scopes.emplace_back();
+
+    for (
+        const std::unique_ptr<Statement>& member :
+        declaration.members
+    ) {
+        if (member == nullptr) {
+            continue;
+        }
+
+        if (
+            const auto* variable =
+                dynamic_cast<const VariableDeclaration*>(
+                    member.get()
+                )
+        ) {
+            if (variable->hasExplicitType) {
+                validateType(
+                    variable->type
+                );
+            }
+
+            if (variable->initializer != nullptr) {
+                const ExpressionInfo value =
+                    checkExpression(
+                        *variable->initializer,
+                        variable->hasExplicitType
+                            ? &variable->type
+                            : nullptr
+                    );
+
+                if (
+                    variable->hasExplicitType &&
+                    !isAssignable(
+                        variable->type,
+                        value
+                    )
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: Invalid initializer for custom primitive member '" +
+                            variable->name + "'"
+                    );
+                }
+            }
+
+            continue;
+        }
+
+        if (
+            const auto* function =
+                dynamic_cast<const FunctionDeclaration*>(
+                    member.get()
+                )
+        ) {
+            enterFunctionGenericParameters(
+                *function
+            );
+
+            for (
+                const FunctionParameter& parameter :
+                function->parameters
+            ) {
+                validateType(
+                    parameter.type
+                );
+            }
+
+            if (function->hasReturnType) {
+                validateType(
+                    function->returnType
+                );
+            }
+
+            const FunctionDeclaration* previousFunction =
+                currentFunction;
+
+            currentFunction =
+                function;
+
+            scopes.emplace_back();
+
+            for (
+                const FunctionParameter& parameter :
+                function->parameters
+            ) {
+                declareVariable(
+                    parameter.name,
+                    resolveType(parameter.type)
+                );
+            }
+
+            for (
+                const std::unique_ptr<Statement>& bodyStatement :
+                function->body
+            ) {
+                checkStatement(
+                    *bodyStatement
+                );
+            }
+
+            scopes.pop_back();
+
+            currentFunction =
+                previousFunction;
+
+            clearGenericParameters();
+
+            continue;
+        }
+
+        throw CompilerError(
+            DiagnosticKind::TypeMismatch,
+            0,
+            0,
+            "Type error: Unsupported custom primitive member"
+        );
+    }
+
+    scopes.pop_back();
+
+    currentCustomPrimitive =
+        previous;
+}
+
 void TypeChecker::checkEnum(
     const EnumDeclaration& statement
 ) {
@@ -6223,6 +6483,28 @@ TypeChecker::checkThisExpression(
                 genericType
             );
         }
+
+        return {
+            type,
+            false,
+            std::nullopt
+        };
+    }
+
+    if (currentCustomPrimitive != nullptr) {
+        Type type;
+
+        type.valueType =
+            ValueType::Object;
+
+        type.nullable =
+            false;
+
+        type.isArray =
+            false;
+
+        type.className =
+            currentCustomPrimitive->name;
 
         return {
             type,
@@ -12408,6 +12690,45 @@ void TypeChecker::validateType(
             lookupClass(
                 resolved.className
             );
+
+            return;
+        }
+
+        const auto customPrimitiveIt =
+            customPrimitives.find(
+                resolved.className
+            );
+
+        if (
+            customPrimitiveIt != customPrimitives.end()
+        ) {
+            bool accessible = false;
+
+            for (
+                const CustomPrimitiveInfo& info :
+                customPrimitiveIt->second
+            ) {
+                if (
+                    info.location.packageName ==
+                    currentPackageName ||
+                    currentImports.find(
+                        info.location.moduleName
+                    ) != currentImports.end()
+                ) {
+                    accessible = true;
+                    break;
+                }
+            }
+
+            if (!accessible) {
+                throw CompilerError(
+                    DiagnosticKind::TypeMismatch,
+                    0,
+                    0,
+                    "Type error: No accessible custom primitive: " +
+                        resolved.className
+                );
+            }
 
             return;
         }

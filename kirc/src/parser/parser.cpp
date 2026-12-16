@@ -795,10 +795,12 @@ Parser::parseCustomPrimitive() {
     declaration->name =
         name.text;
 
-    expect(TokenKind::Colon);
+    if (check(TokenKind::Colon)) {
+        advance();
 
-    declaration->baseType =
-        parseType();
+        declaration->hasBaseType = true;
+        declaration->baseType = parseType();
+    }
 
     expect(TokenKind::LBrace);
 
@@ -821,9 +823,7 @@ Parser::parseCustomPrimitive() {
             check(TokenKind::Const)
         ) {
             declaration->members.push_back(
-                parseVariableDeclaration(
-                    visibility
-                )
+                parseVariableDeclaration(visibility)
             );
 
             continue;
@@ -831,9 +831,7 @@ Parser::parseCustomPrimitive() {
 
         if (check(TokenKind::Fun)) {
             declaration->members.push_back(
-                parseFunction(
-                    visibility
-                )
+                parseFunction(visibility)
             );
 
             continue;
@@ -857,9 +855,7 @@ Parser::parseCustomPrimitive() {
             advance();
 
             declaration->members.push_back(
-                parseFunction(
-                    visibility
-                )
+                parseFunction(visibility)
             );
 
             continue;
