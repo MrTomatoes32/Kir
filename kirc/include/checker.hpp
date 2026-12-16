@@ -350,6 +350,20 @@ private:
         const CustomPrimitiveDeclaration& declaration
     );
 
+    const CustomPrimitiveInfo* lookupCustomPrimitive(
+        const std::string& name
+    ) const;
+
+    Type customPrimitiveBaseType(
+        const CustomPrimitiveDeclaration& declaration
+    ) const;
+
+    const FunctionDeclaration& resolveCustomPrimitiveMethod(
+        const CustomPrimitiveInfo& primitive,
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
+    ) const;
+
     void checkEnum(
         const EnumDeclaration& statement
     );

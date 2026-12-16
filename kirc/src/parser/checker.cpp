@@ -1307,6 +1307,132 @@ void TypeChecker::collectCustomPrimitives(
     }
 }
 
+const TypeChecker::CustomPrimitiveInfo*
+TypeChecker::lookupCustomPrimitive(
+    const std::string& name
+) const {
+    const auto it =
+        customPrimitives.find(name);
+
+    if (it == customPrimitives.end()) {
+        return nullptr;
+    }
+
+    const CustomPrimitiveInfo* selected = nullptr;
+
+    for (const CustomPrimitiveInfo& info : it->second) {
+        const bool accessible =
+            info.location.packageName == currentPackageName ||
+            (
+                !info.location.moduleName.empty() &&
+                currentImports.find(info.location.moduleName) !=
+                    currentImports.end()
+            );
+
+        if (!accessible) {
+            continue;
+        }
+
+        if (selected != nullptr) {
+            error(
+                "Ambiguous custom primitive: " + name
+            );
+        }
+
+        selected = &info;
+    }
+
+    return selected;
+}
+
+Type TypeChecker::customPrimitiveBaseType(
+    const CustomPrimitiveDeclaration& declaration
+) const {
+    if (!declaration.hasBaseType) {
+        Type type;
+        type.valueType = ValueType::Object;
+        type.className = declaration.name;
+        return type;
+    }
+
+    return resolveType(declaration.baseType);
+}
+
+const FunctionDeclaration&
+TypeChecker::resolveCustomPrimitiveMethod(
+    const CustomPrimitiveInfo& primitive,
+    const std::string& name,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    const FunctionDeclaration* selected = nullptr;
+
+    for (
+        const std::unique_ptr<Statement>& member :
+        primitive.declaration->members
+    ) {
+        const auto* method =
+            dynamic_cast<const FunctionDeclaration*>(
+                member.get()
+            );
+
+        if (
+            method == nullptr ||
+            method->name != name ||
+            method->parameters.size() != arguments.size()
+        ) {
+            continue;
+        }
+
+        if (!method->genericParameters.empty()) {
+            continue;
+        }
+
+        const bool accessible =
+            method->visibility == Visibility::Public ||
+            currentCustomPrimitive == primitive.declaration;
+
+        if (!accessible) {
+            continue;
+        }
+
+        bool matches = true;
+
+        for (std::size_t i = 0; i < arguments.size(); ++i) {
+            if (
+                !isAssignable(
+                    method->parameters[i].type,
+                    arguments[i]
+                )
+            ) {
+                matches = false;
+                break;
+            }
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (selected != nullptr) {
+            error(
+                "Ambiguous custom primitive method: " +
+                primitive.declaration->name + "." + name
+            );
+        }
+
+        selected = method;
+    }
+
+    if (selected == nullptr) {
+        error(
+            "No accessible matching custom primitive method: " +
+            primitive.declaration->name + "." + name
+        );
+    }
+
+    return *selected;
+}
+
 void TypeChecker::collectConstructors(
     const Program& program,
     const std::string& moduleName
@@ -4728,13 +4854,10 @@ void TypeChecker::checkCustomPrimitive(
     const CustomPrimitiveDeclaration* previous =
         currentCustomPrimitive;
 
-    currentCustomPrimitive =
-        &declaration;
+    currentCustomPrimitive = &declaration;
 
     if (declaration.hasBaseType) {
-        validateType(
-            declaration.baseType
-        );
+        validateType(declaration.baseType);
 
         const Type baseType =
             resolveType(declaration.baseType);
@@ -4748,13 +4871,22 @@ void TypeChecker::checkCustomPrimitive(
             baseType.isVoid ||
             baseType.isGenericParameter
         ) {
-            throw CompilerError(
-                DiagnosticKind::TypeMismatch,
-                0,
-                0,
-                "Type error: Custom primitive base must be a non-null primitive type"
+            error(
+                "Custom primitive '" +
+                declaration.name +
+                "' must have a non-null primitive base type"
             );
         }
+    }
+
+    if (
+        classes.find(declaration.name) != classes.end() ||
+        enums.find(declaration.name) != enums.end()
+    ) {
+        error(
+            "Custom primitive name conflicts with another type: " +
+            declaration.name
+        );
     }
 
     scopes.emplace_back();
@@ -6304,6 +6436,62 @@ TypeChecker::checkMemberAccessExpression(
         );
     }
 
+    const CustomPrimitiveInfo* customPrimitive =
+        lookupCustomPrimitive(
+            resolvedObjectType.className
+        );
+
+    if (customPrimitive != nullptr) {
+        for (
+            const std::unique_ptr<Statement>& member :
+            customPrimitive->declaration->members
+        ) {
+            const auto* field =
+                dynamic_cast<const VariableDeclaration*>(
+                    member.get()
+                );
+
+            if (
+                field == nullptr ||
+                field->name != expression.member
+            ) {
+                continue;
+            }
+
+            const bool accessible =
+                field->visibility == Visibility::Public ||
+                currentCustomPrimitive ==
+                    customPrimitive->declaration;
+
+            if (!accessible) {
+                error(
+                    "Custom primitive member '" +
+                    expression.member +
+                    "' is private"
+                );
+            }
+
+            if (!field->hasExplicitType) {
+                error(
+                    "Custom primitive member '" +
+                    expression.member +
+                    "' requires an explicit type"
+                );
+            }
+
+            return {
+                resolveType(field->type),
+                false,
+                std::nullopt
+            };
+        }
+
+        error(
+            "Unknown custom primitive member '" +
+            expression.member + "'"
+        );
+    }
+
     const ClassDeclaration& classDeclaration =
         lookupClass(
             resolvedObjectType.className
@@ -6440,71 +6628,32 @@ TypeChecker::checkThisExpression(
 ) {
     (void)expression;
 
-    if (currentClass != nullptr) {
-        Type type;
-
-        type.valueType =
-            ValueType::Object;
-
-        type.nullable =
-            false;
-
-        type.isArray =
-            false;
-
-        type.className =
-            currentClass->name;
-
-        for (
-            const GenericParameter& parameter :
-            currentClass->genericParameters
-        ) {
-            Type genericType;
-
-            genericType.valueType =
-                ValueType::Object;
-
-            genericType.nullable =
-                false;
-
-            genericType.isArray =
-                false;
-
-            genericType.isGenericParameter =
-                true;
-
-            genericType.genericParameterName =
-                parameter.name;
-
-            genericType.className =
-                parameter.name;
-
-            type.genericArguments.push_back(
-                genericType
-            );
-        }
-
+    if (currentCustomPrimitive != nullptr) {
         return {
-            type,
+            customPrimitiveBaseType(
+                *currentCustomPrimitive
+            ),
             false,
             std::nullopt
         };
     }
 
-    if (currentCustomPrimitive != nullptr) {
+    if (currentClass != nullptr) {
         Type type;
 
-        type.valueType =
-            ValueType::Object;
+        type.valueType = ValueType::Object;
+        type.nullable = false;
+        type.isArray = false;
+        type.className = currentClass->name;
 
-        type.nullable =
-            false;
-
-        type.isArray =
-            false;
-
-        type.className =
-            currentCustomPrimitive->name;
+        for (
+            const GenericParameter& parameter :
+            currentClass->genericParameters
+        ) {
+            type.genericArguments.push_back(
+                makeGenericParameterType(parameter.name)
+            );
+        }
 
         return {
             type,
@@ -6526,14 +6675,9 @@ TypeChecker::checkThisExpression(
         };
     }
 
-    throw CompilerError(
-            DiagnosticKind::TypeMismatch,
-            0,
-            0,
-            std::string("Type error: ") + (
-                "this is only allowed inside a class or enum method"
-            )
-        );
+    error(
+        "this is only allowed inside a class, enum or custom primitive"
+    );
 }
 
 TypeChecker::ExpressionInfo
@@ -9451,6 +9595,46 @@ TypeChecker::checkCallExpression(
                 "Type error: Invalid enum declaration: " +
                     receiverType.className
             );
+        }
+
+        const CustomPrimitiveInfo* customPrimitive =
+            lookupCustomPrimitive(
+                receiverType.className
+            );
+
+        if (customPrimitive != nullptr) {
+            if (!expression.typeArguments.empty()) {
+                error(
+                    "Custom primitive methods do not support explicit type arguments"
+                );
+            }
+
+            const FunctionDeclaration& method =
+                resolveCustomPrimitiveMethod(
+                    *customPrimitive,
+                    memberAccess->member,
+                    arguments
+                );
+
+            if (
+                !method.hasReturnType &&
+                !method.isAsync
+            ) {
+                error(
+                    "Method '" + method.name +
+                    "' has no return type and cannot be used as an expression"
+                );
+            }
+
+            return {
+                makeCallResultType(
+                    method.isAsync,
+                    method.hasReturnType,
+                    method.returnType
+                ),
+                false,
+                std::nullopt
+            };
         }
 
         bool hasGenericSourceDeclaration = false;
