@@ -17,6 +17,7 @@ enum class TokenKind {
 
     Class,             // class
     Enum,              // enum
+    Type,              // type
     New,               // new
     This,              // this
 

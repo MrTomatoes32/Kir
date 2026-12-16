@@ -1,6 +1,6 @@
 #pragma once
 
-#include <string>
+#include <filesystem>
 
 namespace kird {
 
@@ -16,12 +16,12 @@ struct Options {
 void printHelp(const char* programName);
 
 int inspectFile(
-    const std::string& filePath,
+    const std::filesystem::path& filePath,
     const Options& options = {}
 );
 
 int checkFile(
-    const std::string& filePath
+    const std::filesystem::path& filePath
 );
 
 } // namespace kird

@@ -1,5 +1,6 @@
 #include "kird.hpp"
 #include "decoder.hpp"
+#include "path.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -889,8 +890,11 @@ void printInstructions(const Bytecode& bytecode) {
 
 } // namespace
 
-int checkFile(const std::string& filePath) {
-    std::cout << "Checking " << filePath << "...\n";
+int checkFile(const std::filesystem::path& filePath) {
+    std::cout
+        << "Checking "
+        << KirPath::toUtf8(filePath)
+        << "...\n";
 
     Bytecode bytecode;
 
@@ -1206,7 +1210,7 @@ void printHelp(const char* programName) {
 }
 
 int inspectFile(
-    const std::string& filePath,
+    const std::filesystem::path& filePath,
     const Options& options
 ) {
     try {
@@ -1214,7 +1218,7 @@ int inspectFile(
 
         std::cout
             << "Kir Bytecode Inspector\n"
-            << "File: " << filePath << '\n'
+            << "File: " << KirPath::toUtf8(filePath) << '\n'
             << "Format: BKIR v1\n"
             << "Constants: " << bytecode.constantPool.constants.size() << '\n'
             << "Functions: " << bytecode.functions.size() << '\n'

@@ -342,6 +342,13 @@ struct ClassDeclaration : Statement {
     std::vector<std::unique_ptr<FunctionDeclaration>> methods;
 };
 
+struct CustomPrimitiveDeclaration : Statement {
+    std::string name;
+    Type baseType;
+
+    std::vector<std::unique_ptr<Statement>> members;
+};
+
 struct EnumConstant {
     std::string name;
 

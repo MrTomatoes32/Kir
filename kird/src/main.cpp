@@ -1,20 +1,85 @@
 #include "kird.hpp"
+#include "path.hpp"
 
 #include <filesystem>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <vector>
 
-int main(int argc, char* argv[]) {
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+#ifdef _WIN32
+
+static std::string wideToUtf8(
+    const wchar_t* value
+) {
+    if (value == nullptr) {
+        return {};
+    }
+
+    const int size = WideCharToMultiByte(
+        CP_UTF8,
+        WC_ERR_INVALID_CHARS,
+        value,
+        -1,
+        nullptr,
+        0,
+        nullptr,
+        nullptr
+    );
+
+    if (size == 0) {
+        throw std::runtime_error(
+            "Failed to convert command-line argument to UTF-8"
+        );
+    }
+
+    std::string result(
+        static_cast<std::size_t>(size),
+        '\0'
+    );
+
+    if (
+        WideCharToMultiByte(
+            CP_UTF8,
+            WC_ERR_INVALID_CHARS,
+            value,
+            -1,
+            result.data(),
+            size,
+            nullptr,
+            nullptr
+        ) == 0
+    ) {
+        throw std::runtime_error(
+            "Failed to convert command-line argument to UTF-8"
+        );
+    }
+
+    result.pop_back();
+
+    return result;
+}
+
+#endif
+
+static int run(
+    const std::vector<std::string>& arguments,
+    const std::vector<std::filesystem::path>& paths
+) {
     kird::Options options;
-    std::vector<std::string> files;
+
+    std::vector<std::filesystem::path> files;
 
     bool optionsEnded = false;
     bool checkMode = false;
 
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
+    for (std::size_t i = 1; i < arguments.size(); ++i) {
+        const std::string& arg = arguments[i];
 
         if (!optionsEnded && arg == "--") {
             optionsEnded = true;
@@ -23,7 +88,7 @@ int main(int argc, char* argv[]) {
 
         if (!optionsEnded) {
             if (arg == "-h" || arg == "--help") {
-                kird::printHelp(argv[0]);
+                kird::printHelp(arguments[0].c_str());
                 return 0;
             }
 
@@ -72,30 +137,31 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        files.push_back(arg);
+        files.push_back(paths[i]);
     }
 
     if (files.empty()) {
-        std::cerr << "kird: no input files specified.\n\n";
-        kird::printHelp(argv[0]);
+        std::cerr
+            << "kird: no input files specified.\n\n";
+
+        kird::printHelp(arguments[0].c_str());
+
         return 2;
     }
 
-    std::vector<std::string> inputFiles;
+    std::vector<std::filesystem::path> inputFiles;
 
-    for (const std::string& file : files) {
-        const std::filesystem::path path(file);
-
-        if (path.extension() != ".bkir") {
+    for (const auto& file : files) {
+        if (file.extension() != ".bkir") {
             continue;
         }
 
         std::error_code error;
 
-        if (!std::filesystem::is_regular_file(path, error)) {
+        if (!std::filesystem::is_regular_file(file, error)) {
             std::cerr
                 << "kird: cannot access input file: "
-                << file;
+                << KirPath::toUtf8(file);
 
             if (error) {
                 std::cerr << ": " << error.message();
@@ -117,7 +183,7 @@ int main(int argc, char* argv[]) {
 
     int result = 0;
 
-    for (const std::string& file : inputFiles) {
+    for (const auto& file : inputFiles) {
         const int fileResult = checkMode
             ? kird::checkFile(file)
             : kird::inspectFile(file, options);
@@ -129,3 +195,61 @@ int main(int argc, char* argv[]) {
 
     return result;
 }
+
+#ifdef _WIN32
+
+int wmain(
+    int argc,
+    wchar_t* argv[]
+) {
+    try {
+        std::vector<std::string> arguments;
+        std::vector<std::filesystem::path> paths;
+
+        arguments.reserve(argc);
+        paths.reserve(argc);
+
+        for (int i = 0; i < argc; ++i) {
+            arguments.push_back(
+                wideToUtf8(argv[i])
+            );
+
+            paths.emplace_back(argv[i]);
+        }
+
+        return run(arguments, paths);
+    }
+    catch (const std::exception& error) {
+        std::cerr
+            << "kird: "
+            << error.what()
+            << '\n';
+
+        return 1;
+    }
+}
+
+#else
+
+int main(
+    int argc,
+    char* argv[]
+) {
+    std::vector<std::string> arguments;
+    std::vector<std::filesystem::path> paths;
+
+    arguments.reserve(argc);
+    paths.reserve(argc);
+
+    for (int i = 0; i < argc; ++i) {
+        arguments.emplace_back(argv[i]);
+
+        paths.push_back(
+            KirPath::fromUtf8(arguments.back())
+        );
+    }
+
+    return run(arguments, paths);
+}
+
+#endif

@@ -33,6 +33,8 @@ private:
         Visibility visibility = Visibility::Private
     );
 
+    std::unique_ptr<Statement> parseCustomPrimitive();
+
     std::unique_ptr<ConstructorDeclaration> parseConstructor(
         const std::string& className,
         Visibility visibility = Visibility::Private

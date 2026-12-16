@@ -558,6 +558,9 @@ std::vector<Token> Lexer::tokenize() {
             else if (text == "enum") {
                 kind = TokenKind::Enum;
             }
+            else if (text == "type") {
+                kind = TokenKind::Type;
+            }
             else if (text == "new") {
                 kind = TokenKind::New;
             }

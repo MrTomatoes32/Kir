@@ -268,6 +268,10 @@ Parser::parseStatement() {
         );
     }
 
+    if (check(TokenKind::Type)) {
+        return parseCustomPrimitive();
+    }
+
     if (
         check(TokenKind::Let) ||
         check(TokenKind::Const)
@@ -775,6 +779,103 @@ Parser::parseClass(
     expect(TokenKind::RBrace);
 
     return classDeclaration;
+}
+
+std::unique_ptr<Statement>
+Parser::parseCustomPrimitive() {
+    expect(TokenKind::Type);
+    expect(TokenKind::New);
+
+    const Token& name =
+        expect(TokenKind::Identifier);
+
+    auto declaration =
+        std::make_unique<CustomPrimitiveDeclaration>();
+
+    declaration->name =
+        name.text;
+
+    expect(TokenKind::Colon);
+
+    declaration->baseType =
+        parseType();
+
+    expect(TokenKind::LBrace);
+
+    while (
+        !check(TokenKind::RBrace) &&
+        !isAtEnd()
+    ) {
+        Visibility visibility =
+            Visibility::Private;
+
+        if (check(TokenKind::Pub)) {
+            advance();
+
+            visibility =
+                Visibility::Public;
+        }
+
+        if (
+            check(TokenKind::Let) ||
+            check(TokenKind::Const)
+        ) {
+            declaration->members.push_back(
+                parseVariableDeclaration(
+                    visibility
+                )
+            );
+
+            continue;
+        }
+
+        if (check(TokenKind::Fun)) {
+            declaration->members.push_back(
+                parseFunction(
+                    visibility
+                )
+            );
+
+            continue;
+        }
+
+        if (check(TokenKind::Async)) {
+            advance();
+
+            declaration->members.push_back(
+                parseFunction(
+                    visibility,
+                    false,
+                    true
+                )
+            );
+
+            continue;
+        }
+
+        if (isSyncModifier()) {
+            advance();
+
+            declaration->members.push_back(
+                parseFunction(
+                    visibility
+                )
+            );
+
+            continue;
+        }
+
+        throw CompilerError(
+            DiagnosticKind::UnexpectedToken,
+            current().line,
+            current().column,
+            "Expected let, const, fun or async fun in custom primitive"
+        );
+    }
+
+    expect(TokenKind::RBrace);
+
+    return declaration;
 }
 
 EnumConstant Parser::parseEnumConstant() {
