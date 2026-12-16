@@ -3,6 +3,7 @@
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "path.hpp"
+#include "stdlib_archive.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -807,13 +808,15 @@ ModuleLoader::resolveModulePath(
 
     if (!kirHome.empty()) {
         const std::filesystem::path stdlibRoot =
-            kirHome / "stdlib";
+            KirStdlibArchive::getStdlibRoot();
 
-        const std::filesystem::path stdlibPath =
-            resolveFromRoot(stdlibRoot);
+        if (!stdlibRoot.empty()) {
+            const std::filesystem::path stdlibPath =
+                resolveFromRoot(stdlibRoot);
 
-        if (!stdlibPath.empty()) {
-            return stdlibPath;
+            if (!stdlibPath.empty()) {
+                return stdlibPath;
+            }
         }
     }
 
@@ -1867,12 +1870,16 @@ void ModuleLoader::expandFacadeImports(
 
 
         if (!kirHome.empty()) {
-            const std::filesystem::path stdlibDirectory =
-                kirHome / "stdlib" / relativeDirectory;
+            const std::filesystem::path stdlibRoot =
+                KirStdlibArchive::getStdlibRoot();
 
+            if (!stdlibRoot.empty()) {
+                const std::filesystem::path stdlibDirectory =
+                    stdlibRoot / relativeDirectory;
 
-            if (std::filesystem::is_directory(stdlibDirectory)) {
-                targetDirectory = stdlibDirectory;
+                if (std::filesystem::is_directory(stdlibDirectory)) {
+                    targetDirectory = stdlibDirectory;
+                }
             }
         }
 

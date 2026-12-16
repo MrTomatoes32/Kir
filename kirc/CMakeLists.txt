@@ -9,6 +9,9 @@ file(GLOB_RECURSE KIRC_SOURCES CONFIGURE_DEPENDS
     src/*.cpp
 )
 
+find_package(LibArchive REQUIRED)
+
 add_executable(kirc ${KIRC_SOURCES})
 
 target_include_directories(kirc PRIVATE include)
+target_link_libraries(kirc PRIVATE LibArchive::LibArchive)

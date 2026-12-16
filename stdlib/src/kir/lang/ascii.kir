@@ -1,0 +1,139 @@
+pkg kir.lang
+
+imp "kir/lang/char"
+
+pub const ASCII_MIN: int = 0
+pub const ASCII_MAX: int = 127
+
+pub const NUL: int = 0
+pub const SOH: int = 1
+pub const STX: int = 2
+pub const ETX: int = 3
+pub const EOT: int = 4
+pub const ENQ: int = 5
+pub const ACK: int = 6
+pub const BEL: int = 7
+pub const BS: int = 8
+pub const TAB: int = 9
+pub const LF: int = 10
+pub const VT: int = 11
+pub const FF: int = 12
+pub const CR: int = 13
+pub const SO: int = 14
+pub const SI: int = 15
+pub const DLE: int = 16
+pub const DC1: int = 17
+pub const DC2: int = 18
+pub const DC3: int = 19
+pub const DC4: int = 20
+pub const NAK: int = 21
+pub const SYN: int = 22
+pub const ETB: int = 23
+pub const CAN: int = 24
+pub const EM: int = 25
+pub const SUB: int = 26
+pub const ESC: int = 27
+pub const FS: int = 28
+pub const GS: int = 29
+pub const RS: int = 30
+pub const US: int = 31
+pub const SPACE: int = 32
+pub const DEL: int = 127
+
+pub const DIGIT_MIN: int = 48
+pub const DIGIT_MAX: int = 57
+pub const UPPER_MIN: int = 65
+pub const UPPER_MAX: int = 90
+pub const LOWER_MIN: int = 97
+pub const LOWER_MAX: int = 122
+
+pub fun isAscii(value: char): bool {
+    let code: int = toCodePoint(value)
+    return code >= ASCII_MIN && code <= ASCII_MAX
+}
+
+pub fun isControl(value: char): bool {
+    let code: int = toCodePoint(value)
+    return (code >= 0 && code <= 31) || code == DEL
+}
+
+pub fun isPrintable(value: char): bool {
+    let code: int = toCodePoint(value)
+    return code >= SPACE && code <= 126
+}
+
+pub fun isGraphical(value: char): bool {
+    let code: int = toCodePoint(value)
+    return code >= 33 && code <= 126
+}
+
+pub fun isWhitespace(value: char): bool {
+    let code: int = toCodePoint(value)
+
+    return code == SPACE ||
+        code == TAB ||
+        code == LF ||
+        code == VT ||
+        code == FF ||
+        code == CR
+}
+
+pub fun isBlank(value: char): bool {
+    let code: int = toCodePoint(value)
+    return code == SPACE || code == TAB
+}
+
+pub fun isDigit(value: char): bool {
+    let code: int = toCodePoint(value)
+    return code >= DIGIT_MIN && code <= DIGIT_MAX
+}
+
+pub fun isUpper(value: char): bool {
+    let code: int = toCodePoint(value)
+    return code >= UPPER_MIN && code <= UPPER_MAX
+}
+
+pub fun isLower(value: char): bool {
+    let code: int = toCodePoint(value)
+    return code >= LOWER_MIN && code <= LOWER_MAX
+}
+
+pub fun isAlpha(value: char): bool {
+    return isUpper(value) || isLower(value)
+}
+
+pub fun isAlphaNumeric(value: char): bool {
+    return isAlpha(value) || isDigit(value)
+}
+
+pub fun isHexDigit(value: char): bool {
+    let code: int = toCodePoint(value)
+
+    return isDigit(value) ||
+        (code >= 65 && code <= 70) ||
+        (code >= 97 && code <= 102)
+}
+
+pub fun isPunctuation(value: char): bool {
+    return isGraphical(value) && !isAlphaNumeric(value)
+}
+
+pub fun toUpper(value: char): char {
+    let code: int = toCodePoint(value)
+
+    if code >= LOWER_MIN && code <= LOWER_MAX {
+        return fromCodePoint(code - 32)
+    }
+
+    return value
+}
+
+pub fun toLower(value: char): char {
+    let code: int = toCodePoint(value)
+
+    if code >= UPPER_MIN && code <= UPPER_MAX {
+        return fromCodePoint(code + 32)
+    }
+
+    return value
+}

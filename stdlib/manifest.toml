@@ -1,0 +1,5 @@
+[package]
+type = "Library"
+name = "kir"
+package = "kir"
+version = "0.1.0"

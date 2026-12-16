@@ -194,7 +194,8 @@ static fs::path createTemporaryDirectory() {
 
 static void extractArchive(
     const fs::path& archivePath,
-    const fs::path& destination
+    const fs::path& destination,
+    bool skipLibraryManifest = false
 ) {
     ArchiveReader reader(archivePath);
 
@@ -218,6 +219,14 @@ static void extractArchive(
 
         const std::string entryName =
             normalizeEntryName(rawName);
+
+        if (
+            skipLibraryManifest &&
+            entryName == "metadata/manifest.toml"
+        ) {
+            archive_read_data_skip(reader.get());
+            continue;
+        }
 
         const fs::path outputPath =
             destination /
@@ -543,7 +552,8 @@ static void extractSiblingLibraries(
     for (const fs::path& library : libraries) {
         extractArchive(
             library,
-            destination
+            destination,
+            true
         );
     }
 }

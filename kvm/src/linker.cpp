@@ -1,6 +1,7 @@
 #include "linker.hpp"
 #include "decoder.hpp"
 #include "path.hpp"
+#include "stdlib_archive.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -66,9 +67,12 @@ static std::filesystem::path resolveImportPath(
         getKirHomePath();
 
     if (!kirHome.empty()) {
-        searchDirectories.push_back(
-            kirHome / "stdlib"
-        );
+        const std::filesystem::path stdlibRoot =
+            KirStdlibArchive::getStdlibRoot();
+
+        if (!stdlibRoot.empty()) {
+            searchDirectories.push_back(stdlibRoot);
+        }
     }
 
     for (
