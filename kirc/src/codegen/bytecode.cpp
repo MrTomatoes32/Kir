@@ -5224,6 +5224,29 @@ BytecodeGenerator::expressionInfo(
                 );
         }
         else if (
+            currentCustomPrimitive != nullptr
+        ) {
+            if (
+                currentCustomPrimitive->hasBaseType
+            ) {
+                thisType =
+                    currentCustomPrimitive->baseType;
+            }
+            else {
+                thisType.valueType =
+                    ValueType::Object;
+
+                thisType.nullable =
+                    false;
+
+                thisType.isArray =
+                    false;
+
+                thisType.className =
+                    currentCustomPrimitive->name;
+            }
+        }
+        else if (
             currentEnum != nullptr
         ) {
             thisType.valueType =
@@ -5240,8 +5263,8 @@ BytecodeGenerator::expressionInfo(
         }
         else {
             BytecodeError::error(
-            DiagnosticKind::InvalidConstructorCall,
-                "'this' is only available inside a method or enum constructor"
+                DiagnosticKind::InvalidThis,
+                "'this' is only available inside a class, enum or custom primitive"
             );
         }
 

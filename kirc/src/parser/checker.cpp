@@ -3078,6 +3078,25 @@ void TypeChecker::checkVariableDeclaration(
                     currentType.className
                 );
             }
+            else if (
+                customPrimitives.find(
+                    currentType.className
+                ) != customPrimitives.end()
+            ) {
+                if (
+                    lookupCustomPrimitive(
+                        currentType.className
+                    ) == nullptr
+                ) {
+                    throw CompilerError(
+                        DiagnosticKind::TypeMismatch,
+                        0,
+                        0,
+                        "Type error: No accessible custom primitive: " +
+                            currentType.className
+                    );
+                }
+            }
             else {
                 bool binaryClassFound = false;
                 bool binaryEnumFound = false;

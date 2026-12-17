@@ -837,11 +837,12 @@ RegisterIndex BytecodeGenerator::generateThisExpression(
 ) {
     if (
         currentClass == nullptr &&
-        currentEnum == nullptr
+        currentEnum == nullptr &&
+        currentCustomPrimitive == nullptr
     ) {
         BytecodeError::error(
             DiagnosticKind::InvalidThis,
-            "'this' is only available inside a class or enum"
+            "'this' is only available inside a class, enum or custom primitive"
         );
     }
 
