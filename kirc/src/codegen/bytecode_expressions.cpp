@@ -3891,6 +3891,29 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
         }
 
         if (
+            customPrimitiveDeclarations.contains(
+                objectInfo.type.className
+            )
+        ) {
+            const CustomPrimitiveDeclaration& declaration =
+                lookupCustomPrimitive(
+                    objectInfo.type.className
+                );
+
+            functionDeclaration =
+                &resolveCustomPrimitiveMethod(
+                    declaration,
+                    member->member,
+                    arguments
+                );
+        }
+        else if (
+            enums.contains(
+                objectInfo.type.className
+            )
+        )
+
+        if (
             enums.contains(
                 objectInfo.type.className
             )
@@ -4209,6 +4232,34 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
                 expressionInfo(
                     *member->object
                 );
+
+            if (
+                customPrimitiveDeclarations.contains(
+                    objectInfo.type.className
+                )
+            ) {
+                const auto it =
+                    methodIndices.find(
+                        functionDeclaration
+                    );
+
+                if (
+                    it == methodIndices.end()
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Internal error: custom primitive method not registered"
+                    );
+                }
+
+                functionIndex =
+                    it->second;
+            }
+            else if (
+                enums.contains(
+                    objectInfo.type.className
+                )
+            )
 
             if (
                 enums.contains(

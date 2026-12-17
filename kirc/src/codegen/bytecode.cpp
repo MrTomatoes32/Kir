@@ -432,8 +432,6 @@ Bytecode BytecodeGenerator::generate(
 ) {
     reset();
 
-    // Every module carries its source: the BKIR signatures alone do not keep
-    // class names, so the compiler rebuilds the declarations from the source.
     if (hasGenericDeclarations(program) && program.sourceText.empty()) {
         BytecodeError::error(
             DiagnosticKind::CodegenError,
@@ -1303,6 +1301,168 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
+    auto registerCustomPrimitivesFromProgram =
+        [this, &makeObjectType, &fillFunctionInfo](
+            const Program& module,
+            const std::string& moduleName
+        ) {
+            for (
+                const auto& statement :
+                module.statements
+            ) {
+                const auto* declaration =
+                    dynamic_cast<
+                        const CustomPrimitiveDeclaration*
+                    >(statement.get());
+
+                if (declaration == nullptr) {
+                    continue;
+                }
+
+                auto& declarations =
+                    customPrimitiveDeclarations[
+                        declaration->name
+                    ];
+
+                if (
+                    std::find(
+                        declarations.begin(),
+                        declarations.end(),
+                        declaration
+                    ) == declarations.end()
+                ) {
+                    declarations.push_back(
+                        declaration
+                    );
+                }
+
+                customPrimitiveLocations.emplace(
+                    declaration,
+                    DeclarationLocation{
+                        module.packageName,
+                        moduleName
+                    }
+                );
+
+                Type receiverType;
+
+                if (declaration->hasBaseType) {
+                    receiverType =
+                        declaration->baseType;
+                }
+                else {
+                    receiverType =
+                        makeObjectType(
+                            declaration->name
+                        );
+                }
+
+                for (
+                    const auto& member :
+                    declaration->members
+                ) {
+                    const auto* method =
+                        dynamic_cast<
+                            const FunctionDeclaration*
+                        >(member.get());
+
+                    if (method == nullptr) {
+                        continue;
+                    }
+
+                    if (
+                        methodIndices.contains(
+                            method
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    if (
+                        bytecode.functions.size() >=
+                        std::numeric_limits<
+                            std::uint16_t
+                        >::max()
+                    ) {
+                        BytecodeError::error(
+                            DiagnosticKind::InvalidBytecode,
+                            "Function count limit exceeded"
+                        );
+                    }
+
+                    if (
+                        method->parameters.size() >=
+                        std::numeric_limits<
+                            std::uint8_t
+                        >::max()
+                    ) {
+                        BytecodeError::error(
+                            DiagnosticKind::WrongArgumentCount,
+                            "Too many custom primitive method parameters"
+                        );
+                    }
+
+                    const std::uint16_t index =
+                        static_cast<std::uint16_t>(
+                            bytecode.functions.size()
+                        );
+
+                    FunctionInfo info;
+
+                    info.name =
+                        method->name;
+
+                    info.visibility =
+                        method->visibility;
+
+                    info.ownerClass =
+                        declaration->name;
+
+                    info.isConstructor = false;
+
+                    info.isAsync =
+                        method->isAsync;
+
+                    info.address = 0;
+
+                    info.parameterCount =
+                        static_cast<std::uint8_t>(
+                            method->parameters.size() + 1
+                        );
+
+                    info.registerCount = 0;
+
+                    fillFunctionInfo(
+                        info,
+                        *method,
+                        &receiverType
+                    );
+
+                    info.specializationKey =
+                        declaration->name +
+                        "::" +
+                        method->name;
+
+                    bytecode.functions.push_back(
+                        std::move(info)
+                    );
+
+                    methodIndices.emplace(
+                        method,
+                        index
+                    );
+
+                    functionLocations.emplace(
+                        method,
+                        DeclarationLocation{
+                            module.packageName,
+                            moduleName
+                        }
+                    );
+                }
+            }
+        };
+
     auto registerEnumMethodsFromProgram =
         [this, &makeObjectType](
             const Program& module
@@ -1616,6 +1776,11 @@ Bytecode BytecodeGenerator::generate(
         program
     );
 
+    registerCustomPrimitivesFromProgram(
+        program,
+        moduleName
+    );
+
     registerEnumMethodsFromProgram(
         program
     );
@@ -1638,6 +1803,11 @@ Bytecode BytecodeGenerator::generate(
             registerEnumsFromProgram(*module);
             registerFunctionsFromProgram(*module);
             registerMethodsFromProgram(*module);
+
+            registerCustomPrimitivesFromProgram(
+                *module,
+                moduleName
+            );
             registerEnumMethodsFromProgram(*module);
         }
     }
@@ -1975,6 +2145,60 @@ Bytecode BytecodeGenerator::generate(
             }
         };
 
+    auto generateCustomPrimitivesFromProgram =
+        [this](const Program& module) {
+            for (
+                const auto& statement :
+                module.statements
+            ) {
+                const auto* declaration =
+                    dynamic_cast<
+                        const CustomPrimitiveDeclaration*
+                    >(statement.get());
+
+                if (declaration == nullptr) {
+                    continue;
+                }
+
+                for (
+                    const auto& member :
+                    declaration->members
+                ) {
+                    const auto* method =
+                        dynamic_cast<
+                            const FunctionDeclaration*
+                        >(member.get());
+
+                    if (method == nullptr) {
+                        continue;
+                    }
+
+                    const auto it =
+                        methodIndices.find(
+                            method
+                        );
+
+                    if (
+                        it == methodIndices.end()
+                    ) {
+                        BytecodeError::error(
+                            DiagnosticKind::CodegenError,
+                            "Internal error: custom primitive method not registered"
+                        );
+                    }
+
+                    generateFunction(
+                        *method,
+                        it->second,
+                        nullptr,
+                        nullptr,
+                        nullptr,
+                        declaration
+                    );
+                }
+            }
+        };
+
     auto generateEnumsFromProgram =
         [this](const Program& module) {
             for (
@@ -2067,6 +2291,10 @@ Bytecode BytecodeGenerator::generate(
         program
     );
 
+    generateCustomPrimitivesFromProgram(
+        program
+    );
+
     generateEnumsFromProgram(
         program
     );
@@ -2089,6 +2317,10 @@ Bytecode BytecodeGenerator::generate(
             );
 
             generateMethodsFromProgram(
+                *module
+            );
+
+            generateCustomPrimitivesFromProgram(
                 *module
             );
 
@@ -2753,6 +2985,10 @@ void BytecodeGenerator::reset() {
     currentConstructor = nullptr;
     currentClass = nullptr;
     currentEnum = nullptr;
+    currentCustomPrimitive = nullptr;
+
+    customPrimitiveDeclarations.clear();
+    customPrimitiveLocations.clear();
 
     thisRegister = 0;
 
@@ -3860,7 +4096,8 @@ void BytecodeGenerator::generateFunction(
     std::uint16_t functionIndex,
     const ClassDeclaration* classDeclaration,
     const EnumDeclaration* enumDeclaration,
-    const std::vector<Type>* genericArguments
+    const std::vector<Type>* genericArguments,
+    const CustomPrimitiveDeclaration* customPrimitiveDeclaration
 ) {
     if (
         functionIndex >=
@@ -3945,6 +4182,9 @@ void BytecodeGenerator::generateFunction(
     const ClassDeclaration* previousClass =
         currentClass;
 
+    const CustomPrimitiveDeclaration* previousCustomPrimitive =
+        currentCustomPrimitive;
+
     const EnumDeclaration* previousEnum =
         currentEnum;
 
@@ -3972,6 +4212,9 @@ void BytecodeGenerator::generateFunction(
     currentClass =
         classDeclaration;
 
+    currentCustomPrimitive =
+        customPrimitiveDeclaration;
+
     currentEnum =
         enumDeclaration;
 
@@ -3979,7 +4222,8 @@ void BytecodeGenerator::generateFunction(
 
     if (
         classDeclaration != nullptr ||
-        enumDeclaration != nullptr
+        enumDeclaration != nullptr ||
+        customPrimitiveDeclaration != nullptr
     ) {
         thisRegister =
             allocateRegister();
@@ -3989,6 +4233,29 @@ void BytecodeGenerator::generateFunction(
                 makeGenericClassType(
                     *classDeclaration
                 );
+        }
+        else if (
+            customPrimitiveDeclaration != nullptr
+        ) {
+            if (
+                customPrimitiveDeclaration->hasBaseType
+            ) {
+                thisType =
+                    customPrimitiveDeclaration->baseType;
+            }
+            else {
+                thisType.valueType =
+                    ValueType::Object;
+
+                thisType.nullable =
+                    false;
+
+                thisType.isArray =
+                    false;
+
+                thisType.className =
+                    customPrimitiveDeclaration->name;
+            }
         }
         else {
             thisType.valueType =
@@ -4141,6 +4408,9 @@ void BytecodeGenerator::generateFunction(
 
     currentClass =
         previousClass;
+
+    currentCustomPrimitive =
+        previousCustomPrimitive;
 
     currentEnum =
         previousEnum;
@@ -7137,6 +7407,221 @@ BytecodeGenerator::lookupClass(
     }
 
     return *it->second;
+}
+
+const CustomPrimitiveDeclaration&
+BytecodeGenerator::lookupCustomPrimitive(
+    const std::string& name
+) const {
+    const auto it =
+        customPrimitiveDeclarations.find(
+            name
+        );
+
+    if (
+        it == customPrimitiveDeclarations.end()
+    ) {
+        BytecodeError::error(
+            DiagnosticKind::UnknownType,
+            "Unknown custom primitive: " + name
+        );
+    }
+
+    const CustomPrimitiveDeclaration* selected =
+        nullptr;
+
+    for (
+        const CustomPrimitiveDeclaration* declaration :
+        it->second
+    ) {
+        const auto locationIt =
+            customPrimitiveLocations.find(
+                declaration
+            );
+
+        if (
+            locationIt == customPrimitiveLocations.end()
+        ) {
+            continue;
+        }
+
+        const DeclarationLocation& location =
+            locationIt->second;
+
+        const bool accessible =
+            location.packageName == currentPackageName ||
+            (
+                !location.moduleName.empty() &&
+                currentImports.contains(
+                    location.moduleName
+                )
+            );
+
+        if (!accessible) {
+            continue;
+        }
+
+        if (selected != nullptr) {
+            BytecodeError::error(
+                DiagnosticKind::CodegenError,
+                "Ambiguous custom primitive: " + name
+            );
+        }
+
+        selected =
+            declaration;
+    }
+
+    if (selected == nullptr) {
+        BytecodeError::error(
+            DiagnosticKind::UnknownType,
+            "No accessible custom primitive: " + name
+        );
+    }
+
+    return *selected;
+}
+
+const FunctionDeclaration&
+BytecodeGenerator::resolveCustomPrimitiveMethod(
+    const CustomPrimitiveDeclaration& declaration,
+    const std::string& name,
+    const std::vector<ExpressionInfo>& arguments
+) const {
+    const FunctionDeclaration* selected =
+        nullptr;
+
+    int bestScore =
+        std::numeric_limits<int>::max();
+
+    bool inaccessibleMethodFound = false;
+
+    for (
+        const auto& member :
+        declaration.members
+    ) {
+        const auto* method =
+            dynamic_cast<
+                const FunctionDeclaration*
+            >(member.get());
+
+        if (
+            method == nullptr ||
+            method->name != name ||
+            method->parameters.size() != arguments.size() ||
+            !method->genericParameters.empty()
+        ) {
+            continue;
+        }
+
+        if (
+            method->visibility == Visibility::Private &&
+            currentCustomPrimitive != &declaration
+        ) {
+            inaccessibleMethodFound = true;
+            continue;
+        }
+
+        int score = 0;
+        bool matches = true;
+
+        for (
+            std::size_t i = 0;
+            i < arguments.size();
+            ++i
+        ) {
+            const Type& target =
+                method->parameters[i].type;
+
+            const ExpressionInfo& argument =
+                arguments[i];
+
+            if (argument.isNullLiteral) {
+                if (!target.nullable) {
+                    matches = false;
+                    break;
+                }
+
+                ++score;
+                continue;
+            }
+
+            if (
+                sameType(
+                    target,
+                    argument.type
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                target.valueType == ValueType::Byte &&
+                !target.nullable &&
+                !target.isArray &&
+                argument.type.valueType == ValueType::Int &&
+                !argument.type.nullable &&
+                !argument.type.isArray &&
+                argument.integerLiteral.has_value() &&
+                *argument.integerLiteral >= 0 &&
+                *argument.integerLiteral <= 255
+            ) {
+                ++score;
+                continue;
+            }
+
+            if (
+                target.valueType == ValueType::Object &&
+                argument.type.valueType == ValueType::Object &&
+                target.nullable == argument.type.nullable &&
+                isTypeAssignable(
+                    target,
+                    argument.type
+                )
+            ) {
+                ++score;
+                continue;
+            }
+
+            matches = false;
+            break;
+        }
+
+        if (!matches) {
+            continue;
+        }
+
+        if (score < bestScore) {
+            selected = method;
+            bestScore = score;
+        }
+        else if (score == bestScore) {
+            BytecodeError::error(
+                DiagnosticKind::AmbiguousOverload,
+                "Ambiguous custom primitive method: " +
+                    declaration.name + "." + name
+            );
+        }
+    }
+
+    if (selected == nullptr) {
+        if (inaccessibleMethodFound) {
+            BytecodeError::error(
+                DiagnosticKind::InvalidMethodCall,
+                "Custom primitive method '" +
+                    declaration.name + "." + name +
+                    "' is private"
+            );
+        }
+
+        BytecodeError::error(
+            DiagnosticKind::NoMatchingOverload,
+            "No matching custom primitive method: " +
+                declaration.name + "." + name
+        );
+    }
+
+    return *selected;
 }
 
 const EnumDeclaration&

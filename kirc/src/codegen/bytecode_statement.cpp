@@ -232,6 +232,14 @@ void BytecodeGenerator::generateStatement(
         return;
     }
 
+    if (
+        dynamic_cast<
+            const CustomPrimitiveDeclaration*
+        >(&statement) != nullptr
+    ) {
+        return;
+    }
+
     BytecodeError::error(
         DiagnosticKind::UnsupportedBytecodeFeature,
         "Unsupported statement in bytecode generator"

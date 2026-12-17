@@ -373,6 +373,16 @@ private:
         std::string moduleName;
     };
 
+    std::unordered_map<
+        std::string,
+        std::vector<const CustomPrimitiveDeclaration*>
+    > customPrimitiveDeclarations;
+
+    std::unordered_map<
+        const CustomPrimitiveDeclaration*,
+        DeclarationLocation
+    > customPrimitiveLocations;
+
     struct FunctionSpecialization {
         const FunctionDeclaration* declaration = nullptr;
         std::vector<Type> genericArguments;
@@ -561,6 +571,9 @@ private:
         nullptr;
 
     const ClassDeclaration* currentClass =
+        nullptr;
+
+    const CustomPrimitiveDeclaration* currentCustomPrimitive =
         nullptr;
 
     const EnumDeclaration* currentEnum =
@@ -826,7 +839,8 @@ private:
         std::uint16_t functionIndex,
         const ClassDeclaration* classDeclaration,
         const EnumDeclaration* enumDeclaration = nullptr,
-        const std::vector<Type>* genericArguments = nullptr
+        const std::vector<Type>* genericArguments = nullptr,
+        const CustomPrimitiveDeclaration* customPrimitiveDeclaration = nullptr
     );
 
     void generateConstructor(
@@ -921,6 +935,16 @@ private:
 
     const ClassDeclaration& lookupClass(
         const std::string& name
+    ) const;
+
+    const CustomPrimitiveDeclaration& lookupCustomPrimitive(
+        const std::string& name
+    ) const;
+
+    const FunctionDeclaration& resolveCustomPrimitiveMethod(
+        const CustomPrimitiveDeclaration& declaration,
+        const std::string& name,
+        const std::vector<ExpressionInfo>& arguments
     ) const;
 
     const EnumDeclaration& lookupEnum(
