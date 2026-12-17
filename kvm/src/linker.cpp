@@ -1659,15 +1659,81 @@ static Bytecode linkBytecode(
                 }
 
                 if (ownerClass == nullptr) {
-                    throw std::runtime_error(
-                        "Owner class '" +
-                        function.ownerClass +
-                        "' not found in module '" +
-                        KirPath::toUtf8(
-                            modules[moduleIndex].path
-                        ) +
-                        "'"
-                    );
+                    if (
+                        function.isConstructor ||
+                        function.parameterCount == 0 ||
+                        function.parameterTypes.size() !=
+                            function.parameterCount
+                    ) {
+                        throw std::runtime_error(
+                            "Owner class '" +
+                            function.ownerClass +
+                            "' not found in module '" +
+                            KirPath::toUtf8(
+                                modules[moduleIndex].path
+                            ) +
+                            "'"
+                        );
+                    }
+
+                    function.isCustomPrimitiveMethod = true;
+                }
+                else {
+                    if (
+                        ownerClass->id >=
+                        classMaps[moduleIndex].size()
+                    ) {
+                        throw std::runtime_error(
+                            "Invalid owner class id for '" +
+                            function.name +
+                            "'"
+                        );
+                    }
+
+                    const std::size_t globalClassId =
+                        classMaps[moduleIndex][ownerClass->id];
+
+                    if (
+                        globalClassId == noMapping ||
+                        globalClassId > maxValue
+                    ) {
+                        throw std::runtime_error(
+                            "Owner class mapping not found for '" +
+                            function.name +
+                            "'"
+                        );
+                    }
+
+                    function.ownerClassId =
+                        static_cast<std::uint16_t>(
+                            globalClassId
+                        );
+
+                    function.hasOwnerClassId = true;
+
+                    for (
+                        std::size_t existingIndex = 0;
+                        existingIndex < linked.functions.size();
+                        ++existingIndex
+                    ) {
+                        if (
+                            sameClassMethodSignature(
+                                function,
+                                linked.functions[existingIndex]
+                            )
+                        ) {
+                            functionMaps[moduleIndex][i] = existingIndex;
+                            function.address = 0;
+                            function.registerCount = 0;
+                            break;
+                        }
+                    }
+
+                    if (
+                        functionMaps[moduleIndex][i] != noMapping
+                    ) {
+                        continue;
+                    }
                 }
 
                 if (

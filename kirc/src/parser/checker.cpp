@@ -5578,6 +5578,33 @@ TypeChecker::checkIntegerLiteral(
     const IntegerLiteral& expression,
     const Type* expectedType
 ) {
+    Type customPrimitiveBase;
+
+    if (
+        expectedType != nullptr &&
+        expectedType->valueType == ValueType::Object &&
+        !expectedType->isArray &&
+        !expectedType->isGenericParameter
+    ) {
+        const CustomPrimitiveInfo* primitive =
+            lookupCustomPrimitive(
+                expectedType->className
+            );
+
+        if (
+            primitive != nullptr &&
+            primitive->declaration != nullptr &&
+            primitive->declaration->hasBaseType
+        ) {
+            customPrimitiveBase =
+                customPrimitiveBaseType(
+                    *primitive->declaration
+                );
+
+            expectedType =
+                &customPrimitiveBase;
+        }
+    }
     ValueType literalType = ValueType::Int;
 
     if (expression.hasTypeSuffix) {
@@ -14063,6 +14090,37 @@ bool TypeChecker::isAssignable(
         )
     ) {
         return true;
+    }
+
+    if (
+        resolvedTarget.valueType == ValueType::Object &&
+        !resolvedTarget.isArray &&
+        !resolvedTarget.isGenericParameter
+    ) {
+        const CustomPrimitiveInfo* primitive =
+            lookupCustomPrimitive(
+                resolvedTarget.className
+            );
+
+        if (
+            primitive != nullptr &&
+            primitive->declaration != nullptr &&
+            primitive->declaration->hasBaseType
+        ) {
+            const Type baseType =
+                customPrimitiveBaseType(
+                    *primitive->declaration
+                );
+
+            if (
+                sameTypeIgnoringNullability(
+                    baseType,
+                    resolvedValue
+                )
+            ) {
+                return true;
+            }
+        }
     }
 
     if (

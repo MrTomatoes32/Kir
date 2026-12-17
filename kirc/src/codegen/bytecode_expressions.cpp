@@ -299,15 +299,42 @@ RegisterIndex BytecodeGenerator::generateIntegerLiteral(
     const RegisterIndex result =
         allocateRegister();
 
+    Type customPrimitiveBase;
+    const Type* literalExpectedType =
+        expectedType;
+
+    if (
+        literalExpectedType != nullptr &&
+        literalExpectedType->valueType == ValueType::Object &&
+        !literalExpectedType->isArray &&
+        !literalExpectedType->isGenericParameter &&
+        customPrimitiveDeclarations.contains(
+            literalExpectedType->className
+        )
+    ) {
+        const CustomPrimitiveDeclaration& declaration =
+            lookupCustomPrimitive(
+                literalExpectedType->className
+            );
+
+        if (declaration.hasBaseType) {
+            customPrimitiveBase =
+                declaration.baseType;
+
+            literalExpectedType =
+                &customPrimitiveBase;
+        }
+    }
+
     ValueType type =
         ValueType::Int;
 
     if (
-        expectedType != nullptr &&
-        !expectedType->isArray
+        literalExpectedType != nullptr &&
+        !literalExpectedType->isArray
     ) {
         type =
-            expectedType->valueType;
+            literalExpectedType->valueType;
     }
 
     switch (type) {

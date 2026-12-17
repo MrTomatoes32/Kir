@@ -1911,6 +1911,7 @@ const FunctionInfo& VM::resolveVirtualMethod(
     const ObjectReference& receiver
 ) const {
     if (
+        declaredFunction.isCustomPrimitiveMethod ||
         declaredFunction.ownerClass.empty() ||
         declaredFunction.isConstructor
     ) {
@@ -3522,6 +3523,7 @@ RegisterValue VM::runInternal(
                 &declaredFunction;
 
             if (
+                !declaredFunction.isCustomPrimitiveMethod &&
                 !declaredFunction.ownerClass.empty() &&
                 !declaredFunction.isConstructor &&
                 instruction.src2 > 0

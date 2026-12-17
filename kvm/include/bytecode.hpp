@@ -194,8 +194,10 @@ struct FunctionInfo {
     std::string name;
     std::string ownerClass;
 
-   std::uint16_t ownerClassId = 0;
+    std::uint16_t ownerClassId = 0;
     bool hasOwnerClassId = false;
+
+    bool isCustomPrimitiveMethod = false;
 
     bool isConstructor = false;
 
