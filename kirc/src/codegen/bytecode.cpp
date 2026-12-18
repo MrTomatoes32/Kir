@@ -6013,6 +6013,48 @@ BytecodeGenerator::expressionInfo(
             }
 
             if (
+                customPrimitiveDeclarations.contains(
+                    object.type.className
+                )
+            ) {
+                const CustomPrimitiveDeclaration& declaration =
+                    lookupCustomPrimitive(
+                        object.type.className
+                    );
+
+                const FunctionDeclaration& method =
+                    resolveCustomPrimitiveMethod(
+                        declaration,
+                        member->member,
+                        arguments
+                    );
+
+                if (
+                    !method.hasReturnType &&
+                    !method.isAsync
+                ) {
+                    BytecodeError::error(
+                        DiagnosticKind::CodegenError,
+                        "Custom primitive method '" +
+                            declaration.name +
+                            "." +
+                            method.name +
+                            "' has no return type"
+                    );
+                }
+
+                return {
+                    makeCallResultType(
+                        method.isAsync,
+                        method.hasReturnType,
+                        method.returnType
+                    ),
+                    false,
+                    std::nullopt
+                };
+            }
+
+            if (
                 enums.contains(
                     object.type.className
                 )

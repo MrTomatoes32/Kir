@@ -3939,12 +3939,6 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
             enums.contains(
                 objectInfo.type.className
             )
-        )
-
-        if (
-            enums.contains(
-                objectInfo.type.className
-            )
         ) {
             const EnumDeclaration& enumDeclaration =
                 lookupEnum(
@@ -4284,12 +4278,6 @@ RegisterIndex BytecodeGenerator::generateCallExpression(
                     it->second;
             }
             else if (
-                enums.contains(
-                    objectInfo.type.className
-                )
-            )
-
-            if (
                 enums.contains(
                     objectInfo.type.className
                 )
