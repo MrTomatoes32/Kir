@@ -177,6 +177,8 @@ private:
 
     const Bytecode* activeBytecode = nullptr;
 
+    std::shared_ptr<const Bytecode> activeBytecodeOwner;
+
     mutable std::mutex threadsMutex;
 
     std::unordered_map<
@@ -185,6 +187,12 @@ private:
     > threads;
 
     std::uint32_t nextThreadId = 1;
+
+    RegisterValue runFunctionOwned(
+        std::shared_ptr<const Bytecode> bytecodeOwner,
+        std::uint16_t functionIndex,
+        const std::vector<RegisterValue>& arguments
+    );
 
     RegisterValue runInternal(
         const Bytecode& bytecode,

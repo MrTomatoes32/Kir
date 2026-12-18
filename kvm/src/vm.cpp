@@ -2726,6 +2726,18 @@ std::uint32_t VM::startThread(
         );
     }
 
+    const std::shared_ptr<const Bytecode> bytecodeOwner =
+        activeBytecodeOwner;
+
+    if (
+        !bytecodeOwner ||
+        bytecodeOwner.get() != activeBytecode
+    ) {
+        throw std::runtime_error(
+            "Active bytecode ownership is unavailable"
+        );
+    }
+
     if (
         functionIndex >=
         activeBytecode->functions.size()
@@ -2814,11 +2826,6 @@ std::uint32_t VM::startThread(
         }
     }
 
-    auto bytecodeCopy =
-        std::make_shared<Bytecode>(
-            *activeBytecode
-        );
-
     auto state =
         std::make_shared<ThreadState>();
 
@@ -2880,7 +2887,7 @@ std::uint32_t VM::startThread(
         state->worker = std::thread(
             [
                 state,
-                bytecodeCopy,
+                bytecodeOwner,
                 functionIndex,
                 arguments,
                 workerWordSizeBits,
@@ -2896,8 +2903,8 @@ std::uint32_t VM::startThread(
                         sharedHeap
                     );
 
-                    state->result = worker.runFunction(
-                        *bytecodeCopy,
+                    state->result = worker.runFunctionOwned(
+                        bytecodeOwner,
                         functionIndex,
                         arguments
                     );
@@ -3124,8 +3131,36 @@ void VM::run(
     const Bytecode& bytecode,
     const std::vector<std::string>& arguments
 ) {
+    auto bytecodeOwner =
+        std::make_shared<const Bytecode>(
+            bytecode
+        );
+
+    struct ActiveBytecodeOwnerGuard {
+        std::shared_ptr<const Bytecode>& owner;
+        std::shared_ptr<const Bytecode> previous;
+
+        ActiveBytecodeOwnerGuard(
+            std::shared_ptr<const Bytecode>& target,
+            std::shared_ptr<const Bytecode> current
+        )
+            : owner(target),
+              previous(std::move(target)) {
+            owner = std::move(current);
+        }
+
+        ~ActiveBytecodeOwnerGuard() {
+            owner = std::move(previous);
+        }
+    };
+
+    ActiveBytecodeOwnerGuard ownerGuard(
+        activeBytecodeOwner,
+        bytecodeOwner
+    );
+
     (void)runInternal(
-        bytecode,
+        *bytecodeOwner,
         arguments,
         false,
         0,
@@ -3140,14 +3175,57 @@ RegisterValue VM::runFunction(
     std::uint16_t functionIndex,
     const std::vector<RegisterValue>& arguments
 ) {
-    RegisterValue result =
-        runInternal(
-        bytecode,
-        {},
-        true,
+    return runFunctionOwned(
+        std::make_shared<const Bytecode>(
+            bytecode
+        ),
         functionIndex,
         arguments
     );
+}
+
+RegisterValue VM::runFunctionOwned(
+    std::shared_ptr<const Bytecode> bytecodeOwner,
+    std::uint16_t functionIndex,
+    const std::vector<RegisterValue>& arguments
+) {
+    if (!bytecodeOwner) {
+        throw std::runtime_error(
+            "Cannot execute without owned bytecode"
+        );
+    }
+
+    struct ActiveBytecodeOwnerGuard {
+        std::shared_ptr<const Bytecode>& owner;
+        std::shared_ptr<const Bytecode> previous;
+
+        ActiveBytecodeOwnerGuard(
+            std::shared_ptr<const Bytecode>& target,
+            std::shared_ptr<const Bytecode> current
+        )
+            : owner(target),
+              previous(std::move(target)) {
+            owner = std::move(current);
+        }
+
+        ~ActiveBytecodeOwnerGuard() {
+            owner = std::move(previous);
+        }
+    };
+
+    ActiveBytecodeOwnerGuard ownerGuard(
+        activeBytecodeOwner,
+        bytecodeOwner
+    );
+
+    RegisterValue result =
+        runInternal(
+            *bytecodeOwner,
+            {},
+            true,
+            functionIndex,
+            arguments
+        );
 
     joinThreads();
 
