@@ -1659,12 +1659,7 @@ static Bytecode linkBytecode(
                 }
 
                 if (ownerClass == nullptr) {
-                    if (
-                        function.isConstructor ||
-                        function.parameterCount == 0 ||
-                        function.parameterTypes.size() !=
-                            function.parameterCount
-                    ) {
+                    if (function.isConstructor) {
                         throw std::runtime_error(
                             "Owner class '" +
                             function.ownerClass +
@@ -1767,11 +1762,6 @@ static Bytecode linkBytecode(
                     );
 
                 function.hasOwnerClassId = true;
-
-                // When the root bytecode embeds an imported source module,
-                // the standalone dependency .bkir contains the same methods.
-                // After their classes are unified, keep just one method body
-                // for each identical class signature.
                 for (
                     std::size_t existingIndex = 0;
                     existingIndex < linked.functions.size();
