@@ -169,6 +169,329 @@ fun validateBuffer(buffer: Buffer): bool {
     return valid
 }
 
+fun isGraphemeControl(value: int): bool {
+    return
+        (value >= 0x0000 && value <= 0x001F) ||
+        (value >= 0x007F && value <= 0x009F)
+}
+
+fun isGraphemeExtend(value: int): bool {
+    return
+        (value >= 0x0300 && value <= 0x036F) ||
+        (value >= 0x0483 && value <= 0x0489) ||
+        (value >= 0x0591 && value <= 0x05BD) ||
+        value == 0x05BF ||
+        (value >= 0x05C1 && value <= 0x05C2) ||
+        (value >= 0x05C4 && value <= 0x05C5) ||
+        (value >= 0x0610 && value <= 0x061A) ||
+        (value >= 0x064B && value <= 0x065F) ||
+        value == 0x0670 ||
+        (value >= 0x06D6 && value <= 0x06DC) ||
+        (value >= 0x06DF && value <= 0x06E4) ||
+        (value >= 0x06E7 && value <= 0x06E8) ||
+        (value >= 0x06EA && value <= 0x06ED) ||
+        value == 0x0711 ||
+        (value >= 0x0730 && value <= 0x074A) ||
+        (value >= 0x07A6 && value <= 0x07B0) ||
+        (value >= 0x07EB && value <= 0x07F3) ||
+        (value >= 0x0816 && value <= 0x0819) ||
+        (value >= 0x081B && value <= 0x0823) ||
+        (value >= 0x0825 && value <= 0x0827) ||
+        (value >= 0x0829 && value <= 0x082D) ||
+        (value >= 0x0859 && value <= 0x085F) ||
+        (value >= 0x08D3 && value <= 0x0902) ||
+        (value >= 0x093A && value <= 0x093C) ||
+        (value >= 0x0941 && value <= 0x094D) ||
+        (value >= 0x0951 && value <= 0x0957) ||
+        (value >= 0x0962 && value <= 0x0963) ||
+        (value >= 0x1AB0 && value <= 0x1AFF) ||
+        (value >= 0x1DC0 && value <= 0x1DFF) ||
+        (value >= 0x20D0 && value <= 0x20FF) ||
+        (value >= 0xFE00 && value <= 0xFE0F) ||
+        (value >= 0xFE20 && value <= 0xFE2F) ||
+        (value >= 0xE0100 && value <= 0xE01EF) ||
+        (value >= 0x1F3FB && value <= 0x1F3FF)
+}
+
+fun isGraphemeSpacingMark(value: int): bool {
+    return
+        (value >= 0x0903 && value <= 0x093B) ||
+        (value >= 0x093E && value <= 0x0940) ||
+        (value >= 0x0949 && value <= 0x094C) ||
+        (value >= 0x0982 && value <= 0x0983) ||
+        (value >= 0x09BE && value <= 0x09C0) ||
+        value == 0x0A03 ||
+        (value >= 0x0A3E && value <= 0x0A40) ||
+        value == 0x0A83 ||
+        (value >= 0x0ABE && value <= 0x0AC0) ||
+        (value >= 0x0B02 && value <= 0x0B03) ||
+        (value >= 0x0B3E && value <= 0x0B40) ||
+        value == 0x0B82 ||
+        (value >= 0x0BBE && value <= 0x0BC2) ||
+        (value >= 0x0C01 && value <= 0x0C03) ||
+        (value >= 0x0C41 && value <= 0x0C44) ||
+        (value >= 0x0C82 && value <= 0x0C83) ||
+        (value >= 0x0CBE && value <= 0x0CC4) ||
+        (value >= 0x0D02 && value <= 0x0D03) ||
+        (value >= 0x0D3E && value <= 0x0D40)
+}
+
+fun isGraphemePrepend(value: int): bool {
+    return
+        (value >= 0x0600 && value <= 0x0605) ||
+        value == 0x06DD ||
+        value == 0x070F ||
+        value == 0x0890 ||
+        value == 0x0891 ||
+        value == 0x110BD ||
+        (value >= 0x111C2 && value <= 0x111C3)
+}
+
+fun isRegionalIndicator(value: int): bool {
+    return value >= 0x1F1E6 && value <= 0x1F1FF
+}
+
+fun isExtendedPictographic(value: int): bool {
+    return
+        (value >= 0x1F000 && value <= 0x1FAFF) ||
+        (value >= 0x2600 && value <= 0x27BF) ||
+        (value >= 0x2300 && value <= 0x23FF) ||
+        (value >= 0x2B00 && value <= 0x2BFF)
+}
+
+fun isHangulL(value: int): bool {
+    return
+        (value >= 0x1100 && value <= 0x115F) ||
+        (value >= 0xA960 && value <= 0xA97C)
+}
+
+fun isHangulV(value: int): bool {
+    return
+        (value >= 0x1160 && value <= 0x11A7) ||
+        (value >= 0xD7B0 && value <= 0xD7C6)
+}
+
+fun isHangulT(value: int): bool {
+    return
+        (value >= 0x11A8 && value <= 0x11FF) ||
+        (value >= 0xD7CB && value <= 0xD7FB)
+}
+
+fun isHangulLV(value: int): bool {
+    if value < 0xAC00 || value > 0xD7A3 {
+        return false
+    }
+
+    return (value - 0xAC00) % 28 == 0
+}
+
+fun isHangulLVT(value: int): bool {
+    if value < 0xAC00 || value > 0xD7A3 {
+        return false
+    }
+
+    return (value - 0xAC00) % 28 != 0
+}
+
+fun shouldBreakGrapheme(value: string, index: int): bool {
+    let previous: int = decodeCodePointAt(value, index - 1)
+    let current: int = decodeCodePointAt(value, index)
+
+    if previous == 0x000D && current == 0x000A {
+        return false
+    }
+
+    if isGraphemeControl(previous) ||
+        previous == 0x000D ||
+        previous == 0x000A {
+        return true
+    }
+
+    if isGraphemeControl(current) ||
+        current == 0x000D ||
+        current == 0x000A {
+        return true
+    }
+
+    if isHangulL(previous) &&
+        (
+            isHangulL(current) ||
+            isHangulV(current) ||
+            isHangulLV(current) ||
+            isHangulLVT(current)
+        ) {
+        return false
+    }
+
+    if
+        (
+            isHangulLV(previous) ||
+            isHangulV(previous)
+        ) &&
+        (
+            isHangulV(current) ||
+            isHangulT(current)
+        ) {
+        return false
+    }
+
+    if
+        (
+            isHangulLVT(previous) ||
+            isHangulT(previous)
+        ) &&
+        isHangulT(current) {
+        return false
+    }
+
+    if isGraphemeExtend(current) ||
+        isGraphemeSpacingMark(current) {
+        return false
+    }
+
+    if isGraphemePrepend(previous) {
+        return false
+    }
+
+    if previous == 0x200D && isExtendedPictographic(current) {
+        let scan: int = index - 1
+
+        while scan > 0 &&
+            isGraphemeExtend(decodeCodePointAt(value, scan - 1)) {
+            scan--
+        }
+
+        if scan > 0 &&
+            isExtendedPictographic(decodeCodePointAt(value, scan - 1)) {
+            return false
+        }
+    }
+
+    if isRegionalIndicator(previous) &&
+        isRegionalIndicator(current) {
+        let count: int = 0
+        let scan: int = index
+
+        while scan > 0 {
+            let candidate: int = decodeCodePointAt(value, scan - 1)
+
+            if !isRegionalIndicator(candidate) {
+                break
+            }
+
+            count++
+            scan--
+        }
+
+        return count % 2 == 0
+    }
+
+    return true
+}
+
+fun graphemeBoundaryCount(value: string): int {
+    let count: int = codePointCount(value)
+
+    if count == 0 {
+        return 0
+    }
+
+    let result: int = 1
+    let index: int = 1
+
+    while index < count {
+        if shouldBreakGrapheme(value, index) {
+            result++
+        }
+
+        index++
+    }
+
+    return result
+}
+
+fun findGraphemeStart(value: string, graphemeIndex: int): int {
+    let count: int = codePointCount(value)
+
+    if graphemeIndex < 0 {
+        throw new IllegalArgumentException("Negative grapheme index")
+    }
+
+    if graphemeIndex == 0 {
+        return 0
+    }
+
+    let currentGrapheme: int = 0
+    let index: int = 1
+
+    while index < count {
+        if shouldBreakGrapheme(value, index) {
+            currentGrapheme++
+
+            if currentGrapheme == graphemeIndex {
+                return index
+            }
+        }
+
+        index++
+    }
+
+    return count
+}
+
+fun findGraphemeEnd(value: string, graphemeIndex: int): int {
+    let count: int = codePointCount(value)
+
+    if graphemeIndex < 0 {
+        throw new IllegalArgumentException("Negative grapheme index")
+    }
+
+    if count == 0 {
+        return 0
+    }
+
+    let currentGrapheme: int = 0
+    let index: int = 1
+
+    while index < count {
+        if shouldBreakGrapheme(value, index) {
+            currentGrapheme++
+
+            if currentGrapheme == graphemeIndex + 1 {
+                return index
+            }
+        }
+
+        index++
+    }
+
+    return count
+}
+
+fun buildCodePointSubstring(
+    value: string,
+    start: int,
+    end: int
+): string {
+    let capacity: int = end - start
+    let result: CharBuffer = new CharBuffer(intToSize(capacity))
+
+    let index: int = start
+
+    while index < end {
+        result.put(decodeAt(value, index))
+        index++
+    }
+
+    result.flip()
+
+    let text: string = encodeAll(result)
+
+    result.dispose()
+
+    return text
+}
+
 pub fun isContinuationByte(value: byte): bool {
     let unsigned: int = unsignedValue(value)
 
@@ -324,8 +647,6 @@ pub fun decodeCodePointAtByte(value: string, position: int): int {
         throw new IndexOutOfBoundsException("UTF-8 byte index out of bounds")
     }
 
-    let first: int = unsignedByte(buffer, index)
-
     if isContinuationByte(buffer.getAt(index)) {
         buffer.dispose()
         throw new IllegalArgumentException("Index is not a UTF-8 sequence boundary")
@@ -454,4 +775,83 @@ pub fun encodeCodePoint(value: int): string {
 
 pub fun decode(value: string): char {
     return parseChar(value)
+}
+
+pub fun graphemeLength(value: string): size {
+    return intToSize(graphemeBoundaryCount(value))
+}
+
+pub fun graphemeAt(value: string, index: size): string {
+    let graphemeCount: int = graphemeBoundaryCount(value)
+    let requested: int = sizeToInt(index)
+
+    if requested >= graphemeCount {
+        throw new IndexOutOfBoundsException("Grapheme index out of bounds")
+    }
+
+    let start: int = findGraphemeStart(value, requested)
+    let end: int = findGraphemeEnd(value, requested)
+
+    return buildCodePointSubstring(value, start, end)
+}
+
+pub fun graphemeSubstring(
+    value: string,
+    start: size,
+    length: size
+): string {
+    let graphemeCount: int = graphemeBoundaryCount(value)
+    let first: int = sizeToInt(start)
+    let requestedLength: int = sizeToInt(length)
+
+    if first >= graphemeCount || requestedLength == 0 {
+        return ""
+    }
+
+    let endGrapheme: int = first + requestedLength
+
+    if endGrapheme > graphemeCount {
+        endGrapheme = graphemeCount
+    }
+
+    let codePointStart: int = findGraphemeStart(value, first)
+    let codePointEnd: int = findGraphemeStart(value, endGrapheme)
+
+    return buildCodePointSubstring(
+        value,
+        codePointStart,
+        codePointEnd
+    )
+}
+
+pub fun graphemeIndexOf(value: string, search: string): int {
+    let valueCount: int = graphemeBoundaryCount(value)
+    let searchCount: int = graphemeBoundaryCount(search)
+
+    if searchCount == 0 || valueCount == 0 {
+        return -1
+    }
+
+    if searchCount > valueCount {
+        return -1
+    }
+
+    let index: int = 0
+    let found: int = -1
+
+    while index + searchCount <= valueCount && found == -1 {
+        let left: string = graphemeSubstring(
+            value,
+            intToSize(index),
+            intToSize(searchCount)
+        )
+
+        if left == search {
+            found = index
+        } else {
+            index++
+        }
+    }
+
+    return found
 }
