@@ -1,0 +1,457 @@
+pkg kir.lang
+
+imp "kir/os/buffer"
+imp "kir/lang/types"
+imp "kir/lang/char"
+imp "kir/lang/charbuffer"
+imp "kir/util/exception"
+
+pub const UTF8_ASCII_MAX: int = 0x7F
+pub const UTF8_CONTINUATION_MIN: int = 0x80
+pub const UTF8_CONTINUATION_MAX: int = 0xBF
+
+pub const UTF8_TWO_BYTE_MIN: int = 0xC2
+pub const UTF8_TWO_BYTE_MAX: int = 0xDF
+
+pub const UTF8_THREE_BYTE_MIN: int = 0xE0
+pub const UTF8_THREE_BYTE_MAX: int = 0xEF
+
+pub const UTF8_FOUR_BYTE_MIN: int = 0xF0
+pub const UTF8_FOUR_BYTE_MAX: int = 0xF4
+
+pub const UTF8_MAX_CODE_POINT: int = 0x10FFFF
+
+fun unsignedValue(value: byte): int {
+    let result: int = byteToInt(value)
+
+    if result < 0 {
+        result = result + 256
+    }
+
+    return result
+}
+
+fun unsignedByte(buffer: Buffer, index: size): int {
+    return unsignedValue(buffer.getAt(index))
+}
+
+fun getSequenceLength(first: int): int {
+    if first <= UTF8_ASCII_MAX {
+        return 1
+    }
+
+    if first >= UTF8_TWO_BYTE_MIN && first <= UTF8_TWO_BYTE_MAX {
+        return 2
+    }
+
+    if first >= UTF8_THREE_BYTE_MIN && first <= UTF8_THREE_BYTE_MAX {
+        return 3
+    }
+
+    if first >= UTF8_FOUR_BYTE_MIN && first <= UTF8_FOUR_BYTE_MAX {
+        return 4
+    }
+
+    return 0
+}
+
+fun readCodePoint(buffer: Buffer, index: size): int {
+    let first: int = unsignedByte(buffer, index)
+    let length: int = getSequenceLength(first)
+
+    if length == 1 {
+        return first
+    }
+
+    let one: size = intToSize(1)
+    let second: int = unsignedByte(buffer, index + one)
+
+    if length == 2 {
+        return (first - 192) * 64 +
+            (second - 128)
+    }
+
+    let two: size = intToSize(2)
+    let third: int = unsignedByte(buffer, index + two)
+
+    if length == 3 {
+        return (first - 224) * 4096 +
+            (second - 128) * 64 +
+            (third - 128)
+    }
+
+    let three: size = intToSize(3)
+    let fourth: int = unsignedByte(buffer, index + three)
+
+    return (first - 240) * 262144 +
+        (second - 128) * 4096 +
+        (third - 128) * 64 +
+        (fourth - 128)
+}
+
+fun validateBuffer(buffer: Buffer): bool {
+    let limit: size = buffer.limit()
+    let index: size = 0
+    let valid: bool = true
+
+    while index < limit && valid {
+        let first: int = unsignedByte(buffer, index)
+        let length: int = getSequenceLength(first)
+
+        if length == 0 {
+            valid = false
+        } else {
+            let required: size = intToSize(length)
+
+            if index + required > limit {
+                valid = false
+            } else {
+                let second: int = 0
+                let third: int = 0
+
+                if length >= 2 {
+                    let one: size = intToSize(1)
+                    second = unsignedByte(buffer, index + one)
+
+                    if second < UTF8_CONTINUATION_MIN ||
+                        second > UTF8_CONTINUATION_MAX {
+                        valid = false
+                    }
+                }
+
+                if length >= 3 && valid {
+                    let two: size = intToSize(2)
+                    third = unsignedByte(buffer, index + two)
+
+                    if third < UTF8_CONTINUATION_MIN ||
+                        third > UTF8_CONTINUATION_MAX {
+                        valid = false
+                    }
+                }
+
+                if length == 4 && valid {
+                    let three: size = intToSize(3)
+                    let fourth: int = unsignedByte(buffer, index + three)
+
+                    if fourth < UTF8_CONTINUATION_MIN ||
+                        fourth > UTF8_CONTINUATION_MAX {
+                        valid = false
+                    }
+                }
+
+                if valid && length == 3 {
+                    if first == 224 && second < 160 {
+                        valid = false
+                    }
+
+                    if first == 237 && second >= 160 {
+                        valid = false
+                    }
+                }
+
+                if valid && length == 4 {
+                    if first == 240 && second < 144 {
+                        valid = false
+                    }
+
+                    if first == 244 && second > 143 {
+                        valid = false
+                    }
+                }
+
+                if valid {
+                    index = index + required
+                }
+            }
+        }
+    }
+
+    return valid
+}
+
+pub fun isContinuationByte(value: byte): bool {
+    let unsigned: int = unsignedValue(value)
+
+    return unsigned >= UTF8_CONTINUATION_MIN &&
+        unsigned <= UTF8_CONTINUATION_MAX
+}
+
+pub fun sequenceLength(value: byte): int {
+    return getSequenceLength(unsignedValue(value))
+}
+
+pub fun isCodePoint(value: int): bool {
+    if value < 0 || value > UTF8_MAX_CODE_POINT {
+        return false
+    }
+
+    return value < 0xD800 || value > 0xDFFF
+}
+
+pub fun byteLength(value: string): size {
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    let result: size = buffer.limit()
+
+    buffer.dispose()
+
+    return result
+}
+
+pub fun isAscii(value: string): bool {
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    let limit: size = buffer.limit()
+    let index: size = 0
+    let result: bool = true
+
+    while index < limit && result {
+        if unsignedByte(buffer, index) > UTF8_ASCII_MAX {
+            result = false
+        }
+
+        index++
+    }
+
+    buffer.dispose()
+
+    return result
+}
+
+pub fun isValid(value: string): bool {
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    let result: bool = validateBuffer(buffer)
+
+    buffer.dispose()
+
+    return result
+}
+
+pub fun codePointCount(value: string): int {
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    if !validateBuffer(buffer) {
+        buffer.dispose()
+        throw new IllegalArgumentException("Invalid UTF-8 sequence")
+    }
+
+    let limit: size = buffer.limit()
+    let index: size = 0
+    let count: int = 0
+
+    while index < limit {
+        let first: int = unsignedByte(buffer, index)
+        let length: int = getSequenceLength(first)
+
+        index = index + intToSize(length)
+        count++
+    }
+
+    buffer.dispose()
+
+    return count
+}
+
+pub fun decodeCodePointAt(value: string, position: int): int {
+    if position < 0 {
+        throw new IllegalArgumentException("Negative UTF-8 index")
+    }
+
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    if !validateBuffer(buffer) {
+        buffer.dispose()
+        throw new IllegalArgumentException("Invalid UTF-8 sequence")
+    }
+
+    let limit: size = buffer.limit()
+    let index: size = 0
+    let current: int = 0
+    let result: int = 0
+    let found: bool = false
+
+    while index < limit && !found {
+        let first: int = unsignedByte(buffer, index)
+        let length: int = getSequenceLength(first)
+
+        if current == position {
+            result = readCodePoint(buffer, index)
+            found = true
+        } else {
+            index = index + intToSize(length)
+            current++
+        }
+    }
+
+    buffer.dispose()
+
+    if !found {
+        throw new IndexOutOfBoundsException("UTF-8 index out of bounds")
+    }
+
+    return result
+}
+
+pub fun decodeCodePointAtByte(value: string, position: int): int {
+    if position < 0 {
+        throw new IllegalArgumentException("Negative UTF-8 byte index")
+    }
+
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    if !validateBuffer(buffer) {
+        buffer.dispose()
+        throw new IllegalArgumentException("Invalid UTF-8 sequence")
+    }
+
+    let index: size = intToSize(position)
+
+    if index >= buffer.limit() {
+        buffer.dispose()
+        throw new IndexOutOfBoundsException("UTF-8 byte index out of bounds")
+    }
+
+    let first: int = unsignedByte(buffer, index)
+
+    if isContinuationByte(buffer.getAt(index)) {
+        buffer.dispose()
+        throw new IllegalArgumentException("Index is not a UTF-8 sequence boundary")
+    }
+
+    let result: int = readCodePoint(buffer, index)
+
+    buffer.dispose()
+
+    return result
+}
+
+pub fun previousCodePoint(value: string, bytePosition: int): int {
+    if bytePosition <= 0 {
+        throw new IllegalArgumentException("Invalid UTF-8 byte position")
+    }
+
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    if !validateBuffer(buffer) {
+        buffer.dispose()
+        throw new IllegalArgumentException("Invalid UTF-8 sequence")
+    }
+
+    let end: size = intToSize(bytePosition)
+
+    if end > buffer.limit() {
+        buffer.dispose()
+        throw new IndexOutOfBoundsException("UTF-8 byte index out of bounds")
+    }
+
+    let index: size = end - intToSize(1)
+
+    while index > 0 && isContinuationByte(buffer.getAt(index)) {
+        index--
+    }
+
+    let first: int = unsignedByte(buffer, index)
+    let length: int = getSequenceLength(first)
+    let sequenceEnd: size = index + intToSize(length)
+
+    if sequenceEnd != end {
+        buffer.dispose()
+        throw new IllegalArgumentException("Invalid UTF-8 byte boundary")
+    }
+
+    let result: int = readCodePoint(buffer, index)
+
+    buffer.dispose()
+
+    return result
+}
+
+pub fun decodeAll(value: string): CharBuffer {
+    let buffer: Buffer = new Buffer(0)
+
+    buffer.setString(value)
+
+    if !validateBuffer(buffer) {
+        buffer.dispose()
+        throw new IllegalArgumentException("Invalid UTF-8 sequence")
+    }
+
+    let limit: size = buffer.limit()
+    let index: size = 0
+    let count: int = 0
+
+    while index < limit {
+        let first: int = unsignedByte(buffer, index)
+        let length: int = getSequenceLength(first)
+
+        index = index + intToSize(length)
+        count++
+    }
+
+    let result: CharBuffer = new CharBuffer(intToSize(count))
+
+    index = 0
+
+    while index < limit {
+        let codePoint: int = readCodePoint(buffer, index)
+        result.put(fromCodePoint(codePoint))
+
+        let first: int = unsignedByte(buffer, index)
+        let length: int = getSequenceLength(first)
+
+        index = index + intToSize(length)
+    }
+
+    buffer.dispose()
+    result.flip()
+
+    return result
+}
+
+pub fun encodeAll(value: CharBuffer): string {
+    let result: string = ""
+    let index: size = value.position()
+    let limit: size = value.limit()
+
+    while index < limit {
+        result = result + toString(value.getAt(index))
+        index++
+    }
+
+    return result
+}
+
+pub fun decodeAt(value: string, position: int): char {
+    return fromCodePoint(decodeCodePointAt(value, position))
+}
+
+pub fun encode(value: char): string {
+    return toString(value)
+}
+
+pub fun encodeCodePoint(value: int): string {
+    if !isCodePoint(value) {
+        throw new IllegalArgumentException("Invalid Unicode code point")
+    }
+
+    return toString(fromCodePoint(value))
+}
+
+pub fun decode(value: string): char {
+    return parseChar(value)
+}

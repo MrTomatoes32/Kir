@@ -3468,12 +3468,18 @@ RegisterValue VM::runInternal(
             ];
 
         if (
-            executeExceptionInstruction(
-                bytecode,
-                instruction
-            )
+            instruction.opcode == OpCode::PUSH_HANDLER ||
+            instruction.opcode == OpCode::POP_HANDLER ||
+            instruction.opcode == OpCode::THROW
         ) {
-            continue;
+            if (
+                executeExceptionInstruction(
+                    bytecode,
+                    instruction
+                )
+            ) {
+                continue;
+            }
         }
 
         if (

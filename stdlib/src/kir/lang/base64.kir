@@ -1,0 +1,226 @@
+pkg kir.lang
+
+imp "kir/lang/types"
+imp "kir/lang/string"
+imp "kir/util/exception"
+
+const BASE64_ALPHABET: string =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+fun base64ByteFromUnsigned(value: int): byte {
+    if value < 0 || value > 255 {
+        throw new IllegalArgumentException(
+            "Byte value must be between 0 and 255"
+        )
+    }
+
+    if value > 127 {
+        return intToByte(value - 256)
+    }
+
+    return intToByte(value)
+}
+
+pub fun encode(data: byte[]): string {
+    let output: string = ""
+    let i: int = 0
+
+    while i < data.length {
+        let a: int = byteToInt(data[i]) & 255
+        let b: int = 0
+        let c: int = 0
+
+        let hasB: bool = i + 1 < data.length
+        let hasC: bool = i + 2 < data.length
+
+        if hasB {
+            b = byteToInt(data[i + 1]) & 255
+        }
+
+        if hasC {
+            c = byteToInt(data[i + 2]) & 255
+        }
+
+        let n: int =
+            (a << 16) |
+            (b << 8) |
+            c
+
+        let indexA: int = (n >> 18) & 63
+        let indexB: int = (n >> 12) & 63
+        let indexC: int = (n >> 6) & 63
+        let indexD: int = n & 63
+
+        output = output +
+            stringSubstring(BASE64_ALPHABET, indexA, 1) +
+            stringSubstring(BASE64_ALPHABET, indexB, 1)
+
+        if hasB {
+            output = output +
+                stringSubstring(BASE64_ALPHABET, indexC, 1)
+        } else {
+            output = output + "="
+        }
+
+        if hasC {
+            output = output +
+                stringSubstring(BASE64_ALPHABET, indexD, 1)
+        } else {
+            output = output + "="
+        }
+
+        i = i + 3
+    }
+
+    return output
+}
+
+pub fun decode(value: string): byte[] {
+    let length: int = stringLength(value)
+
+    if length % 4 != 0 {
+        throw new IllegalArgumentException(
+            "Invalid Base64 length"
+        )
+    }
+
+    let padding: int = 0
+
+    if length > 0 {
+        if stringSubstring(value, length - 1, 1) == "=" {
+            padding = padding + 1
+        }
+
+        if stringSubstring(value, length - 2, 1) == "=" {
+            padding = padding + 1
+        }
+    }
+
+    let outputLength: int =
+        (length / 4) * 3 - padding
+
+    let output: byte[] = new byte[outputLength]
+
+    let i: int = 0
+    let j: int = 0
+
+    while i < length {
+        let first: string =
+            stringSubstring(value, i, 1)
+
+        let second: string =
+            stringSubstring(value, i + 1, 1)
+
+        let third: string =
+            stringSubstring(value, i + 2, 1)
+
+        let fourth: string =
+            stringSubstring(value, i + 3, 1)
+
+        let a: int = stringIndexOf(
+            BASE64_ALPHABET,
+            first
+        )
+
+        let b: int = stringIndexOf(
+            BASE64_ALPHABET,
+            second
+        )
+
+        let c: int = 0
+        let d: int = 0
+
+        let thirdPadding: bool = third == "="
+        let fourthPadding: bool = fourth == "="
+
+        if a < 0 || b < 0 {
+            throw new IllegalArgumentException(
+                "Invalid Base64 character"
+            )
+        }
+
+        if thirdPadding {
+            if !fourthPadding ||
+               i + 4 != length ||
+               (b & 15) != 0 {
+                throw new IllegalArgumentException(
+                    "Invalid Base64 padding"
+                )
+            }
+        } else {
+            c = stringIndexOf(
+                BASE64_ALPHABET,
+                third
+            )
+
+            if c < 0 {
+                throw new IllegalArgumentException(
+                    "Invalid Base64 character"
+                )
+            }
+        }
+
+        if fourthPadding {
+            if i + 4 != length {
+                throw new IllegalArgumentException(
+                    "Invalid Base64 padding"
+                )
+            }
+        } else {
+            d = stringIndexOf(
+                BASE64_ALPHABET,
+                fourth
+            )
+
+            if d < 0 {
+                throw new IllegalArgumentException(
+                    "Invalid Base64 character"
+                )
+            }
+
+            if thirdPadding {
+                throw new IllegalArgumentException(
+                    "Invalid Base64 padding"
+                )
+            }
+        }
+
+        if fourthPadding && !thirdPadding &&
+           (c & 3) != 0 {
+            throw new IllegalArgumentException(
+                "Invalid Base64 padding"
+            )
+        }
+
+        let n: int =
+            (a << 18) |
+            (b << 12) |
+            (c << 6) |
+            d
+
+        if j < outputLength {
+            output[j] = base64ByteFromUnsigned(
+                (n >> 16) & 255
+            )
+            j = j + 1
+        }
+
+        if j < outputLength {
+            output[j] = base64ByteFromUnsigned(
+                (n >> 8) & 255
+            )
+            j = j + 1
+        }
+
+        if j < outputLength {
+            output[j] = base64ByteFromUnsigned(
+                n & 255
+            )
+            j = j + 1
+        }
+
+        i = i + 4
+    }
+
+    return output
+}
