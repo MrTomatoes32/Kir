@@ -1,6 +1,7 @@
 pkg kir.lang
 
-pub extern fun stringLength(value: string): int
+imp "kir/lang/utf8" as utf8
+
 pub extern fun stringEquals(left: string, right: string): bool
 pub extern fun stringContains(value: string, search: string): bool
 pub extern fun stringStartsWith(value: string, prefix: string): bool
@@ -12,21 +13,32 @@ pub extern fun stringToUpper(value: string): string
 pub extern fun stringToLower(value: string): string
 pub extern fun stringTrim(value: string): string
 
-pub extern fun stringGraphemeLength(value: string): size
-pub extern fun stringGraphemeAt(value: string, index: size): string
-pub extern fun stringGraphemeSubstring(value: string, start: size, length: size): string
-pub extern fun stringGraphemeIndexOf(value: string, search: string): int
-
 pub fun isEmpty(value: string): bool {
-    return stringLength(value) == 0
+    return utf8.codePointCount(value) == 0
 }
 
 pub fun isNotEmpty(value: string): bool {
-    return stringLength(value) != 0
+    return utf8.codePointCount(value) != 0
 }
 
 pub fun length(value: string): int {
-    return stringLength(value)
+    return utf8.codePointCount(value)
+}
+
+pub fun byteLength(value: string): size {
+    return utf8.byteLength(value)
+}
+
+pub fun codePointCount(value: string): int {
+    return utf8.codePointCount(value)
+}
+
+pub fun isAscii(value: string): bool {
+    return utf8.isAscii(value)
+}
+
+pub fun isValidUTF8(value: string): bool {
+    return utf8.isValid(value)
 }
 
 pub fun contains(value: string, search: string): bool {
@@ -61,7 +73,10 @@ pub fun concat(
     left: string,
     right: string
 ): string {
-    return stringConcat(left, right)
+    return stringConcat(
+        left,
+        right
+    )
 }
 
 pub fun upper(value: string): string {
@@ -77,14 +92,14 @@ pub fun trim(value: string): string {
 }
 
 pub fun graphemeLength(value: string): size {
-    return stringGraphemeLength(value)
+    return utf8.graphemeLength(value)
 }
 
 pub fun graphemeAt(
     value: string,
     index: size
 ): string {
-    return stringGraphemeAt(
+    return utf8.graphemeAt(
         value,
         index
     )
@@ -95,7 +110,7 @@ pub fun graphemeSubstring(
     start: size,
     length: size
 ): string {
-    return stringGraphemeSubstring(
+    return utf8.graphemeSubstring(
         value,
         start,
         length
@@ -106,7 +121,7 @@ pub fun graphemeIndexOf(
     value: string,
     search: string
 ): int {
-    return stringGraphemeIndexOf(
+    return utf8.graphemeIndexOf(
         value,
         search
     )
