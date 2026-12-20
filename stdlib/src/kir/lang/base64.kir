@@ -4,6 +4,8 @@ imp "kir/lang/types"
 imp "kir/lang/string"
 imp "kir/util/exception"
 
+imp "kir/lang/utf8" as utf8
+
 const BASE64_ALPHABET: string =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
@@ -76,7 +78,7 @@ pub fun encode(data: byte[]): string {
 }
 
 pub fun decode(value: string): byte[] {
-    let length: int = codePointCount(value)
+    let length: int = utf8.codePointCount(value)
 
     if length % 4 != 0 {
         throw new IllegalArgumentException(

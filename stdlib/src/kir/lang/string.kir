@@ -29,10 +29,6 @@ pub fun byteLength(value: string): size {
     return utf8.byteLength(value)
 }
 
-pub fun codePointCount(value: string): int {
-    return utf8.codePointCount(value)
-}
-
 pub fun isAscii(value: string): bool {
     return utf8.isAscii(value)
 }

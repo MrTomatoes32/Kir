@@ -7,6 +7,8 @@ imp "kir/lang/string"
 imp "kir/lang/char"
 imp "kir/lang/types"
 
+imp "kir/lang/utf8" as utf8
+
 pub fun tomlSerialize(value: TomlValue): string {
     if !value.isTable() {
         throw new TomlError(
@@ -60,8 +62,8 @@ fun tomlSerializeTable(
                 path
             )
 
-            if codePointCount(nested) > 0 {
-                if codePointCount(output) > 0 &&
+            if utf8.codePointCount(nested) > 0 {
+                if utf8.codePointCount(output) > 0 &&
                     !stringEndsWith(output, "\n\n") {
                     output = output + "\n"
                 }
@@ -92,7 +94,7 @@ fun tomlSerializeTable(
             while j < value.size() {
                 let item: TomlValue = value.getAt(j)
 
-                if codePointCount(output) > 0 &&
+                if utf8.codePointCount(output) > 0 &&
                     !stringEndsWith(output, "\n\n") {
                     output = output + "\n"
                 }
@@ -220,7 +222,7 @@ fun tomlJoinPath(
 ): string {
     let formattedKey: string = tomlFormatKey(key)
 
-    if codePointCount(prefix) == 0 {
+    if utf8.codePointCount(prefix) == 0 {
         return formattedKey
     }
 
@@ -228,7 +230,7 @@ fun tomlJoinPath(
 }
 
 fun tomlFormatKey(key: string): string {
-    if codePointCount(key) == 0 {
+    if utf8.codePointCount(key) == 0 {
         return tomlQuoteString(key)
     }
 

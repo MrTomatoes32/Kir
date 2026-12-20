@@ -1,6 +1,7 @@
 pkg kir.os
 
 imp "kir/lang/string"
+imp "kir/lang/utf8" as utf8
 
 pub fun argumentCount(args: string[]): int {
     return args.length
@@ -66,7 +67,7 @@ pub fun optionValue(
     defaultValue: string
 ): string {
     let prefix: string = stringConcat(option, "=")
-    let prefixLength: int = codePointCount(prefix)
+    let prefixLength: int = utf8.codePointCount(prefix)
 
     let i: int = 0
 
@@ -82,7 +83,7 @@ pub fun optionValue(
         }
 
         if stringStartsWith(current, prefix) {
-            let currentLength: int = codePointCount(current)
+            let currentLength: int = utf8.codePointCount(current)
 
             return stringSubstring(
                 current,

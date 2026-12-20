@@ -4,6 +4,8 @@ imp "kir/lang/string"
 imp "kir/lang/types"
 imp "kir/lang/char"
 
+imp "kir/lang/utf8" as utf8
+
 pub class StringBuffer {
     let value: string
     let maxCapacity: size
@@ -18,11 +20,11 @@ pub class StringBuffer {
     }
 
     pub fun length(): int {
-        return codePointCount(this.value)
+        return utf8.codePointCount(this.value)
     }
 
     pub fun isEmpty(): bool {
-        return codePointCount(this.value) == 0
+        return utf8.codePointCount(this.value) == 0
     }
 
     pub fun append(value: string) {
