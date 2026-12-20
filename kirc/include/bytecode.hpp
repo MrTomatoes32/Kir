@@ -599,6 +599,10 @@ private:
         const std::string& moduleName
     );
 
+    void setDeclarationModuleContext(
+        const DeclarationLocation& location
+    );
+
     std::string resolveImportedModuleName(
         const std::string& importPath
     ) const;

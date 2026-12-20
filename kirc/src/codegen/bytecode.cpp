@@ -2580,6 +2580,46 @@ void BytecodeGenerator::setModuleContext(
     }
 }
 
+void BytecodeGenerator::setDeclarationModuleContext(
+    const DeclarationLocation& location
+) {
+    if (moduleGraph == nullptr) {
+        currentPackageName = location.packageName;
+        currentModuleName = location.moduleName;
+        return;
+    }
+
+    for (
+        const auto& [modulePath, module] :
+        *moduleGraph
+    ) {
+        if (module == nullptr) {
+            continue;
+        }
+
+        if (
+            graphModuleName(*module, modulePath) !=
+            location.moduleName
+        ) {
+            continue;
+        }
+
+        setModuleContext(
+            *module,
+            location.moduleName
+        );
+
+        return;
+    }
+
+    BytecodeError::error(
+        DiagnosticKind::CodegenError,
+        "Unable to resolve source module context for '" +
+            location.moduleName +
+            "'"
+    );
+}
+
 std::string BytecodeGenerator::resolveImportedModuleName(
     const std::string& importPath
 ) const {
@@ -4131,12 +4171,22 @@ void BytecodeGenerator::generateFunction(
     const auto locationIt =
         functionLocations.find(&statement);
 
+    const std::string previousPackageName =
+        currentPackageName;
+
     const std::string previousModuleName =
         currentModuleName;
 
+    const auto previousImports =
+        currentImports;
+
+    const auto previousImportAliases =
+        currentImportAliases;
+
     if (locationIt != functionLocations.end()) {
-        currentModuleName =
-            locationIt->second.moduleName;
+        setDeclarationModuleContext(
+            locationIt->second
+        );
     }
 
     bytecode.functions[
@@ -4420,6 +4470,18 @@ void BytecodeGenerator::generateFunction(
 
     currentModuleName =
         previousModuleName;
+
+    currentPackageName =
+        previousPackageName;
+
+    currentModuleName =
+        previousModuleName;
+
+    currentImports =
+        previousImports;
+
+    currentImportAliases =
+        previousImportAliases;
 }
 
 void BytecodeGenerator::generateConstructor(
@@ -4427,6 +4489,29 @@ void BytecodeGenerator::generateConstructor(
     std::uint16_t functionIndex,
     const ClassDeclaration& classDeclaration
 ) {
+    const auto locationIt =
+        classLocations.find(
+            &classDeclaration
+        );
+
+    const std::string previousPackageName =
+        currentPackageName;
+
+    const std::string previousModuleName =
+        currentModuleName;
+
+    const auto previousImports =
+        currentImports;
+
+    const auto previousImportAliases =
+        currentImportAliases;
+
+    if (locationIt != classLocations.end()) {
+        setDeclarationModuleContext(
+            locationIt->second
+        );
+    }
+
     const std::size_t address =
         bytecode.instructions.size();
 
@@ -4644,6 +4729,18 @@ void BytecodeGenerator::generateConstructor(
 
     thisRegister =
         previousThisRegister;
+
+    currentPackageName =
+        previousPackageName;
+
+    currentModuleName =
+        previousModuleName;
+
+    currentImports =
+        previousImports;
+
+    currentImportAliases =
+        previousImportAliases;
 }
 
 void BytecodeGenerator::generateClass(
