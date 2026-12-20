@@ -51,8 +51,8 @@ fun semverFind(value: string, search: string): int {
 }
 
 fun semverCompareNumericStrings(left: string, right: string): int {
-    let leftLength: int = stringLength(left)
-    let rightLength: int = stringLength(right)
+    let leftLength: int = codePointCount(left)
+    let rightLength: int = codePointCount(right)
 
     if leftLength < rightLength {
         return -1
@@ -95,7 +95,7 @@ fun semverIsNumeric(value: string): bool {
     }
 
     let i: int = 0
-    let length: int = stringLength(value)
+    let length: int = codePointCount(value)
 
     while i < length {
         let character: string = stringSubstring(value, i, 1)
@@ -115,7 +115,7 @@ fun semverValidNumber(value: string): bool {
         return false
     }
 
-    if stringLength(value) > 1 && stringStartsWith(value, "0") {
+    if codePointCount(value) > 1 && stringStartsWith(value, "0") {
         return false
     }
 
@@ -140,13 +140,13 @@ fun semverValidIdentifier(
     let numeric: bool = semverIsNumeric(value)
 
     if prerelease && numeric {
-        if stringLength(value) > 1 && stringStartsWith(value, "0") {
+        if codePointCount(value) > 1 && stringStartsWith(value, "0") {
             return false
         }
     }
 
     let i: int = 0
-    let length: int = stringLength(value)
+    let length: int = codePointCount(value)
 
     while i < length {
         let character: string = stringSubstring(value, i, 1)
@@ -174,7 +174,7 @@ fun semverValidIdentifiers(
 
     let start: int = 0
     let i: int = 0
-    let length: int = stringLength(value)
+    let length: int = codePointCount(value)
 
     while i <= length {
         if i == length ||
@@ -206,7 +206,7 @@ fun semverIdentifierCount(value: string): int {
 
     let count: int = 1
     let i: int = 0
-    let length: int = stringLength(value)
+    let length: int = codePointCount(value)
 
     while i < length {
         if stringSubstring(value, i, 1) == "." {
@@ -223,7 +223,7 @@ fun semverIdentifierAt(value: string, index: int): string {
     let current: int = 0
     let start: int = 0
     let i: int = 0
-    let length: int = stringLength(value)
+    let length: int = codePointCount(value)
 
     while i <= length {
         if i == length ||
@@ -259,8 +259,8 @@ fun semverCompareIdentifiers(left: string, right: string): int {
         return 1
     }
 
-    let leftLength: int = stringLength(left)
-    let rightLength: int = stringLength(right)
+    let leftLength: int = codePointCount(left)
+    let rightLength: int = codePointCount(right)
     let length: int = leftLength
 
     if rightLength < length {
@@ -369,7 +369,7 @@ pub fun semverIsValid(value: string): bool {
         build = stringSubstring(
             versionPart,
             plusIndex + 1,
-            stringLength(versionPart) - plusIndex - 1
+            codePointCount(versionPart) - plusIndex - 1
         )
 
         versionPart = stringSubstring(versionPart, 0, plusIndex)
@@ -390,7 +390,7 @@ pub fun semverIsValid(value: string): bool {
         prerelease = stringSubstring(
             versionPart,
             dashIndex + 1,
-            stringLength(versionPart) - dashIndex - 1
+            codePointCount(versionPart) - dashIndex - 1
         )
 
         versionPart = stringSubstring(versionPart, 0, dashIndex)
@@ -409,7 +409,7 @@ pub fun semverIsValid(value: string): bool {
     let secondPart: string = stringSubstring(
         versionPart,
         firstDot + 1,
-        stringLength(versionPart) - firstDot - 1
+        codePointCount(versionPart) - firstDot - 1
     )
 
     let secondDot: int = semverFind(secondPart, ".")
@@ -424,7 +424,7 @@ pub fun semverIsValid(value: string): bool {
     let patch: string = stringSubstring(
         secondPart,
         secondDot + 1,
-        stringLength(secondPart) - secondDot - 1
+        codePointCount(secondPart) - secondDot - 1
     )
 
     if stringContains(patch, ".") {
@@ -461,7 +461,7 @@ pub fun semverParse(value: string): SemVer {
         build = stringSubstring(
             versionPart,
             plusIndex + 1,
-            stringLength(versionPart) - plusIndex - 1
+            codePointCount(versionPart) - plusIndex - 1
         )
 
         versionPart = stringSubstring(versionPart, 0, plusIndex)
@@ -473,7 +473,7 @@ pub fun semverParse(value: string): SemVer {
         prerelease = stringSubstring(
             versionPart,
             dashIndex + 1,
-            stringLength(versionPart) - dashIndex - 1
+            codePointCount(versionPart) - dashIndex - 1
         )
 
         versionPart = stringSubstring(versionPart, 0, dashIndex)
@@ -483,7 +483,7 @@ pub fun semverParse(value: string): SemVer {
     let secondPart: string = stringSubstring(
         versionPart,
         firstDot + 1,
-        stringLength(versionPart) - firstDot - 1
+        codePointCount(versionPart) - firstDot - 1
     )
 
     let secondDot: int = semverFind(secondPart, ".")
@@ -500,7 +500,7 @@ pub fun semverParse(value: string): SemVer {
         stringSubstring(
             secondPart,
             secondDot + 1,
-            stringLength(secondPart) - secondDot - 1
+            codePointCount(secondPart) - secondDot - 1
         )
     )
 
@@ -659,7 +659,7 @@ fun semverMatchesTilde(version: SemVer, target: SemVer): bool {
 
 fun semverMatchesClause(version: SemVer, clause: string): bool {
     let expression: string = stringTrim(clause)
-    let length: int = stringLength(expression)
+    let length: int = codePointCount(expression)
 
     if expression == "" {
         return false
@@ -739,7 +739,7 @@ pub fun semverSatisfies(version: SemVer, range: string): bool {
 
     let start: int = 0
     let i: int = 0
-    let length: int = stringLength(range)
+    let length: int = codePointCount(range)
 
     while i <= length {
         if i == length ||

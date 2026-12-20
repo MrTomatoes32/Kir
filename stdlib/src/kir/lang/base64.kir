@@ -76,7 +76,7 @@ pub fun encode(data: byte[]): string {
 }
 
 pub fun decode(value: string): byte[] {
-    let length: int = stringLength(value)
+    let length: int = codePointCount(value)
 
     if length % 4 != 0 {
         throw new IllegalArgumentException(

@@ -91,7 +91,7 @@ pub class TomlParser {
     }
 
     fun isEnd(): bool {
-        return this.position >= stringLength(this.source)
+        return this.position >= codePointCount(this.source)
     }
 
     fun peek(): string {
@@ -105,7 +105,7 @@ pub class TomlParser {
     fun peekAt(offset: int): string {
         let index: int = this.position + offset
 
-        if index >= stringLength(this.source) {
+        if index >= codePointCount(this.source) {
             return ""
         }
 
@@ -254,7 +254,7 @@ pub class TomlParser {
             result = result + this.advance()
         }
 
-        if stringLength(result) == 0 {
+        if codePointCount(result) == 0 {
             this.fail("Expected key")
         }
 
@@ -750,7 +750,7 @@ pub class TomlParser {
     fun removeUnderscores(value: string): string {
         let result = ""
         let i: int = 0
-        let valueLength: int = stringLength(value)
+        let valueLength: int = codePointCount(value)
 
         while i < valueLength {
             let c = stringSubstring(value, i, 1)
@@ -766,7 +766,7 @@ pub class TomlParser {
     }
 
     fun isIntegerToken(value: string): bool {
-        let valueLength: int = stringLength(value)
+        let valueLength: int = codePointCount(value)
 
         if valueLength == 0 {
             return false
@@ -822,7 +822,7 @@ pub class TomlParser {
     }
 
     fun isDateToken(value: string): bool {
-        return stringLength(value) >= 10 &&
+        return codePointCount(value) >= 10 &&
             stringSubstring(value, 4, 1) == "-" &&
             stringSubstring(value, 7, 1) == "-"
     }
@@ -836,7 +836,7 @@ pub class TomlParser {
             this.fail("Invalid TOML calendar date")
         }
 
-        let valueLength: int = stringLength(value)
+        let valueLength: int = codePointCount(value)
 
         if valueLength == 10 {
             return tomlLocalDate(value)
@@ -869,12 +869,11 @@ pub class TomlParser {
 pub fun tomlParse(source: string): TomlValue {
     let normalized: string = source
 
-    # TOML documents may begin with an optional UTF-8 byte-order mark.
-    if stringStartsWith(normalized, "﻿") {
+    if stringStartsWith(normalized, "") {
         normalized = stringSubstring(
             normalized,
             1,
-            stringLength(normalized) - 1
+            codePointCount(normalized) - 1
         )
     }
 

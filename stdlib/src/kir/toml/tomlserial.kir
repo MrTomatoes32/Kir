@@ -60,8 +60,8 @@ fun tomlSerializeTable(
                 path
             )
 
-            if stringLength(nested) > 0 {
-                if stringLength(output) > 0 &&
+            if codePointCount(nested) > 0 {
+                if codePointCount(output) > 0 &&
                     !stringEndsWith(output, "\n\n") {
                     output = output + "\n"
                 }
@@ -92,7 +92,7 @@ fun tomlSerializeTable(
             while j < value.size() {
                 let item: TomlValue = value.getAt(j)
 
-                if stringLength(output) > 0 &&
+                if codePointCount(output) > 0 &&
                     !stringEndsWith(output, "\n\n") {
                     output = output + "\n"
                 }
@@ -220,7 +220,7 @@ fun tomlJoinPath(
 ): string {
     let formattedKey: string = tomlFormatKey(key)
 
-    if stringLength(prefix) == 0 {
+    if codePointCount(prefix) == 0 {
         return formattedKey
     }
 
@@ -228,17 +228,17 @@ fun tomlJoinPath(
 }
 
 fun tomlFormatKey(key: string): string {
-    if stringLength(key) == 0 {
+    if codePointCount(key) == 0 {
         return tomlQuoteString(key)
     }
 
     let allowed: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 
     let i: size = 0
-    let length: size = stringGraphemeLength(key)
+    let length: size = graphemeLength(key)
 
     while i < length {
-        let current: string = stringGraphemeAt(key, i)
+        let current: string = graphemeAt(key, i)
 
         if !stringContains(allowed, current) {
             return tomlQuoteString(key)
@@ -253,10 +253,10 @@ fun tomlFormatKey(key: string): string {
 fun tomlQuoteString(value: string): string {
     let output: string = "\""
     let i: size = 0
-    let length: size = stringGraphemeLength(value)
+    let length: size = graphemeLength(value)
 
     while i < length {
-        let current: string = stringGraphemeAt(value, i)
+        let current: string = graphemeAt(value, i)
 
         if current == "\"" {
             output = output + "\\\""

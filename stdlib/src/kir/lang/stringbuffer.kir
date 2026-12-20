@@ -18,16 +18,16 @@ pub class StringBuffer {
     }
 
     pub fun length(): int {
-        return stringLength(this.value)
+        return codePointCount(this.value)
     }
 
     pub fun isEmpty(): bool {
-        return stringLength(this.value) == 0
+        return codePointCount(this.value) == 0
     }
 
     pub fun append(value: string) {
-        let currentLength: size = stringGraphemeLength(this.value)
-        let addedLength: size = stringGraphemeLength(value)
+        let currentLength: size = graphemeLength(this.value)
+        let addedLength: size = graphemeLength(value)
 
         if currentLength + addedLength <= this.maxCapacity {
             this.value = stringConcat(this.value, value)
@@ -49,7 +49,7 @@ pub class StringBuffer {
     }
 
     pub fun set(value: string) {
-        if stringGraphemeLength(value) <= this.maxCapacity {
+        if graphemeLength(value) <= this.maxCapacity {
             this.value = value
         }
     }
@@ -63,7 +63,7 @@ pub class StringBuffer {
     }
 
     pub fun substring(start: size, length: size): string {
-        return stringGraphemeSubstring(this.value, start, length)
+        return graphemeSubstring(this.value, start, length)
     }
 
     pub fun toString(): string {
