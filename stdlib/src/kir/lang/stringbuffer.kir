@@ -28,8 +28,8 @@ pub class StringBuffer {
     }
 
     pub fun append(value: string) {
-        let currentLength: size = graphemeLength(this.value)
-        let addedLength: size = graphemeLength(value)
+        let currentLength: size = utf8.graphemeLength(this.value)
+        let addedLength: size = utf8.graphemeLength(value)
 
         if currentLength + addedLength <= this.maxCapacity {
             this.value = stringConcat(this.value, value)
@@ -51,7 +51,7 @@ pub class StringBuffer {
     }
 
     pub fun set(value: string) {
-        if graphemeLength(value) <= this.maxCapacity {
+        if utf8.graphemeLength(value) <= this.maxCapacity {
             this.value = value
         }
     }
@@ -65,7 +65,7 @@ pub class StringBuffer {
     }
 
     pub fun substring(start: size, length: size): string {
-        return graphemeSubstring(this.value, start, length)
+        return utf8.graphemeSubstring(this.value, start, length)
     }
 
     pub fun toString(): string {

@@ -86,39 +86,3 @@ pub fun lower(value: string): string {
 pub fun trim(value: string): string {
     return stringTrim(value)
 }
-
-pub fun graphemeLength(value: string): size {
-    return utf8.graphemeLength(value)
-}
-
-pub fun graphemeAt(
-    value: string,
-    index: size
-): string {
-    return utf8.graphemeAt(
-        value,
-        index
-    )
-}
-
-pub fun graphemeSubstring(
-    value: string,
-    start: size,
-    length: size
-): string {
-    return utf8.graphemeSubstring(
-        value,
-        start,
-        length
-    )
-}
-
-pub fun graphemeIndexOf(
-    value: string,
-    search: string
-): int {
-    return utf8.graphemeIndexOf(
-        value,
-        search
-    )
-}

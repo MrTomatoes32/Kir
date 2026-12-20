@@ -237,7 +237,7 @@ fun tomlFormatKey(key: string): string {
     let allowed: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 
     let i: size = 0
-    let length: size = graphemeLength(key)
+    let length: size = utf8.graphemeLength(key)
 
     while i < length {
         let current: string = graphemeAt(key, i)
@@ -255,10 +255,10 @@ fun tomlFormatKey(key: string): string {
 fun tomlQuoteString(value: string): string {
     let output: string = "\""
     let i: size = 0
-    let length: size = graphemeLength(value)
+    let length: size = utf8.graphemeLength(value)
 
     while i < length {
-        let current: string = graphemeAt(value, i)
+        let current: string = utf8.graphemeAt(value, i)
 
         if current == "\"" {
             output = output + "\\\""
