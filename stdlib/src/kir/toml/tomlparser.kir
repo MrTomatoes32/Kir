@@ -868,17 +868,8 @@ pub class TomlParser {
     }
 }
 
+
 pub fun tomlParse(source: string): TomlValue {
-    let normalized: string = source
-
-    if stringStartsWith(normalized, "") {
-        normalized = stringSubstring(
-            normalized,
-            1,
-            utf8.codePointCount(normalized) - 1
-        )
-    }
-
-    let parser = new TomlParser(normalized)
+    let parser = new TomlParser(source)
     return parser.parse()
 }
