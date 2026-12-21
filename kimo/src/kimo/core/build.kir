@@ -1,10 +1,12 @@
 pkg kimo.core
 
+imp "kir/lang/utf8" as utf8
+
 imp "kir/io/println"
 imp "kir/os/file"
 imp "kir/lang/string"
 imp "kir/lang/types"
-imp "kir/util/zip"
+imp "kir/util/zip" as zip
 imp "kir/toml/toml"
 imp "kir/toml/tomlvalue"
 imp "kir/util/exception"
@@ -186,7 +188,7 @@ fun buildProjectInternal(
     let archiveExtension: string =
         ".kap"
 
-    if manifest.type == "Library" {
+    if manifest.packageType == "Library" {
         archiveDirectory = "build/kl"
         archiveExtension = ".kl"
     }
@@ -200,10 +202,10 @@ fun buildProjectInternal(
     println("")
     println("Kimo build")
     println("Project: " + manifest.name)
-    println("Type: " + manifest.type)
+    println("Type: " + manifest.packageType)
     println("Package: " + manifest.packageName)
 
-    if manifest.type == "Application" {
+    if manifest.packageType == "Application" {
         println("Entry: " + manifest.entry)
     }
 
@@ -443,7 +445,7 @@ fun buildProjectInternal(
         return false
     }
 
-    if !isValid(archivePath) {
+    if !zip.isValid(archivePath) {
         println(
             "kimo: generated archive is invalid: " +
             zipLastError()
@@ -461,7 +463,7 @@ fun buildProjectInternal(
         return false
     }
 
-    if manifest.type == "Application" {
+    if manifest.packageType == "Application" {
         let expectedEntry: string =
             packagePath +
             "/" +
@@ -496,7 +498,7 @@ pub fun runProject(commandArguments: string[]) {
     let manifest: ProjectManifest =
         loadManifest()
 
-    if manifest.type != "Application" {
+    if manifest.packageType != "Application" {
         println(
             "kimo: only Application projects can be executed"
         )
@@ -692,7 +694,7 @@ fun prepareDependency(
         return false
     }
 
-    if !isValid(archivePath) {
+    if !zip.isValid(archivePath) {
         println(
             "kimo: invalid dependency archive: " +
             archivePath +
@@ -1037,7 +1039,7 @@ fun isSafeArchiveRelativePath(value: string): bool {
     }
 
     let length: int =
-        stringLength(value)
+        utf8.codePointCount(value)
 
     let segment: string = ""
     let i: int = 0
@@ -1080,7 +1082,7 @@ fun isSafeArchiveRelativePath(value: string): bool {
 fun getProjectSourceFiles(
     manifest: ProjectManifest
 ): string[] {
-    if manifest.type == "Application" {
+    if manifest.packageType == "Application" {
         let files: string[] = new string[1]
         files[0] = manifest.entry
         return files
@@ -1460,7 +1462,7 @@ fun writeArchiveManifest(
         manifest.packageName +
         "\"\n"
 
-    if manifest.type == "Application" {
+    if manifest.packageType == "Application" {
         let entryName: string =
             fileStem(manifest.entry)
 

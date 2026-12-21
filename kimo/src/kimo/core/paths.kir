@@ -1,5 +1,7 @@
 pkg kimo.core
 
+imp "kir/lang/utf8" as utf8
+
 imp "kir/os/file"
 imp "kir/lang/string"
 
@@ -12,7 +14,7 @@ pub fun defaultEntryPath(): string {
 }
 
 pub fun bytecodePath(sourcePath: string): string {
-    let length: int = stringLength(sourcePath)
+    let length: int = utf8.codePointCount(sourcePath)
 
     if length < 4 {
         return ""

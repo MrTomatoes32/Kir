@@ -1185,7 +1185,8 @@ Bytecode BytecodeGenerator::generate(
 
     auto registerMethodsFromProgram =
         [this, &makeObjectType, &fillFunctionInfo](
-            const Program& module
+            const Program& module,
+            const std::string& moduleName
         ) {
             for (
                 const auto& statement :
@@ -1296,6 +1297,14 @@ Bytecode BytecodeGenerator::generate(
                     methodIndices.emplace(
                         method.get(),
                         index
+                    );
+
+                    functionLocations.emplace(
+                        method.get(),
+                        DeclarationLocation{
+                            module.packageName,
+                            moduleName
+                        }
                     );
                 }
             }
@@ -1604,6 +1613,23 @@ Bytecode BytecodeGenerator::generate(
                         index
                     );
 
+                    const auto enumLocationIt =
+                        enumLocations.find(
+                            enumDeclaration
+                        );
+
+                    if (enumLocationIt == enumLocations.end()) {
+                        BytecodeError::error(
+                            DiagnosticKind::CodegenError,
+                            "Internal error: enum location not registered"
+                        );
+                    }
+
+                    functionLocations.emplace(
+                        enumDeclaration->constructor.get(),
+                        enumLocationIt->second
+                    );
+
                     enumInfo.constructorFunctionIndex =
                         index;
                 }
@@ -1713,6 +1739,23 @@ Bytecode BytecodeGenerator::generate(
                         method.get(),
                         index
                     );
+
+                    const auto enumLocationIt =
+                        enumLocations.find(
+                            enumDeclaration
+                        );
+
+                    if (enumLocationIt == enumLocations.end()) {
+                        BytecodeError::error(
+                            DiagnosticKind::CodegenError,
+                            "Internal error: enum location not registered"
+                        );
+                    }
+
+                    functionLocations.emplace(
+                        method.get(),
+                        enumLocationIt->second
+                    );
                 }
             }
         };
@@ -1773,7 +1816,8 @@ Bytecode BytecodeGenerator::generate(
     );
 
     registerMethodsFromProgram(
-        program
+        program,
+        moduleName
     );
 
     registerCustomPrimitivesFromProgram(
@@ -1802,7 +1846,7 @@ Bytecode BytecodeGenerator::generate(
             registerConstructorsFromProgram(*module, moduleName);
             registerEnumsFromProgram(*module);
             registerFunctionsFromProgram(*module);
-            registerMethodsFromProgram(*module);
+            registerMethodsFromProgram(*module, moduleName);
 
             registerCustomPrimitivesFromProgram(
                 *module,
@@ -4490,8 +4534,8 @@ void BytecodeGenerator::generateConstructor(
     const ClassDeclaration& classDeclaration
 ) {
     const auto locationIt =
-        classLocations.find(
-            &classDeclaration
+        constructorLocations.find(
+            &statement
         );
 
     const std::string previousPackageName =
@@ -4506,7 +4550,7 @@ void BytecodeGenerator::generateConstructor(
     const auto previousImportAliases =
         currentImportAliases;
 
-    if (locationIt != classLocations.end()) {
+    if (locationIt != constructorLocations.end()) {
         setDeclarationModuleContext(
             locationIt->second
         );

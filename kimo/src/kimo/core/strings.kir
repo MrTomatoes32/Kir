@@ -1,13 +1,15 @@
 pkg kimo.core
 
+imp "kir/lang/utf8" as utf8
+
 imp "kir/lang/string"
 
 pub fun isBlank(value: string): bool {
-    return stringLength(stringTrim(value)) == 0
+    return utf8.codePointCount(stringTrim(value)) == 0
 }
 
 pub fun replaceExtension(path: string, extension: string): string {
-    let length: int = stringLength(path)
+    let length: int = utf8.codePointCount(path)
 
     if length < 4 {
         return path + extension
