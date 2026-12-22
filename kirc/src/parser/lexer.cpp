@@ -1,4 +1,5 @@
 #include "lexer.hpp"
+#include "error.hpp"
 
 #include <cctype>
 #include <stdexcept>
@@ -1372,9 +1373,14 @@ std::vector<Token> Lexer::tokenize() {
                 break;
 
             default:
-                ++position;
-                ++column;
-                continue;
+                throw CompilerError(
+                    DiagnosticKind::InvalidSyntax,
+                    line,
+                    column,
+                    "Unexpected character: '" +
+                    std::string(1, current) +
+                    "'"
+                );
         }
 
         ++position;
