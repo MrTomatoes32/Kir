@@ -803,6 +803,20 @@ ModuleLoader::resolveModulePath(
             return {};
         };
 
+    const std::filesystem::path localRoots[] = {
+        sourceRoot,
+        sourceRoot / "src"
+    };
+
+    for (const std::filesystem::path& localRoot : localRoots) {
+        const std::filesystem::path localPath =
+            resolveFromRoot(localRoot);
+
+        if (!localPath.empty()) {
+            return localPath;
+        }
+    }
+
     const std::filesystem::path kirHome =
         getKirHomePath();
 
@@ -817,20 +831,6 @@ ModuleLoader::resolveModulePath(
             if (!stdlibPath.empty()) {
                 return stdlibPath;
             }
-        }
-    }
-
-    const std::filesystem::path localRoots[] = {
-        sourceRoot,
-        sourceRoot / "src"
-    };
-
-    for (const std::filesystem::path& localRoot : localRoots) {
-        const std::filesystem::path localPath =
-            resolveFromRoot(localRoot);
-
-        if (!localPath.empty()) {
-            return localPath;
         }
     }
 

@@ -1,0 +1,127 @@
+pkg kir.os.path
+
+imp "kir/os/file" as file
+
+pub fun join(directory: string, name: string): string {
+    return file.joinPath(directory, name)
+}
+
+pub fun absolute(path: string): string {
+    return file.absolutePath(path)
+}
+
+pub fun normalize(path: string): string {
+    return file.normalizePath(path)
+}
+
+pub fun relative(path: string, base: string): string {
+    return file.relativePath(path, base)
+}
+
+pub fun isAbsolute(path: string): bool {
+    return file.isAbsolute(path)
+}
+
+pub fun parent(path: string): string {
+    return file.parentPath(path)
+}
+
+pub fun name(path: string): string {
+    return file.fileName(path)
+}
+
+pub fun extension(path: string): string {
+    return file.fileExtension(path)
+}
+
+pub fun stem(path: string): string {
+    return file.fileStem(path)
+}
+
+pub fun exists(path: string): bool {
+    return file.exists(path)
+}
+
+pub fun isFile(path: string): bool {
+    return file.isFile(path)
+}
+
+pub fun isDirectory(path: string): bool {
+    return file.isDirectory(path)
+}
+
+pub fun isReadable(path: string): bool {
+    return file.isReadable(path)
+}
+
+pub fun isWritable(path: string): bool {
+    return file.isWritable(path)
+}
+
+pub class Path {
+    let location: string
+
+    pub Path(value: string) {
+        this.location = value
+    }
+
+    pub fun getPath(): string {
+        return this.location
+    }
+
+    pub fun join(child: string): Path {
+        return new Path(file.joinPath(this.location, child))
+    }
+
+    pub fun absolute(): Path {
+        return new Path(file.absolutePath(this.location))
+    }
+
+    pub fun normalize(): Path {
+        return new Path(file.normalizePath(this.location))
+    }
+
+    pub fun relativeTo(base: string): Path {
+        return new Path(file.relativePath(this.location, base))
+    }
+
+    pub fun isAbsolute(): bool {
+        return file.isAbsolute(this.location)
+    }
+
+    pub fun parent(): string {
+        return file.parentPath(this.location)
+    }
+
+    pub fun name(): string {
+        return file.fileName(this.location)
+    }
+
+    pub fun extension(): string {
+        return file.fileExtension(this.location)
+    }
+
+    pub fun stem(): string {
+        return file.fileStem(this.location)
+    }
+
+    pub fun exists(): bool {
+        return file.exists(this.location)
+    }
+
+    pub fun isFile(): bool {
+        return file.isFile(this.location)
+    }
+
+    pub fun isDirectory(): bool {
+        return file.isDirectory(this.location)
+    }
+
+    pub fun isReadable(): bool {
+        return file.isReadable(this.location)
+    }
+
+    pub fun isWritable(): bool {
+        return file.isWritable(this.location)
+    }
+}

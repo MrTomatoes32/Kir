@@ -1052,6 +1052,73 @@ void registerRuntimeFile(Runtime& runtime) {
     );
 
     runtime.registerFunction(
+        "fileNormalizePath",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileNormalizePath");
+
+            const auto& path =
+                getStringArgument(arguments, 0, "fileNormalizePath");
+
+            return safeFileOperation<std::string>(
+                "fileNormalizePath",
+                std::string{},
+                [&]() {
+                    return KirPath::toUtf8(
+                        KirPath::fromUtf8(path).lexically_normal()
+                    );
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileRelativePath",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 2, "fileRelativePath");
+
+            const auto& path =
+                getStringArgument(arguments, 0, "fileRelativePath");
+
+            const auto& base =
+                getStringArgument(arguments, 1, "fileRelativePath");
+
+            return safeFileOperation<std::string>(
+                "fileRelativePath",
+                std::string{},
+                [&]() {
+                    return KirPath::toUtf8(
+                        fs::relative(
+                            KirPath::fromUtf8(path),
+                            KirPath::fromUtf8(base)
+                        )
+                    );
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
+        "fileIsAbsolute",
+        [](VM&, const std::vector<RegisterValue>& arguments)
+            -> RegisterValue {
+            checkArgumentCount(arguments, 1, "fileIsAbsolute");
+
+            const auto& path =
+                getStringArgument(arguments, 0, "fileIsAbsolute");
+
+            return safeFileOperation<bool>(
+                "fileIsAbsolute",
+                false,
+                [&]() {
+                    return KirPath::fromUtf8(path).is_absolute();
+                }
+            );
+        }
+    );
+
+    runtime.registerFunction(
         "fileParentPath",
         [](VM&, const std::vector<RegisterValue>& arguments)
             -> RegisterValue {

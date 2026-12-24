@@ -59,6 +59,10 @@ pub extern fun fileStreamEof(handle: size): bool
 pub extern fun fileStreamFlush(handle: size): bool
 pub extern fun fileStreamClose(handle: size)
 
+pub extern fun fileNormalizePath(path: string): string
+pub extern fun fileRelativePath(path: string, base: string): string
+pub extern fun fileIsAbsolute(path: string): bool
+
 pub fun exists(path: string): bool {
     return fileExists(path)
 }
@@ -163,6 +167,17 @@ pub fun joinPath(directory: string, name: string): string {
     return fileJoinPath(directory, name)
 }
 
+pub fun normalizePath(path: string): string {
+    return fileNormalizePath(path)
+}
+
+pub fun relativePath(path: string, base: string): string {
+    return fileRelativePath(path, base)
+}
+
+pub fun isAbsolute(path: string): bool {
+    return fileIsAbsolute(path)
+}
 
 pub class File {
     let location: string
