@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <unordered_set>
 
 #include "token.hpp"
 #include "tree.hpp"
@@ -17,6 +18,8 @@ public:
 private:
     const std::vector<Token>& tokens;
     std::size_t position = 0;
+
+    std::unordered_set<std::string> importAliases;
 
     const Token& current() const;
     bool isAtEnd() const;

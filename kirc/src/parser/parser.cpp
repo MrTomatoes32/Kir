@@ -1,6 +1,7 @@
 #include "parser.hpp"
 #include "error.hpp"
 #include "lexer.hpp"
+#include "path.hpp"
 
 #include <algorithm>
 #include <string>
@@ -188,6 +189,19 @@ std::unique_ptr<Program> Parser::parse() {
             import->hasAlias =
                 true;
         }
+
+        const std::string importAlias =
+            import->hasAlias
+                ? import->alias
+                : KirPath::toUtf8(
+                    KirPath::fromUtf8(
+                        import->path
+                    ).stem()
+                );
+
+        importAliases.insert(
+            importAlias
+        );
 
         program->imports.push_back(
             std::move(import)
@@ -2706,6 +2720,24 @@ Parser::parseClassMethod(
 
     const Token& methodName =
         expectName();
+
+    if (
+        importAliases.contains(
+            className
+        )
+    ) {
+
+        auto member =
+            std::make_unique<MemberAccessExpression>();
+
+        member->object =
+            std::move(expression);
+
+        member->member =
+            methodName.text;
+
+        return member;
+    }
 
     auto classMethod =
         std::make_unique<ClassMethodExpression>();
