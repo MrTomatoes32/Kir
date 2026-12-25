@@ -2364,6 +2364,35 @@ RegisterIndex BytecodeGenerator::generateUnaryExpression(
                 *expression.operand
             );
 
+        Type variableType;
+        const auto localIt =
+            variables.find(identifier->name);
+
+        const bool isLocal =
+            localIt != variables.end();
+
+        std::optional<std::uint16_t> globalIndex;
+
+        if (isLocal) {
+            variableType = localIt->second.type;
+        } else {
+            globalIndex =
+                resolveGlobalVariableIndex(
+                    identifier->name
+                );
+
+            if (!globalIndex.has_value()) {
+                BytecodeError::error(
+                    DiagnosticKind::InvalidUnaryOperation,
+                    "Cannot resolve type of variable '" +
+                    identifier->name + "'"
+                );
+            }
+
+            variableType =
+                bytecode.globals[*globalIndex].type;
+        }
+
         RegisterIndex previousRegister = 0;
 
         if (expression.postfix) {
@@ -2376,22 +2405,17 @@ RegisterIndex BytecodeGenerator::generateUnaryExpression(
             });
         }
 
-        const RegisterIndex oneRegister = allocateRegister();
+        IntegerLiteral one;
+        one.value = 1;
 
-        const std::uint16_t oneConstant =
-            bytecode.constantPool.add(
-                static_cast<std::int32_t>(1)
+        const RegisterIndex oneRegister =
+            generateIntegerLiteral(
+                one,
+                &variableType
             );
 
-        bytecode.instructions.push_back({
-            OpCode::LOAD_CONST,
-            oneRegister,
-            0,
-            0,
-            oneConstant
-        });
-
-        const RegisterIndex resultRegister = allocateRegister();
+        const RegisterIndex resultRegister =
+            allocateRegister();
 
         bytecode.instructions.push_back({
             expression.operatorType == UnaryOperator::Increment
@@ -2402,11 +2426,21 @@ RegisterIndex BytecodeGenerator::generateUnaryExpression(
             oneRegister
         });
 
-        bytecode.instructions.push_back({
-            OpCode::MOVE,
-            variableRegister,
-            resultRegister
-        });
+        if (isLocal) {
+            bytecode.instructions.push_back({
+                OpCode::MOVE,
+                variableRegister,
+                resultRegister
+            });
+        } else {
+            bytecode.instructions.push_back({
+                OpCode::STORE_GLOBAL,
+                0,
+                resultRegister,
+                0,
+                *globalIndex
+            });
+        }
 
         return expression.postfix
             ? previousRegister
