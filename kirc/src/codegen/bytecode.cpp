@@ -8946,13 +8946,25 @@ std::uint16_t BytecodeGenerator::specializeMethod(
 
     info.address = 0;
 
+    Type receiverType;
+
+    receiverType.valueType =
+        ValueType::Object;
+
+    receiverType.className =
+        classDeclaration.name;
+
     info.parameterCount =
         static_cast<std::uint8_t>(
-            function.parameters.size()
+            function.parameters.size() + 1
         );
 
     info.parameterTypes.reserve(
-        function.parameters.size()
+        function.parameters.size() + 1
+    );
+
+    info.parameterTypes.push_back(
+        receiverType
     );
 
     for (

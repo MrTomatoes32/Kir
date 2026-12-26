@@ -9764,7 +9764,7 @@ TypeChecker::checkCallExpression(
                 receiverType,
                 memberAccess->member,
                 arguments,
-                {}
+                expression.typeArguments
             );
 
         if (
@@ -9789,6 +9789,89 @@ TypeChecker::checkCallExpression(
                 classDeclaration,
                 receiverType
             );
+
+        if (!expression.typeArguments.empty()) {
+            std::unordered_map<
+                std::string,
+                Type
+            > substitutions;
+
+            for (
+                std::size_t i = 0;
+                i < method.genericParameters.size();
+                ++i
+            ) {
+                substitutions.emplace(
+                    method.genericParameters[i].name,
+                    resolveType(
+                        expression.typeArguments[i]
+                    )
+                );
+            }
+
+            std::function<void(Type&)> substitute =
+                [&](Type& type) {
+                    std::string genericName;
+
+                    if (type.isGenericParameter) {
+                        genericName =
+                            !type.genericParameterName.empty()
+                                ? type.genericParameterName
+                                : type.className;
+                    }
+                    else if (
+                        type.valueType == ValueType::Object &&
+                        !type.isArray
+                    ) {
+                        genericName = type.className;
+                    }
+
+                    if (!genericName.empty()) {
+                        const auto substitution =
+                            substitutions.find(genericName);
+
+                        if (substitution != substitutions.end()) {
+                            Type replacement =
+                                substitution->second;
+
+                            replacement.nullable =
+                                replacement.nullable ||
+                                type.nullable;
+
+                            type = replacement;
+                            return;
+                        }
+                    }
+
+                    if (
+                        type.isArray &&
+                        type.elementType != nullptr
+                    ) {
+                        substitute(*type.elementType);
+
+                        type.valueType =
+                            type.elementType->valueType;
+
+                        type.className =
+                            type.elementType->className;
+
+                        type.genericArguments =
+                            type.elementType->genericArguments;
+
+                        type.isGenericParameter =
+                            type.elementType->isGenericParameter;
+
+                        type.genericParameterName =
+                            type.elementType->genericParameterName;
+                    }
+
+                    for (Type& argument : type.genericArguments) {
+                        substitute(argument);
+                    }
+                };
+
+            substitute(returnType);
+        }
 
         return {
             makeCallResultType(
