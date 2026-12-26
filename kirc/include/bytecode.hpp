@@ -388,6 +388,7 @@ private:
         std::vector<Type> genericArguments;
         std::uint16_t functionIndex = 0;
         std::string key;
+        const ClassDeclaration* classDeclaration = nullptr;
     };
 
     struct ClassSpecialization {
@@ -456,6 +457,10 @@ private:
     std::vector<
         std::string
     > pendingFunctionSpecializations;
+
+    std::vector<
+        std::string
+    > pendingMethodSpecializations;
 
     std::unordered_map<
         std::string,

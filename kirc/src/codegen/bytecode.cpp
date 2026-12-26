@@ -2398,41 +2398,84 @@ Bytecode BytecodeGenerator::generate(
     );
 
     while (
-        !pendingFunctionSpecializations.empty()
+        !pendingFunctionSpecializations.empty() ||
+        !pendingMethodSpecializations.empty()
     ) {
-        const std::string key =
-            pendingFunctionSpecializations.front();
+        if (
+            !pendingFunctionSpecializations.empty()
+        ) {
+            const std::string key =
+                pendingFunctionSpecializations.front();
 
-        pendingFunctionSpecializations.erase(
-            pendingFunctionSpecializations.begin()
-        );
-
-        const auto it =
-            functionSpecializations.find(
-                key
+            pendingFunctionSpecializations.erase(
+                pendingFunctionSpecializations.begin()
             );
 
-        if (
-            it ==
-            functionSpecializations.end()
-        ) {
-            BytecodeError::error(
-            DiagnosticKind::CodegenError,
-                "Internal error: pending function specialization not registered"
+            const auto it =
+                functionSpecializations.find(
+                    key
+                );
+
+            if (
+                it ==
+                functionSpecializations.end()
+            ) {
+                BytecodeError::error(
+                    DiagnosticKind::CodegenError,
+                    "Internal error: pending function specialization not registered"
+                );
+            }
+
+            const FunctionSpecialization&
+                specialization =
+                    it->second;
+
+            generateFunction(
+                *specialization.declaration,
+                specialization.functionIndex,
+                nullptr,
+                nullptr,
+                &specialization.genericArguments
             );
         }
 
-        const FunctionSpecialization&
-            specialization =
-                it->second;
+        if (
+            !pendingMethodSpecializations.empty()
+        ) {
+            const std::string key =
+                pendingMethodSpecializations.front();
 
-        generateFunction(
-            *specialization.declaration,
-            specialization.functionIndex,
-            nullptr,
-            nullptr,
-            &specialization.genericArguments
-        );
+            pendingMethodSpecializations.erase(
+                pendingMethodSpecializations.begin()
+            );
+
+            const auto it =
+                methodSpecializations.find(
+                    key
+                );
+
+            if (
+                it ==
+                methodSpecializations.end()
+            ) {
+                BytecodeError::error(
+                    DiagnosticKind::CodegenError,
+                    "Internal error: pending method specialization not registered"
+                );
+            }
+
+            const FunctionSpecialization&
+                specialization =
+                    it->second;
+
+            generateFunction(
+                *specialization.declaration,
+                specialization.functionIndex,
+                specialization.classDeclaration,
+                nullptr,
+                &specialization.genericArguments
+            );
+        }
     }
 
     registerModuleInitializerImports();
@@ -3118,6 +3161,8 @@ void BytecodeGenerator::reset() {
 
     specializedMethods.clear();
     methodSpecializations.clear();
+
+    pendingMethodSpecializations.clear();
 }
 
 RegisterIndex BytecodeGenerator::allocateRegister() {
@@ -9015,16 +9060,13 @@ std::uint16_t BytecodeGenerator::specializeMethod(
             &function,
             typeArguments,
             index,
-            key
+            key,
+            &classDeclaration
         }
     );
 
-    generateFunction(
-        function,
-        index,
-        &classDeclaration,
-        nullptr,
-        &typeArguments
+    pendingMethodSpecializations.push_back(
+        key
     );
 
     return index;
